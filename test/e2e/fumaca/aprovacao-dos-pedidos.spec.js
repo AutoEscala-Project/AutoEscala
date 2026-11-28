@@ -1,12 +1,18 @@
 // Fumaça (2): o pedido registrado sem aprovação fica fora da escala até ser aprovado, e entra quando é; retirada a
 // aprovação, ele sai. No modo compartilhado (a Secretaria registra, o Operador aprova) e no local (o Operador registra
-// com "Registrar sem aprovar"), num dia de tamanho real
+// com "Registrar sem aprovar"), num dia de tamanho real. Na data já aprovada, "Registrar sem aprovar" não mexe na escala
+// fixa, e aprovado, o pedido entra em volta dos voos fixos (nos dois modos). Numa data que não é a aberta, ele aguarda lá
+// (o aviso de Pedidos e a marca do calendário na data aberta são do PR #117, que não entrou na prévia: o teste deles vem
+// depois dele)
 import {
-  test, expect, irPara, registrarPedido, linhaDaLista, grupoDosPedidos, aprovarNaLinha, escolherPedido, acaoDoPedido, campoDoDetalhe,
-  atualizarAEscala, botaoAtualizarAEscala, situacaoNoProcessamento, avisosDaData
+  test, expect, irPara, registrarPedido, linhaDaLista, linhasDosPedidos, grupoDosPedidos, aprovarNaLinha, escolherPedido, acaoDoPedido, campoDoDetalhe, campoDaAgenda,
+  atualizarAEscala, botaoAtualizarAEscala, situacaoNoProcessamento, avisosDaData, abrirEscala, aprovar, botaoReabrir, diaSeguinte, dataAberta
 } from '../fixtures.js';
-import { avisosDoApp, lerVoos, tarefaDaLinha } from '../telas/operacao.js';
-import { DIA, CONTAS, mundo, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, abrirLocal, fonteLocal, fonteDoServidor, comHistorico, conferirInvariantes } from './mundo.js';
+import { avisosDoApp, lerVoos, tarefaDaLinha, linhaDoVoo } from '../telas/operacao.js';
+import {
+  DIA, CONTAS, MODOS, mundo, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, abrirLocal, abrirOperador, fonteLocal, fonteDoServidor, comHistorico, soNoPedido,
+  conferirInvariantes
+} from './mundo.js';
 
 // Os testes de fumaça percorrem um dia inteiro: o dobro do tempo padrão de cada teste
 test.describe.configure({ timeout: 60_000 });
@@ -90,4 +96,86 @@ test.describe('Fumaça: o pedido sem aprovação', () => {
     await ciclo(page, fonte, async () => (await agenda()).find(p => p.aluno === 1030).id);
     expect((await fonte.dia(DIA)).pedidos[1030].fly).toBe(false);
   });
+});
+
+const QUINTA = '2026-11-12';
+const fotoDosVoos = voos => voos.map(v => `${v.aluno} ${v.inicio} ${v.recurso} ${v.instrutor} ${v.status}`).sort();
+
+for (const modo of MODOS) {
+  test(`(2) ${modo}: na data já aprovada, "Registrar sem aprovar" aguarda sem mexer na escala fixa; aprovado, entra em volta dos voos fixos, sem mexer neles`, async ({ browser, page }) => {
+    const op = await abrirOperador({ modo, browser, page, estado: mundo({ alunos: 36 }), pedidos: pedidosDoDia(14) });
+    const { o, fonte } = op;
+    await comHistorico(fonte, () => atualizarAEscala(o));
+    await abrirEscala(o);
+    await comHistorico(fonte, () => aprovar(o));
+    await expect(botaoReabrir(o)).toBeVisible();
+    const aprovada = await lerVoos(o);
+    const fixos = Object.keys((await fonte.dia()).fixos).sort();
+
+    // Sem aprovar: só o pedido é gravado; ele aguarda (o grupo, o "Aprovar", o cartão, o trilho, o Processamento) e a escala
+    // aprovada não muda (os voos, os pinos, o selo)
+    await irPara(o, 'age');
+    await soNoPedido(fonte, () => registrarPedido(o, { aluno: 'Aluno 1030', horario: '10:10', por: 'Coordenação', botao: 'sem-aprovar' }), 'registrar_solicitacao');
+    await expect(avisosDoApp(o)).toContainText('Pedido registrado: aguardando aprovação.');
+    const id = (await op.pedidos()).find(p => p.aluno === 1030).id;
+    await expect(grupoDosPedidos(o, 'aguardando')).toBeVisible();
+    await expect(linhaDaLista(o, id)).toContainText(/aguardando aprovação/i);
+    await expect(aprovarNaLinha(o, id)).toBeVisible();
+    await expect(tarefaDaLinha(o, 'aguardando')).toHaveAttribute('data-estado', 'atencao');
+    await expect(avisosDaData(o, '1 pedido aguardando aprovação')).toHaveCount(1);
+    await irPara(o, 'proc');
+    await expect(situacaoNoProcessamento(o, 'Aluno 1030')).toHaveText('Aguardando aprovação');
+    expect(fotoDosVoos(await lerVoos(o))).toEqual(fotoDosVoos(aprovada));
+    expect(Object.keys((await fonte.dia()).fixos).sort()).toEqual(fixos);
+    await expect(botaoReabrir(o)).toBeAttached();
+    await conferirInvariantes(o, fonte);
+
+    // Aprovado: entra na escala aprovada em volta dos voos fixos, sem mexer neles e sem ser fixado (o Manual: "sem fixar quem
+    // entrou"); a entrada no Histórico
+    await irPara(o, 'age');
+    await comHistorico(fonte, () => aprovarNaLinha(o, id).click());
+    await expect(avisosDoApp(o)).toContainText(/Pedido aprovado: Aluno 1030 na escala \d\d:\d\d/);
+    const depois = await lerVoos(o);
+    expect(fotoDosVoos(depois.filter(v => v.aluno !== 'Aluno 1030'))).toEqual(fotoDosVoos(aprovada));
+    expect(depois.filter(v => v.aluno === 'Aluno 1030' && !v.cancelado)).toHaveLength(1);
+    await expect(linhaDoVoo(o, 'Aluno 1030').locator('.fixo')).toHaveCount(0);
+    expect(Object.keys((await fonte.dia()).fixos).sort()).toEqual(fixos);
+    await conferirInvariantes(o, fonte);
+    await op.fechar();
+  });
+}
+
+test('(2) local: "Registrar sem aprovar" para outra data (qui 12/11, com qua 11/11 aberta) aguarda nela: a data aberta não muda; aberta a quinta, ele está lá, aguardando, e aprovado voa', async ({ page }) => {
+  await abrirLocal(page, { estado: mundo({ alunos: 36 }), agenda: pedidosDoDia(14) });
+  const fonte = fonteLocal(page);
+  await atualizarAEscala(page);
+  const quarta = await lerVoos(page);
+  await irPara(page, 'age');
+  await campoDaAgenda(page, 'data').selectOption(QUINTA);
+  await soNoPedido(fonte, () => registrarPedido(page, { aluno: 'Aluno 1030', horario: '10:10', por: 'Coordenação', botao: 'sem-aprovar' }), 'registrar_solicitacao');
+  await expect(avisosDoApp(page)).toContainText('Pedido registrado para qui 12/11: aguardando aprovação.');
+  const agenda = await fonte.pedidos();
+  const pedido = agenda.find(p => p.aluno === 1030);
+  expect([pedido.data, pedido.aprovada_em]).toEqual([QUINTA, null]);
+  // A quarta (a aberta) fica como estava: a lista dela não tem o pedido, e a escala não mudou
+  await expect(linhasDosPedidos(page)).toHaveCount(14);
+  await expect(linhaDaLista(page, pedido.id)).toHaveCount(0);
+  expect(fotoDosVoos(await lerVoos(page))).toEqual(fotoDosVoos(quarta));
+  await conferirInvariantes(page, fonte);
+
+  // A quinta: ele aguarda (o grupo, o "Aprovar", o Processamento); aprovado, voa ("Atualizar a escala" na data ainda sem
+  // escala gravada)
+  await diaSeguinte(page);
+  await expect(dataAberta(page)).toHaveAttribute('data-data', QUINTA);
+  await irPara(page, 'age');
+  await expect(linhaDaLista(page, pedido.id)).toContainText(/aguardando aprovação/i);
+  await expect(grupoDosPedidos(page, 'aguardando')).toBeVisible();
+  await expect(avisosDaData(page, '1 pedido aguardando aprovação')).toHaveCount(1);
+  await aprovarNaLinha(page, pedido.id).click();
+  await expect(avisosDoApp(page)).toContainText('Pedido aprovado');
+  await expect.poll(async () => (await fonte.pedidos()).find(p => p.id === pedido.id).aprovada_em).not.toBeNull();
+  await irPara(page, 'proc');
+  if (await botaoAtualizarAEscala(page).isVisible()) await comHistorico(fonte, () => atualizarAEscala(page));
+  await expect(situacaoNoProcessamento(page, 'Aluno 1030')).toHaveText(/^Na escala 10:10/);
+  await conferirInvariantes(page, fonte, { data: QUINTA });
 });

@@ -138,10 +138,11 @@ test.describe('Fumaça: as regras do dia', () => {
     await conferirInvariantes(page, fonte);
   });
 
-  test('(9) as faixas e as pausas dos INVAs (C) e o almoço: nenhum voo fora da faixa ou numa pausa; quem fica sem almoço é avisado', async ({ page }) => {
-    // Oito INVAs vêm na data (01 a 08); os outros, não
+  test('(9) as faixas e as pausas dos INVAs (C) e o almoço: nenhum voo fora da faixa ou numa pausa; quem fica sem almoço é avisado, e só ele', async ({ page }) => {
+    // Oito INVAs vêm na data (01 a 08); os outros, não. O meio-dia cheio: mais seis locais às 11:30 e seis às 12:40, para
+    // o motor ter de desistir do almoço de alguém (para nenhum pedido ficar fora)
     const estado = mundo({ extra: e => { e.ins.forEach(x => { x.on = x.id <= 8; }); } });
-    await abrirLocal(page, { estado, agenda: pedidosDoDia(16) });
+    await abrirLocal(page, { estado, agenda: [...pedidosDoDia(16), ...locais(6, 100, 1016, '11:30'), ...locais(6, 110, 1022, '12:40')] });
     const fonte = fonteLocal(page);
     await atualizarAEscala(page);
     await conferirInvariantes(page, fonte);
@@ -154,15 +155,22 @@ test.describe('Fumaça: as regras do dia', () => {
     const dia = await fonte.dia();
     expect([dia.ins[1].faixas, dia.ins[2].pausas, dia.ins[3].pausas]).toEqual([[{ de: 390, ate: 720 }], [{ de: 900, ate: 930 }], [{ de: 720, ate: 780 }]]);
     await conferirInvariantes(page, fonte);
-    // O almoço (macio): o INVA sem uma hora livre seguida entre 11:00 e 14:00 é avisado na Escala
+    // O almoço (macio): a hora livre seguida mais longa de cada INVA que vem, entre 11:00 e 14:00 (a pausa e o tempo fora
+    // das faixas são livres; encostar não ocupa). Quem não a tem é avisado na Escala ("Sem almoço"), uma vez; quem a tem,
+    // não. Com o meio-dia cheio, alguém fica sem
     const voos = (await lerVoos(page)).filter(v => !v.cancelado);
-    const instrutores = [...new Set(voos.map(v => v.instrutor))];
-    for (const nome of instrutores) {
-      const ocupado = voos.filter(v => v.instrutor === nome).map(v => [Math.max(v.a, 660), Math.min(v.b, 840)]).filter(([a, b]) => a < b).sort((x, y) => x[0] - y[0]);
+    const livreDe = nome => {
+      const ocupado = voos.filter(v => v.instrutor === nome).map(v => [Math.max(v.ea, 660), Math.min(v.eb, 840)]).filter(([a, b]) => a < b).sort((x, y) => x[0] - y[0]);
       let livre = 0, desde = 660;
       for (const [a, b] of ocupado) { livre = Math.max(livre, a - desde); desde = Math.max(desde, b); }
-      livre = Math.max(livre, 840 - desde);
-      if (livre < 60) await expect(textosDaEscala(page, 'avisos').filter({ hasText: nome }).filter({ hasText: 'Sem almoço' }), `${nome} sem almoço é avisado`).toHaveCount(1);
+      return Math.max(livre, 840 - desde);
+    };
+    const quemVem = Array.from({ length: 8 }, (_, i) => `Instrutor ${String(i + 1).padStart(2, '0')}`);
+    const semAlmoco = quemVem.filter(nome => livreDe(nome) < 60);
+    expect(semAlmoco.length, 'com o meio-dia cheio, algum INVA fica sem almoço').toBeGreaterThan(0);
+    const avisosDoAlmoco = textosDaEscala(page, 'avisos').filter({ hasText: 'Sem almoço' });
+    for (const nome of quemVem) {
+      await expect(avisosDoAlmoco.filter({ hasText: nome }), `${nome} (${livreDe(nome)} min livres seguidos no almoço)`).toHaveCount(semAlmoco.includes(nome) ? 1 : 0);
     }
   });
 

@@ -7,8 +7,8 @@ import {
   test, expect, irPara, registrarPedido, linhaDaLista, linhasDosPedidos, grupoDosPedidos, aprovarNaLinha, escolherPedido, campoDaAgenda,
   atualizarAEscala, situacaoNoProcessamento, contagemDoProcessamento, abrirEscala, aprovar, botaoReabrir, exportar, abrirHistorico, entradasDoHistorico, confirmar
 } from '../fixtures.js';
-import { avisosDoApp, lerVoos } from '../telas/operacao.js';
-import { CONTAS, mundo, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, comHistorico, conferirInvariantes } from './mundo.js';
+import { avisosDoApp, lerVoos, lerProcessamento } from '../telas/operacao.js';
+import { CONTAS, mundo, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, comHistorico, soNoPedido, conferirInvariantes } from './mundo.js';
 
 // Os testes de fumaça percorrem um dia inteiro: o dobro do tempo padrão de cada teste
 test.describe.configure({ timeout: 60_000 });
@@ -37,15 +37,16 @@ test.describe('Fumaça: o dia no modo compartilhado', () => {
     expect(servidor.solicitacoes.filter(p => !p.aprovada_em)).toHaveLength(8);
     await expect(grupoDosPedidos(s, 'aguardando')).toBeVisible();
 
-    // O Operador: os 20 pedidos, 8 aguardando. Ele registra dois aprovados e um sem aprovar
+    // O Operador: os 20 pedidos, 8 aguardando. Ele registra dois aprovados (cada um entra na escala gravada e deixa a
+    // entrada dele no Histórico) e um sem aprovar (só o pedido é gravado)
     const o = operador.page;
     await irPara(o, 'age');
     await expect(linhasDosPedidos(o)).toHaveCount(20);
-    await registrarPedido(o, { aluno: 'Aluno 1024', missao: 'Voo Local', horario: '12:40', por: 'Coordenação' });
+    await comHistorico(fonte, () => registrarPedido(o, { aluno: 'Aluno 1024', missao: 'Voo Local', horario: '12:40', por: 'Coordenação' }));
     await expect(avisosDoApp(o)).toContainText(/Pedido registrado e aprovado: Aluno 1024 na escala \d\d:\d\d/);
-    await registrarPedido(o, { aluno: 'Aluno 1025', missao: 'Multimotor', recurso: 'PA-34', horario: '09:00', por: 'Coordenação' });
+    await comHistorico(fonte, () => registrarPedido(o, { aluno: 'Aluno 1025', missao: 'Multimotor', recurso: 'PA-34', horario: '09:00', por: 'Coordenação' }));
     await expect(avisosDoApp(o)).toContainText(/Pedido registrado e aprovado: Aluno 1025/);
-    await registrarPedido(o, { aluno: 'Aluno 1026', missao: 'Voo Local', horario: '14:30', por: 'Coordenação', botao: 'sem-aprovar' });
+    await soNoPedido(fonte, () => registrarPedido(o, { aluno: 'Aluno 1026', missao: 'Voo Local', horario: '14:30', por: 'Coordenação', botao: 'sem-aprovar' }), 'registrar_solicitacao');
     await expect(avisosDoApp(o)).toContainText('Pedido registrado: aguardando aprovação.');
     // O pedido sem aprovar aparece entre os que aguardam (o que o Pedro viu faltar)
     const semAprovar = servidor.solicitacoes.find(p => p.aluno === 1026);
@@ -53,18 +54,20 @@ test.describe('Fumaça: o dia no modo compartilhado', () => {
     await expect(grupoDosPedidos(o, 'aguardando')).toBeVisible();
     await expect(aprovarNaLinha(o, semAprovar.id)).toBeVisible();
 
-    // Aprova dois da Secretaria, cancela um que aguardava e um aprovado
+    // Aprova dois da Secretaria (cada um entra na escala), cancela um que aguardava (só o pedido) e um aprovado
     const daSecretaria = id => servidor.solicitacoes.find(p => p.aluno === id).id;
-    await aprovarNaLinha(o, daSecretaria(1020)).click();
+    await comHistorico(fonte, () => aprovarNaLinha(o, daSecretaria(1020)).click());
     await expect(avisosDoApp(o)).toContainText('Pedido aprovado');
-    await aprovarNaLinha(o, daSecretaria(1021)).click();
+    await comHistorico(fonte, () => aprovarNaLinha(o, daSecretaria(1021)).click());
     await expect.poll(() => servidor.solicitacoes.find(p => p.aluno === 1021).aprovada_por).toBe('Operador de Teste');
     await campoDaAgenda(o, 'por').fill('Coordenação');
     await escolherPedido(o, daSecretaria(1022));
-    await confirmar(o, '#det-age-cancelar');
+    await soNoPedido(fonte, () => confirmar(o, '#det-age-cancelar'), 'cancelar_solicitacao');
     await expect.poll(() => servidor.solicitacoes.find(p => p.aluno === 1022).cancelada_por).toBe('Coordenação');
+    // (o pedido 1 ainda não está na escala gravada: a data não foi atualizada com ele)
+    expect((await fonte.dia()).importadas).not.toContain(1);
     await escolherPedido(o, 1);
-    await confirmar(o, '#det-age-cancelar');
+    await soNoPedido(fonte, () => confirmar(o, '#det-age-cancelar'), 'cancelar_solicitacao');
     await expect.poll(() => servidor.solicitacoes.find(p => p.id === 1).cancelada_em).not.toBeNull();
     await expect(linhaDaLista(o, 1)).toHaveClass(/\bapagado\b/);
 
@@ -76,15 +79,21 @@ test.describe('Fumaça: o dia no modo compartilhado', () => {
     for (const p of aguardando) await expect(situacaoNoProcessamento(o, `p:${p.id}`)).toHaveText('Aguardando aprovação');
     await expect.poll(async () => (await fonte.dia()).importadas.length).toBe(aprovados.length);
 
-    // A escala: cada aprovado voa (ou espera, com o porquê), nenhum que aguarda; as invariantes valem
+    // A escala: cada aprovado voa ou, no Processamento, espera ou diz por que não coube; nenhum que aguarda voa; as
+    // invariantes valem
     await conferirInvariantes(o, fonte);
     const voos = await lerVoos(o);
     const nomes = new Set(voos.map(v => v.aluno));
     for (const p of aguardando) expect(nomes.has(p.aluno_nome), `${p.aluno_nome} aguarda aprovação e não pode voar`).toBe(false);
     expect(nomes.has('Aluno 1000'), 'o pedido cancelado não voa').toBe(false);
-    expect(voos.length).toBeGreaterThanOrEqual(aprovados.length - 2);
+    const processamento = await lerProcessamento(o);
+    for (const p of aprovados.filter(x => !nomes.has(x.aluno_nome))) {
+      const linha = processamento.find(l => l.nome === p.aluno_nome);
+      expect(linha && linha.situacao, `${p.aluno_nome} aprovado e fora da escala: o Processamento diz por quê`).toMatch(/^(Em espera às \d\d:\d\d · \d+º|Não coube na escala: .+)$/);
+    }
 
     // Aprovar a data: o selo, os pinos de todos os voos, uma entrada no Histórico
+    await abrirEscala(o);
     await comHistorico(fonte, () => aprovar(o));
     await expect(botaoReabrir(o)).toBeVisible();
     await expect.poll(async () => (await fonte.dia()).aprovacao?.por).toBe('Operador de Teste');
