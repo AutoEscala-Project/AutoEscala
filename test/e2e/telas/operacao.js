@@ -122,3 +122,13 @@ export async function salvarNoEditor(page) {
   if (await page.locator('#dlg-voo').isVisible() && (await salvar.textContent()) === 'Salvar mesmo assim') await salvar.click();
   return avisos;
 }
+
+// O aviso do conflito na gravação (outra pessoa gravou a mesma data antes): a tela fica só para consulta até recarregar
+export const avisoDoConflito = page => page.locator('#aviso-sync');
+export const textoDoConflito = page => page.locator('#aviso-sync-texto');
+
+// Fecha a gaveta do Histórico (o botão dela)
+export async function fecharHistorico(page) {
+  await page.locator('#btn-fechar-historico').click();
+  await expect(page.locator('#historico')).toBeHidden();
+}

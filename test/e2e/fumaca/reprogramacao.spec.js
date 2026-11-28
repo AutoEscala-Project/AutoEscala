@@ -2,9 +2,15 @@
 // outro horário, outro avião e outro INVA; "+ Agendar voo" põe um aluno sem pedido, e o voo agendado fica fixo enquanto o
 // resto da escala é refeito; um atraso (Atrasado, com a nova decolagem) e o andamento do dia (Em Voo, Pousou). Depois de
 // aprovar a data, o editor muda só aquele voo. As invariantes depois de cada passo
-import { test, expect, atualizarAEscala, editarPelaLista, refazer, aprovar, perguntaDoRefazer, confirmarAgendamento, abrirHistorico, entradasDoHistorico } from '../fixtures.js';
-import { avisosDoApp, lerVoos, linhaDoVoo, mudarStatus, detalheDoStatus, campoDoEditor, salvarNoEditor, abrirAgendamento, previaDoAgendamento } from '../telas/operacao.js';
-import { MODOS, mundo, pedidosDoDia, abrirOperador, comHistorico, conferirInvariantes } from './mundo.js';
+import {
+  test, expect, irPara, atualizarAEscala, editarPelaLista, refazer, aprovar, perguntaDoRefazer, confirmarAgendamento, abrirHistorico, entradasDoHistorico, campoDaAgenda,
+  escolherPedido, confirmar
+} from '../fixtures.js';
+import { avisosDoApp, lerVoos, linhaDoVoo, mudarStatus, detalheDoStatus, campoDoEditor, salvarNoEditor, abrirAgendamento, previaDoAgendamento, fecharHistorico } from '../telas/operacao.js';
+import { MODOS, mundo, pedidosDoDia, abrirOperador, idDoPedido, comHistorico, conferirInvariantes } from './mundo.js';
+
+// Os testes de fumaça percorrem um dia inteiro: o dobro do tempo padrão de cada teste
+test.describe.configure({ timeout: 60_000 });
 
 const hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const vooDe = async (o, aluno) => (await lerVoos(o)).find(v => v.aluno === aluno);
@@ -113,6 +119,17 @@ for (const modo of MODOS) {
       await conferirInvariantes(o, fonte);
       await abrirHistorico(o);
       await expect(entradasDoHistorico(o, 'Voo editado: Aluno 1006')).toHaveCount(1);
+      await fecharHistorico(o);
+
+      // O pedido do voo que já pousou, cancelado depois: o pedido sai, e o voo fica na escala, pousado
+      await irPara(o, 'age');
+      if (await campoDaAgenda(o, 'por').isVisible()) await campoDaAgenda(o, 'por').fill('Coordenação');
+      await escolherPedido(o, await idDoPedido(op, 1005));
+      await confirmar(o, '#det-age-cancelar');
+      await expect(avisosDoApp(o)).toContainText('Pedido cancelado. O voo fica na escala: em voo ou pousado.');
+      const pousado = await vooDe(o, 'Aluno 1005');
+      expect([pousado.status, pousado.inicio]).toEqual(['Pousou', antes.find(v => v.aluno === 'Aluno 1005').inicio]);
+      await conferirInvariantes(o, fonte);
       await op.fechar();
     });
   });

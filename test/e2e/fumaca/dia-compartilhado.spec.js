@@ -4,11 +4,14 @@
 // da escala (test/e2e/fumaca/mundo.js)
 import { readFileSync } from 'node:fs';
 import {
-  test, expect, irPara, registrarPedido, linhaDaLista, linhasDosPedidos, grupoDosPedidos, aprovarNaLinha, escolherPedido, acaoDoPedido, campoDaAgenda,
+  test, expect, irPara, registrarPedido, linhaDaLista, linhasDosPedidos, grupoDosPedidos, aprovarNaLinha, escolherPedido, campoDaAgenda,
   atualizarAEscala, situacaoNoProcessamento, contagemDoProcessamento, abrirEscala, aprovar, botaoReabrir, exportar, abrirHistorico, entradasDoHistorico, confirmar
 } from '../fixtures.js';
 import { avisosDoApp, lerVoos } from '../telas/operacao.js';
 import { CONTAS, mundo, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, comHistorico, conferirInvariantes } from './mundo.js';
+
+// Os testes de fumaça percorrem um dia inteiro: o dobro do tempo padrão de cada teste
+test.describe.configure({ timeout: 60_000 });
 
 test.describe('Fumaça: o dia no modo compartilhado', () => {
   test('(1) o dia do zero: a Secretaria registra, o Operador aprova, cancela, atualiza a escala, aprova a data e exporta', async ({ browser }) => {

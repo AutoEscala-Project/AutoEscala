@@ -6,6 +6,9 @@ import { test, expect, irPara, registrarPedido, linhaDaLista, aprovarNaLinha, av
 import { avisosDoApp, lerVoos } from '../telas/operacao.js';
 import { DIA, CONTAS, mundo, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, conferirInvariantes } from './mundo.js';
 
+// Os testes de fumaça percorrem um dia inteiro: o dobro do tempo padrão de cada teste
+test.describe.configure({ timeout: 60_000 });
+
 test('(12) outro computador muda os pedidos com a página aberta: em até um minuto, as novidades; nada gravado sozinho', async ({ browser }) => {
   // 16 pedidos: os de índice 3, 7, 11 e 15 aguardam a aprovação
   const servidor = servidorDoMundo({ estado: mundo(), solicitacoes: pedidosDoDia(16, { aprovado: i => i % 4 !== 3 }) });

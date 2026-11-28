@@ -9,6 +9,9 @@ import {
 import { avisosDoApp, lerVoos } from '../telas/operacao.js';
 import { DIA, mundo, pedido, pedidosDoDia, abrirLocal, fonteLocal, comHistorico, conferirInvariantes } from './mundo.js';
 
+// Os testes de fumaça percorrem um dia inteiro: o dobro do tempo padrão de cada teste
+test.describe.configure({ timeout: 60_000 });
+
 const AMANHA_DO_DIA = '2026-11-12';
 const locais = (n, primeiroId, primeiroAluno, horario) => Array.from({ length: n }, (_, i) => pedido(primeiroId + i, primeiroAluno + i, { horario }));
 const vooDe = async (page, aluno) => (await lerVoos(page)).filter(v => v.aluno === aluno && !v.cancelado);
@@ -96,7 +99,7 @@ test.describe('Fumaça: as regras do dia', () => {
     await expect(campoDaAgenda(page, 'recurso')).toHaveValue('C172');
   });
 
-  test('(8) os horários fechados na Escala: a tarde fechada tira os voos dela; das 17:30 em diante, o Noturno; aberto de novo, eles voltam', async ({ page }) => {
+  test('(8) os horários fechados na Escala: a tarde fechada tira os voos dela; das 17:30 em diante, o Noturno; aberto de novo, eles voltam; na data aprovada, os fixos ficam em conflito', async ({ page }) => {
     await abrirLocal(page, { agenda: [...pedidosDoDia(20), pedido(100, 1030, { missao: 'Noturno', recurso: 'C172', horario: '17:30', horas: 4 })] });
     const fonte = fonteLocal(page);
     await atualizarAEscala(page);
@@ -121,6 +124,17 @@ test.describe('Fumaça: as regras do dia', () => {
     await abrirDeNovo(page, 0);
     await expect(intervalosFechados(page)).toHaveCount(0);
     expect(await vooDe(page, 'Aluno 1030')).toHaveLength(1);
+    await conferirInvariantes(page, fonte);
+    // Na data aprovada, a tarde fechada não tira os voos fixos: eles ficam no lugar, em conflito, com o porquê
+    await abrirEscala(page);
+    await aprovar(page);
+    const aprovados = (await lerVoos(page)).filter(v => v.a >= minutos('12:40') && v.a < minutos('17:30'));
+    await comHistorico(fonte, () => fecharHorarios(page, { de: '12:40', ate: '17:30' }));
+    const emConflito = (await lerVoos(page)).filter(v => v.a >= minutos('12:40') && v.a < minutos('17:30'));
+    expect(emConflito.map(v => `${v.aluno} ${v.inicio} ${v.conflito}`)).toEqual(aprovados.map(v => `${v.aluno} ${v.inicio} true`));
+    for (const v of emConflito) {
+      await expect(textosDaEscala(page, 'conflitos').filter({ hasText: v.aluno })).toContainText([`Conflito na escala aprovada: o horário está fechado nesta data (12:40–17:30).`]);
+    }
     await conferirInvariantes(page, fonte);
   });
 

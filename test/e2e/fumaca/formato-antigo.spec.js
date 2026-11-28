@@ -12,6 +12,9 @@ import { DIA, CONTAS, mundo, abrirConta, fecharContas, fonteLocal, fonteDoServid
 import { estadoSintetico, FROTA } from '../../helpers/estado.js';
 import { aluno } from '../../helpers/montar.js';
 
+// Os testes de fumaça percorrem um dia inteiro: o dobro do tempo padrão de cada teste
+test.describe.configure({ timeout: 60_000 });
+
 // O documento da v1: 40 INVAs com o nível (sem as habilitações) e a disponibilidade em sete janelas, 24 alunos com as
 // missões de antes nas sete janelas (0 a 6), a frota com os simuladores de nomes antigos
 const MISSOES_DA_V1 = [

@@ -8,6 +8,9 @@ import {
 import { avisosDoApp, lerVoos, tarefaDaLinha } from '../telas/operacao.js';
 import { DIA, CONTAS, mundo, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, abrirLocal, fonteLocal, fonteDoServidor, comHistorico, conferirInvariantes } from './mundo.js';
 
+// Os testes de fumaça percorrem um dia inteiro: o dobro do tempo padrão de cada teste
+test.describe.configure({ timeout: 60_000 });
+
 const voam = async page => new Set((await lerVoos(page)).filter(v => !v.cancelado).map(v => v.aluno));
 
 // O caminho do pedido de Aluno 1030 (o Voo Local das 10:10), do registro sem aprovação à retirada, com o Operador na

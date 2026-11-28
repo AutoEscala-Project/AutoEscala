@@ -5,6 +5,9 @@ import { test, expect, irPara, registrarPedido, atualizarAEscala, aprovar, reabr
 import { avisosDoApp, lerVoos, campoDoEditor, salvarNoEditor } from '../telas/operacao.js';
 import { CONTAS, mundo, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, comHistorico, conferirInvariantes } from './mundo.js';
 
+// Os testes de fumaça percorrem um dia inteiro: o dobro do tempo padrão de cada teste
+test.describe.configure({ timeout: 60_000 });
+
 test('(11) reabrir a data aprovada, mudar e aprovar de novo', async ({ browser }) => {
   const servidor = servidorDoMundo({ estado: mundo(), solicitacoes: pedidosDoDia(18) });
   const fonte = fonteDoServidor(servidor);

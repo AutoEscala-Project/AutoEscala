@@ -3,10 +3,13 @@
 // aprovar a data e cancelar o voo pelo status (Cancelado, com o motivo) dão o lugar ao 1º da lista de espera: fora da
 // escala aprovada, sozinhos; na aprovada, o pedido cancelado também, e o voo cancelado pelas Sugestões ("Dar a vaga")
 import {
-  test, expect, irPara, escolherPedido, acaoDoPedido, campoDaAgenda, confirmar, atualizarAEscala, situacaoNoProcessamento, aprovar, refazer, abrirHistorico, entradasDoHistorico
+  test, expect, irPara, escolherPedido, campoDaAgenda, confirmar, atualizarAEscala, situacaoNoProcessamento, aprovar, refazer, abrirHistorico, entradasDoHistorico
 } from '../fixtures.js';
 import { avisosDoApp, lerVoos, linhaDoVoo, mudarStatus, detalheDoStatus, abrirSugestoes, vagaDaListaDeEspera, darAVaga } from '../telas/operacao.js';
 import { MODOS, mundo, pedido, pedidosDoDia, abrirOperador, idDoPedido, comHistorico, conferirInvariantes } from './mundo.js';
+
+// Os testes de fumaça percorrem um dia inteiro: o dobro do tempo padrão de cada teste
+test.describe.configure({ timeout: 60_000 });
 
 // Os pedidos: 14 do dia em outros horários (Aluno 1000 a 1013) e os dez locais das 08:20 (Aluno 1020 a 1029, registrados
 // nesta ordem)
