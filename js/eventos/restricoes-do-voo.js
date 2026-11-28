@@ -27,7 +27,8 @@ import { responderNoProcessamento, ondeOVooFicou } from '../views/processamento.
 import { dataCurta } from '../views/agenda.js';
 import { proximaDoPedido, outraMissaoDoPedido, botaoForaDaOrdem, confirmacaoDaMissao } from '../views/etapas.js';
 import {
-  abrirRestricoes, fecharRestricoes, desenharRestricoes, pendenteDasRestricoes, marcarPendente, perguntaAntesNaGaveta, abertaPeloProcessamento, focarNaSituacao
+  abrirRestricoes, fecharRestricoes, desenharRestricoes, pendenteDasRestricoes, marcarPendente, perguntaAntesNaGaveta, abertaPeloProcessamento, focarNaSituacao,
+  seguirOPedidoEscolhido
 } from '../views/restricoes-do-voo.js';
 import { registrarDesenho, redesenharPorNome } from '../redesenho.js';
 import { perguntarAntesDeRefazer } from '../views/dialogo-refazer.js';
@@ -45,6 +46,10 @@ aoAcionar('restricoes', (b, { id, mid }) => {
 $('#painel-restricoes').addEventListener('click', e => {
   if (e.target.closest('#btn-fechar-restricoes')) fecharRestricoes();
 });
+// Abertas pelo Processamento, as restrições ficam na tela, embaixo do pedido escolhido: outro pedido escolhido, ou outra
+// tela aberta, as fecha (linha-fix-polimento-da-tela)
+new MutationObserver(seguirOPedidoEscolhido).observe($('#det-proc'), { childList: true, subtree: true });
+document.addEventListener('tela-aberta', seguirOPedidoEscolhido);
 // O Esc fecha a gaveta quando ela é a de cima ou tem o foco (js/dom.js); com um diálogo aberto por cima, só o diálogo
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && gavetaDoEsc(e) === $('#painel-restricoes') && !algumDialogoAberto()) fecharRestricoes();
@@ -163,7 +168,8 @@ aoAcionar('usar-fora-da-ordem', (b, { id, mid }) => {
 // onde estava antes (o pino fica para "↶ Restaurar" e "Pôr de volta na escala" o porem de volta no mesmo lugar), e nenhum
 // outro voo muda. O "Tirar da escala" da linha sem aprovação, no Processamento, é o mesmo, sem a pergunta (ali se cuida
 // dos pedidos, como era a Demanda) e com a resposta do N6
-const doProcessamento = b => Boolean(b.closest('#s-proc'));
+// (as restrições abertas pelo Processamento ficam dentro da tela dele, mas respondem como a gaveta: linha-fix-polimento-da-tela)
+const doProcessamento = b => Boolean(b.closest('#s-proc') && !b.closest('#painel-restricoes'));
 aoAcionar('rm-fly', (b, { id, mid }) => {
   const s = stuBy(id);
   const target = getMissionTarget(id, mid);

@@ -82,6 +82,20 @@
 
 <header class="topo" data-regiao="topo">
   <h1 class="topo-marca"><img class="topo-logo" src="img/acpm-aguia.png" alt="" width="64" height="24"><span class="topo-titulo">AutoEscala</span></h1>
+  <!-- A navegação das telas (linha-fix-polimento-da-tela): a Escala (a linha de produção, com as etapas do dia embaixo do
+       topo: #/ abre a última etapa aberta), os cadastros, o Rodízio e a Análise. A tela aberta tem o destaque dourado e o
+       sublinhado; quem cada perfil vê, e o selo de Recursos, vêm de js/views/linha.js -->
+  <nav class="topo-nav" id="navegacao" aria-label="Telas">
+    <ul class="topo-nav-lista">
+      <li><a href="#/" data-nav data-area="escala"><span class="nav-rotulo">Escala</span></a></li>
+      <li><a href="#/alu" data-nav><span class="nav-rotulo">Alunos</span></a></li>
+      <li><a href="#/ins" data-nav><span class="nav-rotulo">INVAs</span></a></li>
+      <li><a href="#/rec" data-nav><span class="nav-rotulo">Recursos</span><span class="nav-selo" aria-hidden="true" hidden></span><span class="sr"></span></a></li>
+      <li><a href="#/cur" data-nav><span class="nav-rotulo">Cursos</span></a></li>
+      <li><a href="#/rod" data-nav><span class="nav-rotulo">Rodízio</span></a></li>
+      <li><a href="#/analise" data-nav><span class="nav-rotulo">Análise</span></a></li>
+    </ul>
+  </nav>
   <div class="hd-tools">
     <select class="hd-sel" id="role-sel" aria-label="Perfil de acesso">
       <option value="operador">Operador</option>
@@ -134,9 +148,9 @@
   </div>
 </div>
 
-<!-- A linha de produção: as quatro etapas do dia (cada cartão abre a tela dele; cada tarefa, onde ela se resolve), os
-     cadastros, o Rodízio e o BI (js/views/linha.js) -->
-<nav class="linha" id="linha" aria-label="Navegação" data-regiao="linha" data-estado="recolhida">
+<!-- A linha de produção: as quatro etapas do dia (cada cartão abre a tela dele; cada tarefa, onde ela se resolve), só na
+     Escala (as telas das etapas: body[data-area="escala"]); no fim da fileira, o botão das tarefas (js/views/linha.js) -->
+<nav class="linha" id="linha" aria-label="Etapas do dia" data-regiao="linha" data-estado="recolhida">
   <div class="linha-corpo">
   <ol class="linha-estagios" id="linha-estagios">
     <li class="estagio" data-estagio="pedidos" data-estado="nenhum">
@@ -164,43 +178,32 @@
       <ul class="estagio-tarefas" hidden></ul>
     </li>
   </ol>
-  <div class="linha-mais">
-    <div class="linha-cadastros" role="group" aria-labelledby="linha-cadastros-titulo">
-      <span class="linha-grupo" id="linha-cadastros-titulo">Cadastros</span>
-      <a href="#/alu" data-nav><span class="linha-rotulo">Alunos</span></a>
-      <a href="#/ins" data-nav><span class="linha-rotulo">INVAs</span></a>
-      <a href="#/rec" data-nav><span class="linha-rotulo">Recursos</span><span class="linha-selo" aria-hidden="true" hidden></span><span class="sr"></span></a>
-      <a href="#/cur" data-nav><span class="linha-rotulo">Cursos</span></a>
-    </div>
-    <span class="linha-sep" aria-hidden="true"></span>
-    <a href="#/rod" data-nav><span class="linha-rotulo">Rodízio</span></a>
-    <a href="#/bi" data-nav><svg class="ico" aria-hidden="true"><use href="#i-grafico"/></svg><span class="linha-rotulo">BI</span></a>
-  </div>
-  <button type="button" class="x linha-alternar" id="btn-linha" aria-expanded="false" aria-controls="linha-estagios" aria-label="Mostrar as tarefas das etapas" title="Mostrar as tarefas das etapas"><svg class="ico" aria-hidden="true"><use href="#i-baixo"/></svg></button>
+  <button type="button" class="btn sec linha-alternar" id="btn-linha" aria-expanded="false" aria-controls="linha-estagios" aria-label="Mostrar as tarefas das etapas" title="Mostrar as tarefas das etapas"><svg class="ico" aria-hidden="true"><use href="#i-lista"/></svg><span class="linha-alternar-texto">Tarefas</span><svg class="ico seta" aria-hidden="true"><use href="#i-baixo"/></svg></button>
   </div>
 </nav>
 
 <!-- O trilho: a data em uso, o contexto de todas as telas (o topo não a tem: linha-fix-escala-sem-caixas), sempre à vista,
-     ao lado da tela (a partir de 1024 px) ou em cima dela. No alto, a data aberta, quantos avisos e o botão que recolhe o
-     calendário; embaixo, o calendário (cada dia com os pedidos dele) e os avisos da data, que recolhem no botão deles. Os
-     dois ficam guardados neste navegador (js/views/trilho.js, js/eventos/trilho.js) -->
+     ao lado da tela (a partir de 1024 px) ou em cima dela. Aberto (linha-fix-polimento-da-tela): o mês, as setas dele e o
+     botão que recolhe (o X); embaixo, o calendário (cada dia com os pedidos dele), a linha da data e os avisos dela, que
+     recolhem no botão deles. Recolhido: o botão que abre (o calendário), a data curta e quantos avisos (o alto do trilho,
+     que só aparece assim). Os dois ficam guardados neste navegador (js/views/trilho.js, js/eventos/trilho.js) -->
 <aside class="trilho" id="trilho" aria-label="Data e avisos" data-regiao="trilho">
   <div class="trilho-topo">
     <h2 class="trilho-rotulo"><span class="sr">Data da escala: </span><span id="trilho-rotulo"></span> <span class="trilho-rel" id="trilho-rel" hidden></span></h2>
     <span class="trilho-cnt" id="avisos-cnt" hidden></span>
-    <button type="button" class="x" id="btn-recolher-trilho" aria-expanded="true" aria-controls="trilho-corpo" aria-label="Recolher o calendário" title="Recolher o calendário"><svg class="ico" aria-hidden="true"><use href="#i-baixo"/></svg></button>
+  </div>
+  <div class="trilho-cab">
+    <h2 class="trilho-mes" id="cal-mes" aria-live="polite"></h2>
+    <button type="button" class="x" id="cal-mes-ant" aria-label="Mês anterior" title="Mês anterior"><svg class="ico" aria-hidden="true"><use href="#i-esquerda"/></svg></button>
+    <button type="button" class="x" id="cal-mes-prox" aria-label="Próximo mês" title="Próximo mês"><svg class="ico" aria-hidden="true"><use href="#i-direita"/></svg></button>
+    <button type="button" class="x" id="btn-recolher-trilho" aria-expanded="true" aria-controls="trilho-corpo" aria-label="Recolher o calendário" title="Recolher o calendário"><svg class="ico" aria-hidden="true"><use href="#i-fechar"/></svg></button>
   </div>
   <div class="trilho-corpo" id="trilho-corpo">
-    <div class="trilho-cab">
-      <h2 class="trilho-mes" id="cal-mes" aria-live="polite"></h2>
-      <button type="button" class="x" id="cal-mes-ant" aria-label="Mês anterior" title="Mês anterior"><svg class="ico" aria-hidden="true"><use href="#i-esquerda"/></svg></button>
-      <button type="button" class="x" id="cal-mes-prox" aria-label="Próximo mês" title="Próximo mês"><svg class="ico" aria-hidden="true"><use href="#i-direita"/></svg></button>
-    </div>
     <table class="cal" id="cal" role="grid" aria-labelledby="cal-mes"></table>
     <div class="trilho-avisos" role="region" aria-labelledby="trilho-avisos-titulo">
+      <p class="trilho-data" id="trilho-data"></p>
       <h2 class="trilho-avisos-cab"><button type="button" id="btn-avisos" aria-expanded="true" aria-controls="avisos-corpo" title="Recolher os avisos da data"><svg class="ico" aria-hidden="true"><use href="#i-baixo"/></svg><span id="trilho-avisos-titulo">Avisos</span><span class="trilho-cnt" id="avisos-qtd" hidden></span></button></h2>
       <div class="avisos-corpo" id="avisos-corpo">
-        <p class="trilho-data" id="trilho-data"></p>
         <ul class="avisos-resumo" id="avisos-resumo" hidden></ul>
         <ol class="avisos-da-data" id="avisos-da-data" hidden></ol>
         <p class="h" id="avisos-vazio" hidden>Nada a resolver nesta data.</p>
@@ -243,8 +246,10 @@
       <h2>Recursos</h2>
       <div class="bar lista-barra">
         <span class="lista-busca"><svg class="ico" aria-hidden="true"><use href="#i-busca"/></svg><input type="search" class="flt-ctrl" data-flt="rec" placeholder="Buscar matrícula…" aria-label="Buscar matrícula"></span>
-        <button type="button" class="btn quiet lista-inativos" id="rec-inativos" aria-pressed="false" hidden>Mostrar inativos</button>
         <button type="button" class="btn edit-only lista-novo" id="btn-novo-recurso" aria-expanded="false" aria-controls="form-recurso">+ Novo recurso</button>
+        <div class="lista-filtros">
+          <button type="button" class="btn quiet lista-inativos" id="rec-inativos" aria-pressed="false" hidden>Mostrar inativos</button>
+        </div>
         <span class="contagem" id="rec-contagem" role="status"></span>
       </div>
       <p class="lista-aviso" id="rec-aviso" role="status" hidden></p>
@@ -280,11 +285,14 @@
       <h2>INVAs</h2>
       <div class="bar lista-barra">
         <span class="lista-busca"><svg class="ico" aria-hidden="true"><use href="#i-busca"/></svg><input type="search" class="flt-ctrl" data-flt="ins" placeholder="Buscar instrutor…" aria-label="Buscar instrutor"></span>
-        <!-- O filtro das habilitações (várias marcas; js/views/filtro-multiplo.js): o painel abre na linha de baixo da barra -->
-        <button type="button" class="btn sec filtro-botao flt-ctrl" id="flt-ins-hab" aria-expanded="false" aria-controls="flt-ins-hab-painel"><svg class="ico" aria-hidden="true"><use href="#i-filtro"/></svg><span class="filtro-resumo">Todas as habilitações</span><svg class="ico seta" aria-hidden="true"><use href="#i-baixo"/></svg></button>
-        <div class="filtro-painel" id="flt-ins-hab-painel" role="group" aria-label="Filtrar por habilitação" hidden></div>
-        <button type="button" class="btn quiet lista-inativos" id="ins-inativos" aria-pressed="false" hidden>Mostrar inativos</button>
         <button type="button" class="btn edit-only lista-novo" data-act="addi">+ Novo instrutor</button>
+        <!-- O filtro das habilitações (várias marcas; js/views/filtro-multiplo.js): o painel abre embaixo dos filtros e rola
+             dentro de si -->
+        <div class="lista-filtros">
+          <button type="button" class="btn sec filtro-botao flt-ctrl" id="flt-ins-hab" aria-expanded="false" aria-controls="flt-ins-hab-painel"><svg class="ico" aria-hidden="true"><use href="#i-filtro"/></svg><span class="filtro-resumo">Todas as habilitações</span><svg class="ico seta" aria-hidden="true"><use href="#i-baixo"/></svg></button>
+          <div class="filtro-painel" id="flt-ins-hab-painel" role="group" aria-label="Filtrar por habilitação" hidden></div>
+          <button type="button" class="btn quiet lista-inativos" id="ins-inativos" aria-pressed="false" hidden>Mostrar inativos</button>
+        </div>
         <span class="contagem" id="ins-contagem" role="status"></span>
       </div>
       <p class="lista-aviso" id="ins-aviso" role="status" hidden></p>
@@ -300,11 +308,13 @@
       <h2>Alunos</h2>
       <div class="bar lista-barra">
         <span class="lista-busca"><svg class="ico" aria-hidden="true"><use href="#i-busca"/></svg><input type="search" class="flt-ctrl" data-flt="alu" placeholder="Buscar aluno…" aria-label="Buscar aluno"></span>
-        <!-- O filtro dos cursos (várias marcas; js/views/filtro-dos-cursos.js): o painel abre na linha de baixo da barra -->
-        <button type="button" class="btn sec filtro-botao flt-ctrl" id="flt-alu-cur" aria-expanded="false" aria-controls="flt-alu-cur-painel"><svg class="ico" aria-hidden="true"><use href="#i-filtro"/></svg><span class="filtro-resumo">Todos os cursos</span><svg class="ico seta" aria-hidden="true"><use href="#i-baixo"/></svg></button>
-        <div class="filtro-painel" id="flt-alu-cur-painel" role="group" aria-label="Filtrar por curso" hidden></div>
-        <button type="button" class="btn quiet lista-inativos" id="alu-inativos" aria-pressed="false" hidden>Mostrar inativos</button>
         <button type="button" class="btn edit-only lista-novo" data-act="adds">+ Novo aluno</button>
+        <!-- O filtro dos cursos (várias marcas; js/views/filtro-dos-cursos.js): o painel abre embaixo dos filtros -->
+        <div class="lista-filtros">
+          <button type="button" class="btn sec filtro-botao flt-ctrl" id="flt-alu-cur" aria-expanded="false" aria-controls="flt-alu-cur-painel"><svg class="ico" aria-hidden="true"><use href="#i-filtro"/></svg><span class="filtro-resumo">Todos os cursos</span><svg class="ico seta" aria-hidden="true"><use href="#i-baixo"/></svg></button>
+          <div class="filtro-painel" id="flt-alu-cur-painel" role="group" aria-label="Filtrar por curso" hidden></div>
+          <button type="button" class="btn quiet lista-inativos" id="alu-inativos" aria-pressed="false" hidden>Mostrar inativos</button>
+        </div>
         <span class="contagem" id="alu-contagem" role="status"></span>
       </div>
       <p class="lista-aviso" id="alu-aviso" role="status" hidden></p>
@@ -329,8 +339,10 @@
       <p class="h" id="agenda-data"></p>
       <div class="bar lista-barra">
         <span class="lista-busca"><svg class="ico" aria-hidden="true"><use href="#i-busca"/></svg><input type="search" class="flt-ctrl" data-flt="age" placeholder="Buscar aluno…" aria-label="Buscar pedido pelo aluno ou pela missão"></span>
-        <button type="button" class="btn edit-only" id="agenda-aprovar-todos" data-act="aprovar-todos" hidden></button>
         <button type="button" class="btn sec lista-novo agenda-acao" id="agenda-novo">+ Novo pedido</button>
+        <div class="lista-filtros">
+          <button type="button" class="btn edit-only" id="agenda-aprovar-todos" data-act="aprovar-todos" hidden></button>
+        </div>
         <span class="contagem" id="age-contagem" role="status"></span>
       </div>
       <!-- Os avisos da lista: a leitura que falhou e a escala que mudou em outro computador ("Atualizar a escala" é do
@@ -362,7 +374,7 @@
           <div class="ag-botoes">
             <button class="btn" type="submit">Registrar e aprovar</button>
             <button class="btn sec" type="button" id="ag-registrar">Registrar sem aprovar</button>
-            <button class="x" type="button" id="ag-excecao" hidden data-dica="excecao">Exceção da Coordenação</button>
+            <button class="btn sec" type="button" id="ag-excecao" hidden data-dica="excecao">Exceção da Coordenação</button>
             <button class="btn sec" type="button" id="ag-esperar" hidden data-dica="espera">Registrar na lista de espera</button>
           </div>
           <p id="ag-erro" role="alert"></p>
@@ -381,18 +393,20 @@
       <h2>Processamento</h2>
       <div class="bar lista-barra">
         <span class="lista-busca"><svg class="ico" aria-hidden="true"><use href="#i-busca"/></svg><input type="search" class="flt-ctrl" id="flt-proc" data-flt="proc" placeholder="Buscar aluno…" aria-label="Buscar pedido pelo aluno ou pela missão"></span>
-        <!-- Os filtros de vários valores (js/views/filtro-multiplo.js): o painel de cada um abre na linha de baixo da barra -->
-        <button type="button" class="btn sec filtro-botao flt-ctrl" id="flt-proc-sit" aria-expanded="false" aria-controls="flt-proc-sit-painel"><svg class="ico" aria-hidden="true"><use href="#i-filtro"/></svg><span class="filtro-resumo">Situação: todas menos canceladas</span><svg class="ico seta" aria-hidden="true"><use href="#i-baixo"/></svg></button>
-        <div class="filtro-painel" id="flt-proc-sit-painel" role="group" aria-label="Filtrar pela situação" hidden></div>
-        <button type="button" class="btn sec filtro-botao flt-ctrl" id="flt-proc-cur" aria-expanded="false" aria-controls="flt-proc-cur-painel"><span class="filtro-resumo">Todos os cursos</span><svg class="ico seta" aria-hidden="true"><use href="#i-baixo"/></svg></button>
-        <div class="filtro-painel" id="flt-proc-cur-painel" role="group" aria-label="Filtrar por curso" hidden></div>
-        <button type="button" class="btn sec filtro-botao flt-ctrl" id="flt-proc-mis" aria-expanded="false" aria-controls="flt-proc-mis-painel"><span class="filtro-resumo">Todas as missões</span><svg class="ico seta" aria-hidden="true"><use href="#i-baixo"/></svg></button>
-        <div class="filtro-painel" id="flt-proc-mis-painel" role="group" aria-label="Filtrar por missão" hidden></div>
-        <div class="menu-mais edit-only">
-          <button class="btn quiet" type="button" id="btn-mais-proc" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-mais-proc">Mais<svg class="ico" aria-hidden="true"><use href="#i-baixo"/></svg></button>
-          <div class="menu-itens" id="menu-mais-proc" role="menu" hidden>
-            <button type="button" role="menuitem" id="proc-recomecar" data-act="recomecar" aria-describedby="proc-recomecar-frase">Recomeçar pelos pedidos</button>
-            <p class="h" id="proc-recomecar-frase" aria-live="polite"></p>
+        <!-- Os filtros de vários valores (js/views/filtro-multiplo.js): o painel de cada um abre embaixo dos filtros -->
+        <div class="lista-filtros">
+          <button type="button" class="btn sec filtro-botao flt-ctrl" id="flt-proc-sit" aria-expanded="false" aria-controls="flt-proc-sit-painel"><svg class="ico" aria-hidden="true"><use href="#i-filtro"/></svg><span class="filtro-resumo">Situação: todas menos canceladas</span><svg class="ico seta" aria-hidden="true"><use href="#i-baixo"/></svg></button>
+          <div class="filtro-painel" id="flt-proc-sit-painel" role="group" aria-label="Filtrar pela situação" hidden></div>
+          <button type="button" class="btn sec filtro-botao flt-ctrl" id="flt-proc-cur" aria-expanded="false" aria-controls="flt-proc-cur-painel"><span class="filtro-resumo">Todos os cursos</span><svg class="ico seta" aria-hidden="true"><use href="#i-baixo"/></svg></button>
+          <div class="filtro-painel" id="flt-proc-cur-painel" role="group" aria-label="Filtrar por curso" hidden></div>
+          <button type="button" class="btn sec filtro-botao flt-ctrl" id="flt-proc-mis" aria-expanded="false" aria-controls="flt-proc-mis-painel"><span class="filtro-resumo">Todas as missões</span><svg class="ico seta" aria-hidden="true"><use href="#i-baixo"/></svg></button>
+          <div class="filtro-painel" id="flt-proc-mis-painel" role="group" aria-label="Filtrar por missão" hidden></div>
+          <div class="menu-mais edit-only">
+            <button class="btn quiet" type="button" id="btn-mais-proc" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-mais-proc">Mais<svg class="ico" aria-hidden="true"><use href="#i-baixo"/></svg></button>
+            <div class="menu-itens" id="menu-mais-proc" role="menu" hidden>
+              <button type="button" role="menuitem" id="proc-recomecar" data-act="recomecar" aria-describedby="proc-recomecar-frase">Recomeçar pelos pedidos</button>
+              <p class="h" id="proc-recomecar-frase" aria-live="polite"></p>
+            </div>
           </div>
         </div>
         <span class="contagem" id="proc-contagem" role="status"></span>
@@ -522,10 +536,10 @@
     <div class="pn" id="manual-rotina">
       <h3>Primeiros passos: a rotina do operador</h3>
       <ol>
-        <li><b>Confira a data no alto do trilho.</b> O sistema abre na Escala, na data de amanhã.
-        O trilho fica ao lado da tela quando há largura (em cima dela nas telas mais estreitas, como o celular e o tablet, onde ele começa recolhido numa linha só, com a data e o número de avisos): no alto, a data aberta e quantos avisos ela tem; embaixo, o calendário e os avisos da data.
+        <li><b>Confira a data no trilho, em cima dos avisos.</b> O sistema abre na Escala, na data de amanhã.
+        O trilho fica ao lado da tela quando há largura (em cima dela nas telas mais estreitas, como o celular e o tablet, onde ele começa recolhido numa linha só, com a data e o número de avisos): no alto, o mês e o calendário; embaixo, a linha da data aberta e os avisos dela.
         Para abrir outra data, escolha o dia no calendário.
-        <i>Recolher o calendário</i>, o botão no alto do trilho, deixa só a data e o número de avisos (ao lado da tela, numa faixa estreita), e o mesmo botão abre de novo; <i>Avisos</i> recolhe e abre os avisos da data (<i>Recolher os avisos da data</i>); o que você escolher fica guardado neste navegador.
+        <i>Recolher o calendário</i>, o X ao lado das setas do mês, deixa só a data e o número de avisos (ao lado da tela, numa faixa estreita), e o botão do calendário, no mesmo lugar, abre de novo; <i>Avisos</i> recolhe e abre os avisos da data (<i>Recolher os avisos da data</i>); o que você escolher fica guardado neste navegador.
         O número em cada dia é o de pedidos dele, e as setas do calendário mudam só o mês à vista.
         Tudo o que você vê e altera, em qualquer tela, vale para essa data.
         Uma data nova começa com os aviões
@@ -570,21 +584,21 @@
         <i>Atrasado</i> pede a nova decolagem e <i>Cancelado</i>, o motivo; o detalhe aparece embaixo do status, e um clique nele permite alterar.
         A nova decolagem continua no Em Voo e no Pousou (“decolou às 10:40”), e o painel mostra o pouso previsto por ela.
         O voo atrasado ocupa o horário novo: fora da escala aprovada, os outros voos saem dele; se ele invadir outro voo fixo do mesmo avião, instrutor ou aluno, a escala avisa.
-        O voo cancelado não ocupa nada (o horário fica para outro voo) e não conta nas horas do avião, nos limites da lei, no rodízio, nas turmas nem no BI.
+        O voo cancelado não ocupa nada (o horário fica para outro voo) e não conta nas horas do avião, nos limites da lei, no rodízio, nas turmas nem na Análise.
         Os status Atrasado, Em Voo, Pousou e Cancelado também fixam o voo onde ele está, mesmo sem a escala aprovada; fora da escala aprovada, voltar para Pendente ou Confirmado o solta.</li>
       </ol>
       <p class="manual-destaque"><b>Não existe botão de gerar nem de salvar.</b> Toda alteração, em qualquer tela, refaz a escala na hora e fica gravada.
       Ao lado do título da Escala aparece a hora da última atualização (por exemplo, “Atualizada às 10:42”).</p>
       <p class="manual-destaque">Uma data que você só abriu para consultar não é gravada.
-      Ela passa a contar (no BI, nas horas dos aviões e no rodízio da data seguinte) quando você altera alguma coisa nela ou baixa o CSV, o PDF ou o Excel.</p>
+      Ela passa a contar (na Análise, nas horas dos aviões e no rodízio da data seguinte) quando você altera alguma coisa nela ou baixa o CSV, o PDF ou o Excel.</p>
       <p>A linha, no alto, avisa o que pede atenção: cada cartão tem um número e um estado (feito, pendente, precisa de atenção ou falhou, cada um com o seu símbolo).
       Aberta (o botão no fim dela), ela mostra as tarefas de cada etapa, e cada tarefa leva à tela onde ela se resolve: em Pedidos, os que aguardam aprovação; no Processamento, os aprovados fora da escala; na Escala, as missões que não entraram e os conflitos e avisos.
-      O link de Recursos mostra os aviões parados ou perto da revisão de 50 horas (em Recursos, o ponto da linha de cada um).</p>
+      O link de Recursos, no topo, mostra os aviões parados ou perto da revisão de 50 horas (em Recursos, a etiqueta amarela ao lado da matrícula de cada um).</p>
       <p>Embaixo do calendário ficam os avisos da data, primeiro os erros: as missões que não entraram, os conflitos e os outros avisos da escala, os aviões parados ou perto da revisão de 50 horas, os pedidos que aguardam aprovação, os aprovados fora da escala, as últimas novidades dos pedidos (o aviso que some, para ser lido de novo) e o que não foi lido.
       No alto deles, os grupos da escala com dois itens ou mais têm um resumo: quantas missões não entraram (com os nomes), quantos voos estão em conflito e os avisos contados pelo tipo (por exemplo, <i>2 avisos: 1 aluno sem peso · 1 instrutor sem peso</i>; os instrutores sem almoço, <i>1 INVA sem almoço</i>, têm a explicação do glossário).
       O aviso leva à tela onde se resolve, quando você a vê; as horas, os resultados e os cursos que não foram lidos são lidos em <i>Tentar de novo</i>, no alto da página.
       A missão que não entrou tem <i>Restrições</i>, embaixo do aviso: o que o app lê para encaixar o pedido (veja Processamento).
-      O número no alto do trilho, também com o calendário recolhido, e no cabeçalho dos avisos diz quantos avisos são (vermelho quando um deles é erro).</p>
+      O número no cabeçalho dos avisos, e ao lado da data com o calendário recolhido, diz quantos avisos são (vermelho quando um deles é erro).</p>
     </div>
 
     <div class="pn" id="manual-perfis">
@@ -592,7 +606,7 @@
       <ul>
         <li><b>Operador:</b> opera a escala e altera tudo, menos os Cursos e os limites da Lei do Aeronauta, que ele só consulta.</li>
         <li><b>Administrador:</b> faz tudo o que o Operador faz e também muda os Cursos (os programas, os cursos novos e os encerrados) e os limites da Lei do Aeronauta, e cria e exclui contas (em <i>Usuários</i>, no menu da conta).</li>
-        <li><b>Gestor:</b> consulta tudo (escala, BI, histórico, PDF, CSV e Excel), sem alterar nada.</li>
+        <li><b>Gestor:</b> consulta tudo (escala, Análise, histórico, PDF, CSV e Excel), sem alterar nada.</li>
         <li><b>Secretaria:</b>
         registra os pedidos de voo em Pedidos (o app abre para ela nessa tela, na primeira data que ainda aceita pedidos), que aguardam a aprovação de um operador,
         consulta a Escala e os Cursos e,
@@ -610,8 +624,9 @@
 
     <div class="pn" id="manual-abas">
       <h3>As telas</h3>
-      <p>A linha, no alto, segue as etapas do dia, cada uma num cartão: Pedidos, Processamento, Escala e Aprovar.
-      Ao lado dela (ou embaixo, quando não cabe) ficam os cadastros (Alunos, INVAs, Recursos e Cursos), o Rodízio e o BI.</p>
+      <p>A navegação fica no topo, na barra azul com o nome do app: Escala, Alunos, INVAs, Recursos, Cursos, Rodízio e Análise; a tela aberta fica em dourado, sublinhada (no celular, a navegação ocupa uma fileira embaixo da marca e rola para o lado).
+      Na Escala, embaixo do topo, a linha segue as etapas do dia, cada uma num cartão: Pedidos, Processamento, Escala e Aprovar; <i>Tarefas</i>, no fim da fileira dos cartões, mostra e esconde as tarefas de cada etapa.
+      O link Escala volta para a última etapa aberta.</p>
       <h4>Pedidos</h4>
       <p>Os pedidos de voo da secretaria e dos operadores: a lista dos pedidos da data aberta fica à esquerda, e à direita o pedido escolhido ou, com nada escolhido, o formulário do pedido novo (<i>+ Novo pedido</i> o traz de volta; no celular, ele abre no lugar da lista).
       A lista separa os pedidos por estado: <i>Aguardando aprovação</i>, <i>Aprovados</i> e <i>Cancelados</i> (esmaecidos; o cabeçalho de cada grupo recolhe e abre).
@@ -659,7 +674,7 @@
       Antes, ele confere se a escala mudou em outro computador: mudou, ela é lida de novo, e nada é gravado dessa vez. O voo que já começou, que tem resultado ou que está agendado fica com a missão dele.
       Nas outras ações, cada uma no detalhe ou na linha: <i>Trazer de volta</i> (o pedido aprovado tirado desta data antes entra de novo), <i>Pôr de volta na escala</i> (o voo tirado da escala volta; na escala aprovada, para o lugar fixo dele, sem refazer a escala; o pedido cancelado ou sem aprovação, não), <i>Tirar da escala</i> (o voo que voa sem aprovação) e, no <i>Mais</i>, <i>Recomeçar pelos pedidos</i>: dois cliques, com a frase do que vai acontecer; cada pedido aprovado volta ao que ele pede, no mesmo voo, sem as restrições nem o lugar fixo; os voos sem pedido e os dos pedidos que aguardam ou foram cancelados saem; o voo em andamento ou com resultado fica; o tirado da escala continua fora; e a escala aprovada é reaberta.
       Cada ação responde na linha embaixo do aviso e num aviso que some, com o aluno e a data (e onde o voo ficou, quando ele espera na lista de espera ou não coube), e o foco vai para a linha do pedido, marcada pela barra à esquerda e por “agora”; em outra data, a linha e a marca saem. <i>Aprovar pedido</i> é o de Pedidos, que no detalhe responde do mesmo jeito. Quem só consulta lê tudo, sem as ações; a secretaria não vê o Processamento.</p>
-      <p id="manual-restricoes"><b>Restrições</b> é a gaveta com o que o app lê para encaixar o pedido na escala. Ela abre pelo <i>Restrições</i> do detalhe do pedido no Processamento, do editor do voo (na Escala; na turma de Ground, um por aluno) e do aviso da missão que não entrou (no trilho).
+      <p id="manual-restricoes"><b>Restrições</b> é o painel com o que o app lê para encaixar o pedido na escala. Pelo <i>Restrições</i> do detalhe do pedido no Processamento, ele abre na própria tela, embaixo do pedido escolhido (escolher outro pedido o fecha); pelo do editor do voo (na Escala; na turma de Ground, um por aluno) e do aviso da missão que não entrou (no trilho), numa gaveta ao lado.
       Em cima, ela diz onde o pedido está: <i>Na escala</i>, com o horário, o recurso e o instrutor (o lugar, o recurso e o instrutor do voo mudam no editor do voo: <i>Editar o voo</i>), ou <i>Fora da escala</i>, com o motivo.
       Cada mudança é gravada com uma entrada no Histórico, e a escala é refeita em volta dos voos fixos: na escala aprovada, os voos aprovados não mudam, e o pedido que não entrou pode entrar no lugar que couber.
       Aberta pela Escala (o editor do voo, o aviso do trilho), na escala que não está aprovada, cada mudança pergunta antes, porque a escala inteira é refeita: <i>Cancelar</i> volta o campo como estava; o aviso das limitações do aluno vem na mesma pergunta. Pelo Processamento, ela grava na hora.
@@ -848,7 +863,7 @@
       O que foi digitado e não salvo fica com o aluno ao escolher outro (a linha dele ganha o ponto amarelo), e fechar a página com ele pede confirmação; uma gravação recusada depois de você ir para outro aluno fica marcada na linha, com o aviso em cima da lista e <i>Abrir</i>.
       O app confere o CPF pelos dígitos verificadores e não aceita o mesmo CPF ou CANAC em dois alunos; deixar tudo vazio apaga os dados da pessoa.
       Só operadores, administradores e a secretaria veem esses dados, e só operadores e administradores os alteram: a secretaria consulta, em texto.
-      Eles ficam fora da escala e não vão para o CSV, o PDF, o Excel, o BI nem o Gestor, e o Histórico registra só quais campos mudaram, nunca os valores.
+      Eles ficam fora da escala e não vão para o CSV, o PDF, o Excel, a Análise nem o Gestor, e o Histórico registra só quais campos mudaram, nunca os valores.
       Excluir um aluno ou instrutor apaga os dados pessoais dele; do aluno inativo, <i>Apagar os dados pessoais</i>, no rodapé (dois cliques), apaga só os dados pessoais e deixa o aluno no cadastro.
       Se outra pessoa alterou os dados enquanto você editava, o app avisa em vez de gravar por cima e mostra a versão atual: refaça a alteração.</p>
 
@@ -876,7 +891,7 @@
       As <b>Habilitações</b> são 23, em grupos: Ground e simulador, Voo (com <i>Endosso Solo</i> e <i>Voo de Navegação ≥ 150 NM</i>, que ninguém começa tendo), Aviões e os três do checador (o curso PP, PC ou INVA; o motor MNTE ou MLTE; as regras VFR ou IFR: o voo de cheque exige uma marca de cada), mais a habilitação própria de cada recurso que a tem.
       Para quem saiu do aeroclube, desligue <i>Ativo</i>, na linha: ele não é escalado de hoje em diante (os voos que ele já tem nesta data continuam), e a linha só aparece com <i>Mostrar inativos</i>.</p>
       <p>A barra fica em cima da lista: <i>Buscar instrutor</i>, o filtro das habilitações, <i>+ Novo instrutor</i> (abre escolhido, com o nome pronto para digitar) e o número dos que aparecem (<i>12 de 40 instrutores</i>).
-      A busca acha o nome sem os acentos (“joao” acha “João”; também no Processamento, na Escala e no BI) e, para quem vê os dados pessoais, o nome completo e o CANAC; quando os filtros não deixam nenhum, <i>Limpar filtros</i> mostra todos de novo.
+      A busca acha o nome sem os acentos (“joao” acha “João”; também no Processamento, na Escala e na Análise) e, para quem vê os dados pessoais, o nome completo e o CANAC; quando os filtros não deixam nenhum, <i>Limpar filtros</i> mostra todos de novo.
       O instrutor cadastrado ou alterado agora continua à vista mesmo fora dos filtros, até eles mudarem.</p>
       <p><b>Filtro das habilitações:</b> o botão ao lado da busca (<i>Todas as habilitações</i>) abre as habilitações nos grupos das <i>Habilitações</i> do detalhe, com a habilitação própria de cada recurso (por exemplo, <i>Avião PR-VOM</i>).
       Marque uma ou mais: aparecem só os instrutores que têm todas as marcadas.
@@ -891,7 +906,7 @@
       <h4>Recursos</h4>
       <p>A lista dos recursos fica à esquerda, por categoria (C152, C172, Simulador, PA-34 e Sala Ground), e o recurso escolhido à direita (sem nenhum escolhido, o detalhe diz o que fazer, e quem cadastra vê <i>ou use + Novo recurso</i>); no celular, a lista primeiro, depois o detalhe, e <i>‹ Recursos</i> volta à lista.
       O recurso escolhido fica no endereço (por exemplo <i>#/rec/PR-VOB</i>), e <i>Anterior</i> e <i>Próximo</i> (também Ctrl+, e Ctrl+.) andam pela lista.
-      Cada linha mostra a matrícula, o tipo e os atributos, as horas até a revisão de 50 horas e, na terceira linha, a data aberta com o que o recurso faz nela (<i>disponível · 2 h na escala</i>, <i>em manutenção</i>, <i>parou para a revisão de 50 horas às 14:30</i>); o ponto da linha marca o avião parado para a revisão (vermelho) ou com menos de 5 h até ela (âmbar).
+      Cada linha mostra a matrícula, o tipo e os atributos, as horas até a revisão de 50 horas e, na terceira linha, a data aberta com o que o recurso faz nela (<i>disponível · 2 h na escala</i>, <i>em manutenção</i>, <i>parou para a revisão de 50 horas às 14:30</i>); o ponto da linha marca o avião parado para a revisão (vermelho) ou com menos de 5 h até ela (âmbar), e a etiqueta amarela com o triângulo, ao lado da matrícula, diz o porquê: <i>Manutenção</i>, <i>Indisponível</i>, <i>Revisão 50 h</i> ou <i>Perto da revisão</i>.
       Ao lado, duas chaves: <i>Disponível</i>, nesta data, e <i>Ativo</i>, no cadastro.
       Para tirar um avião da escala da data, desligue Disponível, na linha do recurso (desligado quer dizer em manutenção); a data seguinte começa com ele como está.</p>
       <p>O cabeçalho de cada categoria diz quantos estão disponíveis nesta data e quantos horários de decolagem ela tem; a seta recolhe ou abre a categoria, e um clique no nome da categoria abre o detalhe dela, com os horários de decolagem.
@@ -973,7 +988,7 @@
       Quem voou vai para o fim da fila na data seguinte; voo cancelado não conta.
       Para ajustar a ordem, por exemplo quando um voo foi cancelado pela meteorologia, use os botões de cada nome (aparecem com o mouse ou o foco do teclado; no celular, ficam à vista): subir, descer e pôr no início da fila.</p>
 
-      <h4>BI</h4>
+      <h4>Análise</h4>
       <p>Indicadores das escalas gravadas: horas por recurso, por instrutor e por missão, no dia, na semana e no mês.
       Escolha a data base e filtre por categoria e, dentro dela, por recurso, ou busque um instrutor.
       As tabelas de recurso e de instrutor mostram os 10 maiores; <i>Ver todos</i> abre a lista inteira.</p>
@@ -1060,7 +1075,7 @@
         <li><b>Escala do dia:</b> na Escala; para outro dia, escolha no calendário (no trilho, ao lado da tela ou em cima dela).
         Uma data que o operador ainda não preparou começa sem voos (os voos vêm dos pedidos).</li>
         <li><b>PDF, CSV e Excel:</b> os mesmos botões do operador, na barra da escala.</li>
-        <li><b>BI:</b> horas por recurso, instrutor e missão, no dia, na semana e no mês.</li>
+        <li><b>Análise:</b> horas por recurso, instrutor e missão, no dia, na semana e no mês.</li>
         <li><b>Histórico:</b> no topo, quem alterou o quê, e quando, em cada data.</li>
         <li><b>Rodízio:</b> a ordem das filas de cada categoria.</li>
       </ul>
@@ -1139,16 +1154,16 @@
     </div>
   </section>
 
-  <!-- BI -->
-  <section id="s-bi" class="tela">
-    <h2>BI</h2>
+  <!-- ANÁLISE (o BI de antes: linha-fix-polimento-da-tela; #/bi continua abrindo esta tela). Os ids bi-* ficam -->
+  <section id="s-analise" class="tela">
+    <h2>Análise</h2>
     <div class="bar">
       <label class="chip">Data base <input type="date" id="bi-dt"></label>
       <label class="flt-rotulo"><span>Categoria</span> <select id="bi-flt-cat" class="flt-ctrl"></select></label>
       <label class="flt-rotulo"><span>Recurso</span> <select id="bi-flt-eq" class="flt-ctrl"><option value="">Todos</option></select></label>
-      <input type="search" id="bi-flt-ins" class="flt-ctrl" placeholder="Buscar instrutor…" aria-label="Filtrar instrutor no BI">
+      <input type="search" id="bi-flt-ins" class="flt-ctrl" placeholder="Buscar instrutor…" aria-label="Filtrar instrutor na Análise">
       <button class="btn sec edit-only" id="btn-bi-sim">Simular 30 dias</button>
-      <button class="btn sec edit-only" id="btn-bi-clr">Limpar BI</button>
+      <button class="btn sec edit-only" id="btn-bi-clr">Limpar os dias simulados</button>
     </div>
     <div id="bi-content"></div>
   </section>

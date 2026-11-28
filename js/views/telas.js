@@ -4,10 +4,13 @@
 import { focarNoTitulo } from '../dom.js';
 import { empilharTela, substituirTela, escreverDataNoEndereco } from '../endereco.js';
 import { ApiClient } from '../storage.js';
-import { TELAS, podeVer, telaDeAbertura, destinoDoEndereco, enderecoDoDestino } from '../telas.js';
+import { TELAS, podeVer, telaDeAbertura, destinoDoEndereco, enderecoDoDestino, ehDaEscala } from '../telas.js';
 
 const aoMostrarDe = new Map();
+const TITULO_DO_APP = 'AutoEscala - ACPM';
 let aberta = 'esc';
+// A última etapa aberta: o link Escala da navegação do topo (#/) volta para ela (sem nenhuma, a tela da abertura do perfil)
+let ultimaDaEscala = null;
 let escolhida = false;
 let navegacao = 0;
 
@@ -47,9 +50,13 @@ export const telaFoiEscolhida = () => escolhida;
 // O perfil da conta; no modo local, nenhum (vê todas as telas menos a conta)
 const perfilAtual = () => ApiClient.perfil || null;
 
-// No celular, a faixa da navegação rola para o lado: o link da tela aberta vem inteiro para a parte à vista dela
+// A tela do link Escala da navegação do topo (#/): a última etapa aberta que o perfil vê, ou a da abertura dele
+const telaDaEscala = () => (ultimaDaEscala && podeVer(ultimaDaEscala, perfilAtual()) ? ultimaDaEscala : telaDeAbertura(perfilAtual()));
+
+// No celular, as faixas da navegação (a do topo e a das etapas) rolam para o lado: o link da tela aberta vem inteiro para a
+// parte à vista dela
 function mostrarNaFaixa(link) {
-  const faixa = link && link.closest('#linha .linha-corpo');
+  const faixa = link && link.closest('#linha .linha-corpo, .topo-nav-lista');
   if (!faixa) return;
   const b = link.getBoundingClientRect(), f = faixa.getBoundingClientRect();
   if (b.left < f.left) faixa.scrollLeft -= f.left - b.left;
@@ -92,12 +99,25 @@ export async function mostrarTela(id, { item = null, historico = 'empilhar', foc
   document.querySelectorAll('main#conteudo > section.tela').forEach(s => s.classList.toggle('on', s === secao));
   aberta = id;
   document.body.dataset.aberta = id;
+  // A área da navegação do topo: a Escala (as etapas, com a linha de produção embaixo do topo) ou a própria tela
+  const daEscala = ehDaEscala(id);
+  if (daEscala) ultimaDaEscala = id;
+  document.body.dataset.area = daEscala ? 'escala' : id;
+  // O título da página diz a tela aberta (a aba do navegador, o histórico e o leitor de tela)
+  document.title = `${tela.rotulo} · ${TITULO_DO_APP}`;
+  document.dispatchEvent(new CustomEvent('tela-aberta', { detail: { tela: id } }));
   if (secao && secao.dataset.forma) document.body.dataset.forma = secao.dataset.forma;
   else delete document.body.dataset.forma;
 
-  // A tela aberta é dita ao leitor de tela, não só mostrada pela cor: um só controle da navegação com aria-current
-  let atual = null;
+  // A tela aberta é dita ao leitor de tela, não só mostrada pela cor: um só controle da navegação com aria-current="page";
+  // nas etapas, o link Escala do topo diz que a tela é dele (aria-current="true": a página é a da etapa)
+  let atual = null, area = null;
   document.querySelectorAll('[data-nav]').forEach(el => {
+    if (el.dataset.area === 'escala') {
+      el.classList.toggle('on', daEscala);
+      if (daEscala) { area = el; el.setAttribute('aria-current', 'true'); } else el.removeAttribute('aria-current');
+      return;
+    }
     const essa = telaDoControle(el) === id;
     el.classList.toggle('on', essa);
     if (essa && !atual) { atual = el; el.setAttribute('aria-current', 'page'); } else el.removeAttribute('aria-current');
@@ -123,6 +143,7 @@ export async function mostrarTela(id, { item = null, historico = 'empilhar', foc
     if (!naEntrada || naEntrada.tela !== id || (naEntrada.item ?? null) !== (feito.item ?? null)) substituirTela({ tela: id, item: feito.item });
   } else if (item && !nativo && item !== tela.item) substituirTela({ tela: id });
   mostrarNaFaixa(atual);
+  if (area) mostrarNaFaixa(area);
 }
 
 // Os links #/<tela>, o link que pula para o conteúdo, Voltar e Avançar. js/main.js liga uma vez
@@ -142,7 +163,8 @@ export function ligarEndereco() {
     }
     const link = e.target.closest('a[href^="#/"]');
     if (!link || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-    const destino = destinoDoEndereco(link.getAttribute('href'));
+    // O link Escala do topo (#/): a última etapa aberta
+    const destino = link.getAttribute('href') === '#/' ? { tela: telaDaEscala(), item: null } : destinoDoEndereco(link.getAttribute('href'));
     if (!destino) return;
     e.preventDefault();
     escolhida = true;
@@ -153,7 +175,9 @@ export function ligarEndereco() {
   // Voltar, Avançar e um endereço digitado: os dois eventos de uma mesma troca abrem a tela uma vez
   const aoMudarEndereco = () => {
     // A entrada sem tela no endereço (a da abertura, antes de os dados chegarem): a tela da abertura do perfil
-    const destino = destinoDoHash(window.location.hash) || (window.location.hash ? null : { tela: telaDeAbertura(perfilAtual()), item: null });
+    // #/ (o link Escala do topo, aberto em outra aba ou digitado): a última etapa aberta
+    const hash = window.location.hash;
+    const destino = destinoDoHash(hash) || (hash === '#/' ? { tela: telaDaEscala(), item: null } : hash ? null : { tela: telaDeAbertura(perfilAtual()), item: null });
     const rolagem = window.history.state && Number.isFinite(window.history.state.rolagem) ? window.history.state.rolagem : null;
     if (!destino) { escreverDataNoEndereco(); return; }
     // Na mesma tela, sem item, só a rolagem; a tela de lista e detalhe é refeita (Voltar do detalhe devolve a lista)
@@ -163,7 +187,8 @@ export function ligarEndereco() {
       return;
     }
     escolhida = true;
-    mostrarTela(destino.tela, { item: destino.item, nativo: Boolean(destino.nativo), historico: 'nenhum', rolagem });
+    // O #/ dá lugar ao endereço da etapa (recarregar fica nela)
+    mostrarTela(destino.tela, { item: destino.item, nativo: Boolean(destino.nativo), historico: hash === '#/' ? 'substituir' : 'nenhum', rolagem });
   };
   window.addEventListener('popstate', aoMudarEndereco);
   window.addEventListener('hashchange', aoMudarEndereco);

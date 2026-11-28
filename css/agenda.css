@@ -3,7 +3,9 @@
 #agenda-data { margin-block: 0 6px; }
 .agenda-titulo { margin: 0 0 10px; }
 #form-agenda { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); align-items: start; margin-bottom: 12px; }
-#form-agenda label { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+#form-agenda label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: var(--mu); }
+/* Os campos do mesmo tamanho (css/base.css: --ctl-h), cada um da largura da coluna dele (linha-fix-polimento-da-tela) */
+#form-agenda :is(select, input) { width: 100%; font-weight: 400; color: var(--ink); }
 /* O motivo sob a missão, o recurso e as preferências: o que falta escolher, o que saiu e quantos horários a lista tem */
 #form-agenda .ag-motivo { display: block; margin-top: 2px; color: var(--mu); font-size: 12.5px; }
 #form-agenda .ag-motivo:empty { display: none; }

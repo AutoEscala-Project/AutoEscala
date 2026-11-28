@@ -9,8 +9,10 @@
   #trilho .trilho-topo, #trilho .trilho-mes, #trilho .trilho-avisos { padding-inline: 10px; }
 }
 
-/* O alto, sempre à vista: a data aberta ("quarta-feira, 11/11" e o "amanhã"), quantos avisos e o botão que recolhe */
+/* O alto do trilho, só com o calendário recolhido (aberto, a data fica na linha dela, em cima dos avisos:
+   linha-fix-polimento-da-tela): a data aberta curta ("qua., 11/11" e o "amanhã") e quantos avisos */
 #trilho .trilho-topo { display: flex; align-items: center; gap: 6px; min-width: 0; }
+body:not([data-trilho="recolhido"]) #trilho .trilho-topo { display: none; }
 #trilho .trilho-rotulo { flex: 1; min-width: 0; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font: 600 16.5px/1.2 'Barlow Semi Condensed', sans-serif; }
 #trilho-rotulo { display: block; min-width: 0; }
 .dt-semana-curta, .abreviada .dt-semana { display: none; }
@@ -26,25 +28,31 @@
   font: 700 12px/20px 'Barlow', sans-serif; background: var(--wa); color: var(--waT);
 }
 .trilho-cnt[data-gravidade="erro"] { background: var(--er); color: var(--erT); }
-#btn-recolher-trilho { flex: none; min-width: 36px; min-height: 36px; display: inline-grid; place-items: center; }
-@media (max-width: 1023px) { #btn-recolher-trilho { min-width: 44px; min-height: 44px; } }
-/* A seta do botão diz para onde o calendário vai: em cima da tela, para cima (recolher) e para baixo (abrir); ao lado,
-   para a direita e para a esquerda */
-#btn-recolher-trilho .ico, #btn-avisos .ico { transition: transform .15s; }
-#btn-recolher-trilho[aria-expanded="true"] .ico { transform: rotate(180deg); }
-@media (min-width: 1024px) {
-  #btn-recolher-trilho[aria-expanded="true"] .ico { transform: rotate(-90deg); }
-  #btn-recolher-trilho[aria-expanded="false"] .ico { transform: rotate(90deg); }
-}
-@media (prefers-reduced-motion: reduce) { #btn-recolher-trilho .ico, #btn-avisos .ico { transition: none; } }
-#trilho .trilho-corpo { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--ln); }
+
+/* O cabeçalho do calendário: o mês, as setas dele e, no fim, o botão que recolhe (o X) e abre (o calendário). Recolhido, só
+   o botão fica (o mês e as setas saem com a grade) */
+#trilho .trilho-cab { display: flex; align-items: center; gap: 2px; margin-bottom: 6px; }
+#trilho .trilho-mes { flex: 1; min-width: 0; margin: 0; font: 600 16px 'Barlow Semi Condensed', sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#trilho .trilho-cab .x { min-width: 32px; min-height: 32px; display: inline-grid; place-items: center; }
+@media (max-width: 1023px) { #trilho .trilho-cab .x { min-width: 44px; min-height: 44px; } }
+#btn-recolher-trilho { flex: none; margin-left: 4px; }
+@media (min-width: 1024px) { body[data-trilho="recolhido"] #trilho .trilho-cab .x { min-width: 36px; min-height: 36px; } }
+body[data-trilho="recolhido"] #trilho :is(#cal-mes, #cal-mes-ant, #cal-mes-prox) { display: none; }
+body[data-trilho="recolhido"] #trilho .trilho-cab { margin: 0; }
+body[data-trilho="recolhido"] #btn-recolher-trilho { margin: 0; color: var(--ac); border-color: var(--ac); }
+#trilho .trilho-avisos .trilho-data { margin: 0 0 4px; }
+
+/* Recolhido em cima da tela (abaixo de 1024 px): uma linha, a data e os avisos à esquerda e o botão no lugar dele, à direita */
+body[data-trilho="recolhido"] #trilho { display: flex; align-items: center; gap: 8px; }
+body[data-trilho="recolhido"] #trilho .trilho-topo { flex: 1; }
+body[data-trilho="recolhido"] #trilho .trilho-cab { flex: none; order: 1; }
 
 /* Recolhido ao lado da tela: uma faixa estreita, com o botão em cima, o dia da semana abreviado sobre o dd/mm, o "amanhã" e
    o número de avisos, um embaixo do outro */
 @media (min-width: 1024px) {
-  body[data-trilho="recolhido"] #trilho { padding: 8px 4px; }
-  body[data-trilho="recolhido"] #trilho .trilho-topo { flex-direction: column; gap: 8px; text-align: center; }
-  body[data-trilho="recolhido"] #btn-recolher-trilho { order: -1; }
+  body[data-trilho="recolhido"] #trilho { flex-direction: column; align-items: stretch; padding: 8px 4px; }
+  body[data-trilho="recolhido"] #trilho .trilho-cab { order: -1; justify-content: center; }
+  body[data-trilho="recolhido"] #trilho .trilho-topo { flex: none; flex-direction: column; gap: 8px; text-align: center; }
   body[data-trilho="recolhido"] #trilho .trilho-rotulo { flex: none; flex-direction: column; gap: 6px; font-size: 15px; }
   body[data-trilho="recolhido"] #trilho-rotulo .dt-semana, body[data-trilho="recolhido"] #trilho-rotulo .dt-virgula { display: none; }
   body[data-trilho="recolhido"] #trilho-rotulo :is(.dt-semana-curta, .dt-dia) { display: block; }
@@ -52,18 +60,27 @@
   body[data-trilho="recolhido"] .trilho-rel { padding: 1px 5px; font-size: 11px; }
 }
 
-#trilho .trilho-cab { display: flex; align-items: center; gap: 2px; margin-bottom: 6px; }
-#trilho .trilho-mes { flex: 1; margin: 0; font: 600 16px 'Barlow Semi Condensed', sans-serif; }
-#trilho .trilho-cab .x { min-width: 36px; min-height: 36px; display: inline-grid; place-items: center; }
-@media (max-width: 1023px) { #trilho .trilho-cab .x { min-width: 44px; min-height: 44px; } }
+/* A animação de recolher e abrir (fora com o movimento reduzido): ao lado, a coluna do trilho muda de largura (a casca,
+   css/casca.css); a grade e os avisos aparecem aos poucos. O trilho não rola de lado enquanto a coluna muda */
+@media (min-width: 1024px) { #trilho { overflow-x: hidden; } }
+@media (prefers-reduced-motion: no-preference) {
+  #trilho .trilho-corpo:not([hidden]), body[data-trilho="aberto"] #trilho .trilho-cab { animation: trilho-aparecer .22s ease-out; }
+  body[data-trilho="recolhido"] #trilho .trilho-topo { animation: trilho-aparecer .22s ease-out; }
+}
+@keyframes trilho-aparecer { from { opacity: 0; } }
+
 /* Em cima da tela, o calendário não passa de 320 px: à esquerda dos avisos da data a partir de 700 px, em cima deles (no
    meio) abaixo */
 @media (max-width: 1023px) {
-  #trilho :is(.trilho-cab, #cal) { width: 100%; max-width: 320px; margin-inline: auto; }
+  #trilho .trilho-cab, #trilho #cal { width: 100%; max-width: 320px; margin-inline: auto; }
+  body[data-trilho="recolhido"] #trilho .trilho-cab { width: auto; margin: 0; }
 }
 @media (min-width: 700px) and (max-width: 1023px) {
-  #trilho .trilho-corpo:not([hidden]) { display: grid; grid-template-columns: 320px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 20px; align-items: start; }
-  #trilho .trilho-corpo > .trilho-avisos { grid-column: 2; grid-row: 1 / 3; border-top: 0; margin-top: 0; padding-top: 0; }
+  body[data-trilho="aberto"] #trilho { display: grid; grid-template-columns: 320px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 20px; align-items: start; }
+  body[data-trilho="aberto"] #trilho .trilho-corpo { display: contents; }
+  #trilho .trilho-cab { grid-column: 1; grid-row: 1; margin-inline: 0; }
+  #trilho #cal { grid-column: 1; grid-row: 2; }
+  #trilho .trilho-avisos { grid-column: 2; grid-row: 1 / 3; border-top: 0; margin-top: 0; padding-top: 0; }
 }
 
 /* A grade: sete colunas iguais; cada dia um botão quadrado (44 px abaixo de 1024 px). Sem o mínimo de 840 px, as linhas e o
@@ -137,4 +154,6 @@ a.aviso-item:focus-visible { outline-offset: -2px; }
 /* A ação do alerta da escala ("Sugestões", "Refazer a escala"), embaixo do texto dele */
 .aviso-acoes { padding: 0 0 7px 62px; }
 .aviso-acoes .btn { padding: 2px 10px; font-size: 13.5px; }
+/* Compacto dentro do item, fora do toque (no celular e no toque, os 44 px de sempre) */
+@media (min-width: 641px) and (pointer: fine) { .aviso-acoes .btn { min-height: var(--ctl-h-compacto); } }
 @media (max-width: 1023px) { .aviso-item { min-height: 44px; } }

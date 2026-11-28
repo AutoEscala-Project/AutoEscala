@@ -15,9 +15,10 @@
   background: var(--ac);
   color: var(--acT);
   border: 1px solid var(--ac);
-  border-radius: 6px;
-  padding: 7px 14px;
-  font: 600 14.5px 'Barlow Semi Condensed', sans-serif;
+  border-radius: var(--ctl-raio);
+  min-height: var(--ctl-h);
+  padding: 4px var(--ctl-px);
+  font: 600 var(--ctl-fs) 'Barlow Semi Condensed', sans-serif;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -26,7 +27,7 @@
 .btn:hover:not(:disabled) { filter: brightness(1.08); }
 .btn.sec { background: var(--pn); color: var(--ink); border-color: var(--ln2); }
 .btn.sec:hover:not(:disabled) { filter: none; border-color: var(--ac); }
-.btn.quiet { background: transparent; color: var(--ac); border-color: transparent; padding: 7px 8px; }
+.btn.quiet { background: transparent; color: var(--ac); border-color: transparent; padding: 4px 8px; }
 .btn.quiet:hover:not(:disabled) { filter: none; background: var(--info-bg); }
 .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
 .bar .cresce { flex: 1; }
