@@ -10,6 +10,7 @@ import { CODIGOS_DE_AVISO, CODIGOS_DO_AGENDADO } from './conflitos.js';
 import { ehAvisoDoAlmoco } from './almoco.js';
 import { fechamentosDoEstado, rotuloDosFechamentos } from './fechamentos.js';
 import { salaDisponivel } from './frota.js';
+import { impressaoDaEscala, situacaoDasExportacoes } from './exportacoes.js';
 import { inativo, inativoValeEm, voosComInativos, textoDoVooComInativo } from './inativos.js';
 import { ESTAGIOS, podeVer } from './telas.js';
 import { solicitacaoAprovada, resumoDasSolicitacoes } from './agenda.js';
@@ -19,7 +20,7 @@ const GRAVIDADE = ['falhou', 'atencao', 'andamento', 'pendente', 'feito'];
 const PERTO_DA_REVISAO_H = 5;
 
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
-const tarefa = (id, rotulo, valor, estado, tela) => ({ id, rotulo, valor: String(valor), estado, destino: { tela } });
+const tarefa = (id, rotulo, valor, estado, tela, item = null) => ({ id, rotulo, valor: String(valor), estado, destino: item ? { tela, item } : { tela } });
 
 // O pior estado das tarefas (sem as "nenhum"); todas "nenhum": nenhum
 function estadoDoCartao(tarefas) {
@@ -140,19 +141,38 @@ const horaDe = iso => {
   return `${String(em.getHours()).padStart(2, '0')}:${String(em.getMinutes()).padStart(2, '0')}`;
 };
 
-function tarefasDeAprovar(ctx) {
-  const aprovacao = ctx.S && ctx.S.aprovacao;
-  if (aprovacao) {
-    return [tarefa('aprovada', `aprovada às ${horaDe(aprovacao.em)}${aprovacao.por ? ` por ${aprovacao.por}` : ''}`, horaDe(aprovacao.em), 'feito', 'apr')];
-  }
-  const pedidas = (ctx.RES && ctx.RES.tot) || 0;
-  if (!pedidas) return [tarefa('aprovada', 'nenhum voo', '—', 'nenhum', 'apr')];
-  return [tarefa('aprovada', 'não aprovada', '—', ctx.horasLidas === false ? 'atencao' : 'pendente', 'apr')];
+// Aprovar (H): as pendências, a aprovação e as exportações; cada tarefa leva ao bloco dela na tela
+function tarefaDasPendencias(ctx) {
+  const { itens } = pendenciasDaData(ctx);
+  const estado = !missoesPedidas(ctx) ? 'nenhum' : itens.some(i => i.gravidade === 'erro') ? 'falhou' : itens.length ? 'atencao' : 'feito';
+  return tarefa('pendencias', itens.length === 1 ? 'pendência' : 'pendências', itens.length, estado, 'apr', 'pendencias');
 }
 
+const porQuem = por => (por ? ` por ${por}` : '');
+
+function tarefaDaAprovacao(ctx) {
+  const aprovacao = ctx.S && ctx.S.aprovacao;
+  const da = (rotulo, valor, estado) => tarefa('aprovada', rotulo, valor, estado, 'apr', 'aprovacao');
+  if (aprovacao) return da(`aprovada às ${horaDe(aprovacao.em)}${porQuem(aprovacao.por)}`, horaDe(aprovacao.em), 'feito');
+  if (!missoesPedidas(ctx)) return da('nenhum voo', '—', 'nenhum');
+  return da('não aprovada', '—', ctx.horasLidas === false ? 'atencao' : 'pendente');
+}
+
+// A escala está exportada com ao menos um arquivo registrado e nenhum desatualizado (d31); o valor é a hora do último
+function tarefaDasExportacoes(ctx) {
+  const da = (rotulo, valor, estado) => tarefa('exportada', rotulo, valor, estado, 'apr', 'exportacoes');
+  const { porTipo, exportada } = situacaoDasExportacoes(ctx.S && ctx.S.exportacoes, impressaoDaEscala(ctx.RES, ctx.S || {}));
+  const ultima = porTipo.filter(t => t.em).sort((p, q) => Date.parse(q.em) - Date.parse(p.em))[0];
+  if (!ultima) return da('não exportada', '—', missoesPedidas(ctx) ? 'pendente' : 'nenhum');
+  return exportada ? da(`exportada às ${horaDe(ultima.em)}${porQuem(ultima.por)}`, horaDe(ultima.em), 'feito')
+    : da('a escala mudou depois da exportação', horaDe(ultima.em), 'atencao');
+}
+
+const missoesPedidas = ctx => (ctx.RES && ctx.RES.tot) || 0;
+
 function cartaoDeAprovar(ctx) {
-  const tarefas = tarefasDeAprovar(ctx);
-  return { valor: tarefas[0].valor, dica: tarefas[0].rotulo.replace(/^./, c => c.toUpperCase()), tarefas };
+  const aprovada = tarefaDaAprovacao(ctx);
+  return { valor: aprovada.valor, dica: aprovada.rotulo.replace(/^./, c => c.toUpperCase()), tarefas: [tarefaDasPendencias(ctx), aprovada, tarefaDasExportacoes(ctx)] };
 }
 
 const CARTOES = {
@@ -334,4 +354,20 @@ export function avisosDaData(ctx) {
     ORDEM_DOS_AVISOS.indexOf(p.gravidade) - ORDEM_DOS_AVISOS.indexOf(q.gravidade)
     || (p.minuto ?? -1) - (q.minuto ?? -1)
     || (p.id < q.id ? -1 : p.id > q.id ? 1 : 0));
+}
+
+// As pendências de Aprovar (H): os avisos da data que pedem algo (as informações não), cada um com o destino onde se resolve;
+// nenhuma impede a aprovação. frase: as contagens, ao lado do botão
+export function pendenciasDaData(ctx) {
+  const itens = avisosDaData(ctx).filter(a => a.gravidade !== 'info');
+  const doGrupo = grupo => itens.filter(a => a.grupo === grupo).length;
+  const fora = doGrupo('erros'), conflitos = doGrupo('conflitos'), avisos = itens.length - fora - conflitos;
+  const partes = [
+    fora && plural(fora, 'missão fora da escala', 'missões fora da escala'),
+    conflitos && plural(conflitos, 'conflito', 'conflitos'),
+    avisos && plural(avisos, 'aviso', 'avisos')
+  ].filter(Boolean);
+  const frase = partes.length ? `${[partes.slice(0, -1).join(', '), partes.at(-1)].filter(Boolean).join(' e ')}.`
+    : ctx.leituraDosPedidos === 'lendo' ? 'Os pedidos desta data estão sendo lidos.' : 'Nada pendente nesta data.';
+  return { itens, frase };
 }
