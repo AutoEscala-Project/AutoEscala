@@ -81,6 +81,8 @@ const NOVAS = {
   processamento: ['Em espera às 08:20 · 1º', 'também o local registrado na lista de espera', 'Atualizar a escala, no aviso do alto',
     'troca a missão do curso que o programa passou', 'Trazer de volta', 'Pôr de volta na escala', 'Recomeçar pelos pedidos: dois cliques',
     'marcada pela barra à esquerda e por “agora”', 'quando ele espera na lista de espera ou não coube', 'a secretaria não vê o Processamento',
+    // O lançamento (docs/LANCAMENTO.md): a pergunta frequente que leva os controles da v1 aos lugares novos
+    'Onde foram a Demanda, o botão de importar os pedidos e as Janelas de operação?', 'O botão que importava os pedidos da agenda virou Atualizar a escala',
     // G1: as restrições do pedido, de onde abrem, o que mostram (o horário exato da agenda, o tipo e o horário contra as
     // limitações, o INVA de Não escalar com desligado) e a regra que solta o voo agendado
     'é a gaveta com o que o app lê para encaixar o pedido na escala',

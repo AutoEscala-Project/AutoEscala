@@ -1,0 +1,15 @@
+# O AutoEscala novo (terça, 01/12)
+
+Na terça de manhã o app muda de versão. Não abra o app até o Pedro avisar: quem abre primeiro é ele. Onde ficou cada coisa:
+
+- **Demanda:** saiu. Os pedidos ficam em **Pedidos** (registrar, aprovar, cancelar) e o que vai para a escala, em **Processamento**.
+- **Importar da agenda:** virou **"Atualizar a escala"**, no aviso do alto do Processamento. Só entra na escala pedido aprovado.
+- **Aprovação:** o pedido da secretaria chega como "Aguardando aprovação"; aprove com *Aprovar* ou *Aprovar todos*. Os seus nascem aprovados com *Registrar e aprovar*. Aluno sem pedido: registre o pedido dele em Pedidos.
+- **Janelas de operação:** viraram **"Horários fechados nesta data"**, no alto da Escala, e valem só para aquela data. Aviões, simuladores e a Sala Ground: **Recursos** (*Disponível* em cada data). O BI continua no app.
+- **INVAs:** cada um tem faixas ("Pode decolar de … até …"). A missão começa dentro da faixa e pode terminar depois dela. Isso vale também para o caso mais comum: o antigo **"Dia inteiro"** vira 06:30–17:30, e o INVA pode ganhar Simulador ou Ground até umas 21:20; a antiga **"Manhã"** vira 06:30–12:40, e ele pode ganhar voo até umas 16:30. Quem sai de fato num horário fixo precisa de uma pausa do fim da última faixa até 24:00 (*+ Pausa*). O Pedro entrega a lista dos INVAs com a última faixa antes de 24:00: leia com ele quem sai de fato nesse horário.
+- **Manhã, Tarde e Noite** saíram dos pedidos. O Pedro entrega a lista dos pedidos que tinham um desses: confira cada um.
+- **Horário de decolagem** das 06:00 às 06:29 vira 06:30.
+- **Datas passadas e domingos** não aceitam pedido, nem com a Exceção da Coordenação. **Pedido aprovado de data que já passou** não se cancela mais.
+- **Pedidos de antes de 01/12:** o horário de aprovação que aparece neles ("Aprovado por importação anterior", ou "Aprovado por" com o nome de quem registrou) é o do dia em que o app mudou, e não o de uma aprovação de verdade.
+
+Dúvidas: o botão **Manual**, no alto do app, e o Pedro.
