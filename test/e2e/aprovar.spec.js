@@ -1,7 +1,7 @@
 // Aprovar (H, #s-apr): as pendências da data, cada uma um link para onde se resolve (nada impede a aprovação), a Aprovação
 // (as contagens ao lado do botão, o texto armado fixo), as exportações com o registro de cada uma e "Copiar o link". Quem
 // só consulta lê e baixa, sem registrar. Aprovar, reabrir e "Fixar os N voos novos" em detalhe: aprovacao.spec.js
-import { test, expect, abrir, abrirComExemplo, irPara, entrar, AMANHA, REGIOES, alvosPequenos, aprovar, botaoAprovar, botaoReabrir, botaoDaAba, botaoDoLink, botaoExportar, botaoFixarNovos, contagemDasPendencias, dataAberta, diaSeguinte, estadoDaAprovacao, exportar, larguraDaPagina, mudarData, pendencias, reabrir, registroDaExportacao, semNome, situacaoDasExportacoes } from './fixtures.js';
+import { test, expect, abrir, irPara, entrar, AMANHA, REGIOES, alternarVem, alvosPequenos, aprovar, botaoAprovar, botaoReabrir, botaoDaAba, botaoDoLink, botaoExportar, botaoFixarNovos, contagemDasPendencias, dataAberta, diaSeguinte, estadoDaAprovacao, exportar, larguraDaPagina, mudarData, pendencias, reabrir, registroDaExportacao, semNome, situacaoDasExportacoes } from './fixtures.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 import { estadoSintetico } from '../helpers/estado.js';
 import { comExemplo } from '../helpers/exemplo.js';
@@ -95,8 +95,9 @@ test.describe('A Aprovação', () => {
     await botaoAprovar(page).click();
     await expect(estadoDaAprovacao(page)).toHaveText('Escala aprovada em 10/11 às 12:00.');
     await expect(botaoReabrir(page)).toBeFocused();
-    // As pendências continuam à vista depois de aprovar
-    await expect(pendencias(page)).toHaveCount(2);
+    // A missão fora da escala continua à vista depois de aprovar (o aviso do peso, não: aprovar o tira da escala conferida)
+    await expect(pendencias(page, 'Aluno 1001')).toBeVisible();
+    await expect(contagemDasPendencias(page)).toHaveText('1 missão fora da escala.');
   });
 
   test('reabrir diz quando e quem', async ({ page, context }) => {
@@ -135,7 +136,10 @@ test.describe('A Aprovação', () => {
     await irPara(page, 'apr');
     const antes = await botaoAprovar(page).elementHandle();
     await botaoAprovar(page).click();
-    await page.evaluate(async () => (await import('./js/redesenho.js')).redesenhar('pedidos'));
+    await page.evaluate(async () => {
+      const { redesenhar } = await import('./js/redesenho.js');
+      redesenhar('pedidos');
+    });
     await expect(botaoAprovar(page)).toHaveText('Confirmar aprovação');
     expect(await antes.evaluate(el => el.isConnected && el === document.activeElement)).toBe(true);
   });
@@ -176,6 +180,21 @@ test.describe('As exportações', () => {
   });
 });
 
+test('a exportação que fica desatualizada é anunciada uma vez, também noutra tela', async ({ page }) => {
+  await abrir(page, { estado: cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, { p1: 390, p2: -1 })] }) });
+  await exportar(page, 'csv');
+  await irPara(page, 'ins');
+  await alternarVem(page, 1, false);
+  await expect(page.locator('#anuncio')).toHaveText('A escala mudou depois da exportação: CSV');
+  await page.evaluate(() => { document.getElementById('anuncio').textContent = ''; });
+  await page.evaluate(async () => {
+    const { redesenhar } = await import('./js/redesenho.js');
+    redesenhar('escala');
+  });
+  await page.waitForTimeout(100);
+  await expect(page.locator('#anuncio')).toBeEmpty();
+});
+
 for (const conta of ['gestor', 'secretaria']) {
   test(`${conta}: lê as pendências, o estado e o registro, baixa o arquivo sem registrar e não aprova`, async ({ page, context }) => {
     const estado = { ...comExemplo(estadoSintetico()), exportacoes: { csv: { em: '2026-11-10T14:00:00.000Z', por: 'Operador 01', impressao: '00000000' } } };
@@ -205,8 +224,9 @@ test('a data sem voo: nada a aprovar, sem o botão', async ({ page }) => {
 for (const largura of [1280, 375, 320]) {
   test(`${largura} px: a página não rola para o lado, os controles têm nome e, no celular, 44 px`, async ({ page }) => {
     await page.setViewportSize({ width: largura, height: 740 });
-    await abrirComExemplo(page);
+    await abrir(page, { estado: comPendencias() });
     await irPara(page, 'apr');
+    await expect(pendencias(page)).toHaveCount(2);
     const conferir = async () => {
       expect(await larguraDaPagina(page)).toBeLessThanOrEqual(largura);
       expect(await semNome(page, REGIOES.tela)).toEqual([]);
@@ -217,7 +237,16 @@ for (const largura of [1280, 375, 320]) {
       expect(fora).toEqual([]);
     };
     await conferir();
+    // Com a exportação desatualizada, o registro mais comprido
     await exportar(page, 'csv');
+    await irPara(page, 'ins');
+    await alternarVem(page, 1, false);
+    await irPara(page, 'apr');
+    await expect(registroDaExportacao(page, 'csv')).toContainText('A escala mudou depois.');
+    await conferir();
+    await irPara(page, 'ins');
+    await alternarVem(page, 1, true);
+    await irPara(page, 'apr');
     await aprovar(page, { voltar: false });
     await conferir();
   });
