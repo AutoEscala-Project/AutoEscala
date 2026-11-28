@@ -6,13 +6,12 @@ import { dataIsoValida, somarDias } from './format.js';
 const TODOS = ['operador', 'administrador', 'gestor', 'secretaria'];
 const SEM_SECRETARIA = ['operador', 'administrador', 'gestor'];
 
-// rotulo: a palavra da navegação, igual ao título da tela. secao: a <section> da tela, quando não é 's-<id>'; item: o lugar
-// que a tela abre sem item no endereço (Aprovar mostra a aprovação na Escala até ter a tela dela)
+// rotulo: a palavra da navegação, igual ao título da tela. A <section> da tela é 's-<id>'
 export const TELAS = {
   age: { rotulo: 'Pedidos', estagio: 'pedidos', perfis: TODOS },
   proc: { rotulo: 'Processamento', estagio: 'processamento', perfis: SEM_SECRETARIA },
   esc: { rotulo: 'Escala', estagio: 'escala', perfis: TODOS },
-  apr: { rotulo: 'Aprovar', estagio: 'aprovar', perfis: TODOS, secao: 's-esc', item: 'aprovacao' },
+  apr: { rotulo: 'Aprovar', estagio: 'aprovar', perfis: TODOS },
   alu: { rotulo: 'Alunos', grupo: 'cadastros', perfis: TODOS },
   ins: { rotulo: 'INVAs', grupo: 'cadastros', perfis: TODOS },
   rec: { rotulo: 'Recursos', grupo: 'cadastros', perfis: SEM_SECRETARIA },

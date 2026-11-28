@@ -1,0 +1,31 @@
+/* Aprovar (section#s-apr, js/views/aprovar.js): as pendências da data ao lado da Aprovação e das exportações; abaixo de 900 px,
+   uma embaixo da outra, na ordem da página */
+.aprovar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+.aprovar > .pn { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.aprovar h3 { margin-top: 0; }
+.aprovar p { margin: 0 0 8px; }
+@media (min-width: 900px) {
+  .aprovar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  #apr-pendencias { grid-row: 1 / 3; }
+}
+.pendencias, .exportacoes { list-style: none; margin: 0; padding: 0; }
+.pendencias > li + li { border-top: 1px solid var(--ln); }
+.pendencia { display: flex; gap: 8px; align-items: baseline; padding: 8px 0; border-radius: 6px; color: var(--ink); text-decoration: none; }
+a.pendencia:hover { background: var(--pn2); }
+a.pendencia:focus-visible { outline-offset: -2px; }
+.pendencia .tag { flex: none; }
+.pendencia-corpo { flex: 1; min-width: 0; }
+.pendencia-corpo small { display: block; color: var(--mu); font-size: 13px; }
+a.pendencia b { text-decoration: underline; }
+/* A aprovação: o botão (e "Fixar os N voos novos") com as contagens das pendências ao lado */
+.aprovacao-linha { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.aprovacao { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.aprovacao:empty { display: none; }
+.aprovacao-sem-horas { color: var(--wa); }
+/* As exportações: cada arquivo com o registro dele; em cima, "Exportada" ou qual ficou desatualizada (a escala mudou depois) */
+#exportacoes-situacao { font: 500 13px 'Barlow', sans-serif; color: var(--ok); }
+#exportacoes-situacao[data-exportada="false"] { color: var(--wa); }
+.exportacoes > li { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+.exportacoes > li > .btn { flex: none; min-width: 72px; justify-content: center; }
+.exportacoes > li > span { min-width: 0; }
+@media (max-width: 1023px) { .pendencia { min-height: 44px; } }

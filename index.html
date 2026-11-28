@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="css/linha.css">
 <link rel="stylesheet" href="css/trilho.css">
 <link rel="stylesheet" href="css/escala.css">
+<link rel="stylesheet" href="css/aprovar.css">
 <link rel="stylesheet" href="css/processamento.css">
 <link rel="stylesheet" href="css/agenda.css">
 <link rel="stylesheet" href="css/recursos.css">
@@ -425,10 +426,6 @@
       <label class="flt-rotulo"><span>Categoria</span> <select id="flt-esc-cat" class="flt-ctrl"></select></label>
       <label class="flt-rotulo"><span>Recurso</span> <select id="flt-esc-eq" class="flt-ctrl"><option value="">Todos</option></select></label>
       <input type="search" id="flt-esc-q" class="flt-ctrl" placeholder="Buscar aluno, instrutor ou missão…" aria-label="Filtrar na escala">
-      <button class="btn sec" id="btn-share-link" title="Copiar o link da escala desta data (no app publicado, com login)"><svg class="ico"><use href="#i-compartilhar"/></svg>Compartilhar</button>
-      <button class="btn sec" id="exp" title="Exportar o CSV para o lançamento no portal">CSV</button>
-      <button class="btn sec" id="pdf" title="Emitir o PDF da escala para impressão">PDF</button>
-      <button class="btn sec" id="xlsx" title="Baixar a escala no modelo Excel do aeroclube, para o lançamento no CAVOK">Excel</button>
     </div>
 
     <!-- Os horários fechados nesta data (J; B os trouxe de Recursos): o resumo diz o que está fechado; dentro, a lista dos
@@ -441,15 +438,45 @@
     </details>
 
     <!-- Como a escala é montada: os critérios da compactação (o que pesa mais nos buracos do dia e até onde os
-         horários mudam) e a aprovação -->
+         horários mudam) -->
     <div class="bar compactacao" id="compactacao" hidden>
       <span class="criterios" id="criterios"></span>
-      <span class="cresce"></span>
-      <span class="aprovacao" id="aprovacao"></span>
     </div>
 
     <div id="out">
       <p class="h">Nenhum voo nesta data. Os pedidos aprovados entram com Atualizar a escala, no Processamento: a escala é montada automaticamente.</p>
+    </div>
+  </section>
+
+  <!-- APROVAR: as pendências da data (cada uma leva aonde se resolve; nenhuma impede), a Aprovação (as contagens ao lado do
+       botão) e as exportações, cada uma com o registro dela, e o link da escala (js/views/aprovar.js) -->
+  <section id="s-apr" class="tela">
+    <h2>Aprovar</h2>
+    <div class="aprovar">
+      <div class="pn" id="apr-pendencias">
+        <h3>Pendências</h3>
+        <p class="h" id="pendencias-vazio">Nada pendente nesta data.</p>
+        <ul class="pendencias" id="pendencias" hidden></ul>
+      </div>
+      <div class="pn" id="apr-aprovacao">
+        <h3>Aprovação</h3>
+        <p id="estado-da-aprovacao">Nenhum voo nesta data: não há escala para aprovar.</p>
+        <p id="aprovacao-sem-horas" class="aprovacao-sem-horas" hidden>As horas de voo dos instrutores não foram lidas: os limites do mês e do ano não foram conferidos.</p>
+        <div class="aprovacao-linha">
+          <span class="aprovacao" id="aprovacao"></span>
+          <span id="aprovacao-pendencias"></span>
+        </div>
+      </div>
+      <div class="pn" id="apr-exportacoes">
+        <h3>Exportações</h3>
+        <p id="exportacoes-resumo" hidden></p>
+        <ul class="exportacoes">
+          <li><button type="button" class="btn sec" id="exp" aria-describedby="exportacao-csv" title="Exportar o CSV para o lançamento no portal">CSV</button> <span id="exportacao-csv">Ainda não exportado.</span></li>
+          <li><button type="button" class="btn sec" id="pdf" aria-describedby="exportacao-pdf" title="Emitir o PDF da escala para impressão">PDF</button> <span id="exportacao-pdf">Ainda não exportado.</span></li>
+          <li><button type="button" class="btn sec" id="xlsx" aria-describedby="exportacao-xlsx" title="Baixar a escala no modelo Excel do aeroclube, para o lançamento no CAVOK">Excel</button> <span id="exportacao-xlsx">Ainda não exportado.</span></li>
+        </ul>
+        <button type="button" class="btn sec" id="btn-share-link" title="Copiar o link da escala desta data (no app publicado, com login)"><svg class="ico" aria-hidden="true"><use href="#i-compartilhar"/></svg>Copiar o link</button>
+      </div>
     </div>
   </section>
 
