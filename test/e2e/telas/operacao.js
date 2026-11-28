@@ -241,3 +241,11 @@ export async function registrarDeNovo(page, pedidoId, data, { por = 'Coordenaç�
   await campoDaAgenda(page, 'por').fill(por);
   await botaoDoFormulario(page, botao).click();
 }
+
+// Os controles de edição à vista na página (quem só consulta não tem nenhum): os .edit-only que aparecem e os status dos
+// voos que se podem mudar; { visiveis: os textos ou rótulos deles, status: quantos }
+export async function controlesDeEdicao(page) {
+  const visiveis = await page.locator('.edit-only:visible').evaluateAll(els => els.map(el => (el.getAttribute('aria-label') || el.textContent || el.id || el.className).replace(/\s+/g, ' ').trim()));
+  const status = await page.locator('#out .st-sel:enabled').count();
+  return { visiveis, status };
+}

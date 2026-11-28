@@ -147,14 +147,15 @@ export function servidorDoMundo({ estado = mundo(), solicitacoes = [], outrosDia
 
 // Abre o app num navegador novo com a conta, no servidor dado. Devolve a página e os erros dela (a página não deve
 // registrar nenhum: quem chama confere no fim, com fecharContas)
-// agora: o relógio da página (o padrão, o de test/e2e/fixtures.js)
-export async function abrirConta(browser, servidor, conta, { statusEsperados = [], agora = null } = {}) {
+// agora: o relógio da página (o padrão, o de test/e2e/fixtures.js); statusEsperados e ignorar: os erros que o teste
+// provoca de propósito (vigiarErros)
+export async function abrirConta(browser, servidor, conta, { statusEsperados = [], ignorar = [], agora = null } = {}) {
   const context = await browser.newContext();
   await prepararContexto(context);
   if (agora) await context.clock.setFixedTime(new Date(agora));
   await servidor.instalar(context);
   const page = await context.newPage();
-  const erros = vigiarErros(page, { statusEsperados });
+  const erros = vigiarErros(page, { statusEsperados, ignorar });
   await entrar(page, conta);
   return { context, page, erros };
 }
