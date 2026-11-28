@@ -8,7 +8,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(73);
+select plan(74);
 
 delete from public.solicitacoes;
 insert into auth.users (id, email, created_at, updated_at) values
@@ -176,6 +176,11 @@ reset role; select pg_temp.limpar(); set local role authenticated;
 select pg_temp.como('operador');
 select pg_temp.passo($$ select pg_temp.registrar('n', 'aberta') $$);
 select is(pg_temp.resultado(), 'ok | n aguardando', 'o operador registra sem aprovar: o pedido aguarda');
+
+reset role; select pg_temp.limpar(); set local role authenticated;
+select pg_temp.como('administrador');
+select pg_temp.passo($$ select pg_temp.registrar('n', 'aberta', false) $$);
+select is(pg_temp.resultado(), 'ok | n aguardando', 'o administrador registra sem aprovar: o pedido aguarda');
 
 reset role; select pg_temp.limpar(); set local role authenticated;
 select pg_temp.como('operador');
