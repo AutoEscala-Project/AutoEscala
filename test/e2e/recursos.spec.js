@@ -8,7 +8,7 @@ import {
   alternarDisponivel, caixaDisponivel, fecharHorarios, abrirRecursos, abrirRecurso, abrirCategoria, abrirHangar, linhaDoRecurso,
   linhasDosRecursos, gruposDosRecursos, cabecalhoDaCategoria, buscaDosRecursos, contagemDosRecursos, detalheDoRecurso, campoDoRecurso,
   horasDoRecurso, marcarAtributo, retirarRecurso, ordemNoHangar, horariosDaCategoria, confirmar, nenhumNaLista, larguraDaPagina, alvosPequenos,
-  semNome, paineisQueRolamParaOLado, diaSeguinte, medirVazioDoDetalhe, linhasDosInstrutores, abrirOTrilho, recolherOTrilho, listaDosRecursos, appPronto, AMANHA
+  semNome, paineisQueRolamParaOLado, diaSeguinte, medirVazioDoDetalhe, linhasDosInstrutores, abrirOTrilho, recolherOTrilho, listaDosRecursos, appPronto, AMANHA, caixaDe
 } from './fixtures.js';
 import { documentosAtuais } from './supabase-falso.js';
 import { aluno, apenas, cenario, instrutor } from '../helpers/montar.js';
@@ -884,7 +884,7 @@ test.describe('Recursos no celular', () => {
       // A categoria e o editor dos horários ocupam a largura
       await abrirCategoria(page, 'PA-34');
       await horariosDaCategoria(page).locator('[data-act="editar-horarios"]').click();
-      const caixa = await horariosDaCategoria(page).locator('.horarios-editor').boundingBox();
+      const caixa = await caixaDe(horariosDaCategoria(page).locator('.horarios-editor'));
       expect(caixa.x + caixa.width).toBeLessThanOrEqual(largura);
       expect(await larguraDaPagina(page)).toBeLessThanOrEqual(largura);
     });

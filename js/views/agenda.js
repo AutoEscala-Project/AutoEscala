@@ -20,7 +20,7 @@ import { esc, opts, hm, fmtH, somarDias, chaveDeBusca } from '../format.js';
 import { registraNaAgenda, operaEscala } from '../perfis.js';
 import {
   recursosDaMissao, recursoValido, missoesDoAluno, FUSO_DO_AEROCLUBE, prazoDaAgendaPermite, prazoDaData, datasParaRegistrar, hojeEmSaoPaulo, situacaoDaSolicitacao,
-  opcoesDaSegundaPreferencia, pedidoVoaNoDia, textoDasNovidades, solicitacaoAprovada, agoraEmSaoPaulo, aguardandoNasOutrasDatas, contagemDaLista
+  opcoesDaSegundaPreferencia, pedidoVoaNoDia, textoDasNovidades, solicitacaoAprovada, agoraEmSaoPaulo, textoDaAprovacao, aguardandoNasOutrasDatas, contagemDaLista
 } from '../agenda.js';
 import { porQueOVooFica, POR_QUE_FICA, PEDEM_CONFERIR, missaoDaEntrada } from '../processamento.js';
 import { programaParaInferir } from './etapas.js';
@@ -264,7 +264,7 @@ function textoDaSituacao(p, comDia = false) {
   const em = instante => (comDia ? `em ${quando(instante)}` : aHora(instante));
   const situacao = situacaoDaSolicitacao(p);
   if (situacao === 'cancelada') return `Cancelado por ${p.cancelada_por} em ${quando(p.cancelada_em)}`;
-  if (situacao === 'aprovada') return `Aprovado por ${p.aprovada_por || 'Operador'} ${em(p.aprovada_em)}`;
+  if (situacao === 'aprovada') return textoDaAprovacao(p, em);
   if (dataPassada()) return 'Sem aprovação';
   return comDia ? 'Aguardando aprovação' : p.aprovacao_retirada_em
     ? `Aprovação retirada por ${p.aprovacao_retirada_por || 'Operador'} ${aHora(p.aprovacao_retirada_em)}` : `Registrado por ${p.registrado_por} ${aHora(p.registrado_em)}`;

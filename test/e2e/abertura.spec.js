@@ -601,7 +601,10 @@ test.describe('Os cursos, o agendamento e a missão do curso: nada muda antes de
     expect(servidor.gravacoes.map(g => g.chave)).toContain(`dia:${DEPOIS}`);
   }
 
+  // Longo como o de baixo (os dois percursos inteiros, num contexto com login): 9 s sozinho no macOS, 8 a 16 s no CI, e já
+  // estourou os 30 s com a máquina carregada; o Publicar só roda com o Testes verde, e o config não tem retries
   comProgresso('enquanto outra data abre, nenhuma entrada dos cursos, do agendamento ou da missão do curso muda nada; na data nova, valem', async ({ browser }) => {
+    test.slow();
     const servidor = servidorDoDia();
     const { contexto, page, erros } = await abrirODia(browser, servidor);
     const liberar = servidor.segurarLeiturasDeDias();

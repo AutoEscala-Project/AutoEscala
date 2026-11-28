@@ -90,6 +90,8 @@ const NOVAS = {
   processamento: ['Em espera às 08:20 · 1º', 'também o local registrado na lista de espera', 'Atualizar a escala, no aviso do alto',
     'troca a missão do curso que o programa passou', 'Trazer de volta', 'Pôr de volta na escala', 'Recomeçar pelos pedidos: dois cliques',
     'marcada pela barra à esquerda e por “agora”', 'quando ele espera na lista de espera ou não coube', 'a secretaria não vê o Processamento',
+    // O lançamento (docs/LANCAMENTO.md): a pergunta frequente que leva os controles da v1 aos lugares novos
+    'Onde foram a Demanda, o botão de importar os pedidos e as Janelas de operação?', 'O botão que importava os pedidos da agenda virou Atualizar a escala',
     // G1: as restrições do pedido, de onde abrem, o que mostram (o horário exato da agenda, o tipo e o horário contra as
     // limitações, o INVA de Não escalar com desligado) e a regra que solta o voo agendado
     'é o painel com o que o app lê para encaixar o pedido na escala', 'ele abre na própria tela, embaixo do pedido escolhido',
@@ -105,6 +107,8 @@ const NOVAS = {
     'O pedido escolhido é só de leitura', 'Registrar de novo…', '2ª preferência é outro horário exato', 'O 7º voo local confirmado vale só para a 1ª preferência',
     'Registrar e aprovar', 'Registrar sem aprovar', 'Com Registrar na lista de espera',
     'Com Registrar mesmo assim, o pedido guarda quem confirmou e quando',
+    // O ensaio do lançamento: o aprovado pela conversão dos pedidos de antes não tem a hora de uma aprovação
+    'Aprovado por importação anterior (na publicação), sem a hora',
     // E: o cancelado sai pela conciliação, e a vaga vai ao 1º da lista de espera; o voo que fica diz por quê, e reverter não
     // põe de volta o que saiu (a revisão do E)
     'Cancelar o pedido, ou retirar a aprovação, também se aplica sozinho', 'dá a vaga ao 1º da lista de espera daquele horário', 'fica na escala, e o aviso diz por quê',

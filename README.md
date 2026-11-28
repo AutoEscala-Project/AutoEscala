@@ -25,7 +25,10 @@ a escala juntos. O manual de uso está no botão "Manual", no topo do app.
 |---|---|
 | https://autoescala.autoescala-acpm.workers.dev/ | `acpm-escala` (produção) |
 | https://autoescala-previa.autoescala-acpm.workers.dev/ (prévia, branch `previa`) | `acpm-escala-preview` |
-| https://gdruumond.github.io/ACPM/, https://thephfernandes.github.io/ACPM/ | os mesmos, enquanto os endereços antigos existirem |
+| https://thephfernandes.github.io/ACPM/ (um build antigo da prévia, de 26/11, parado no formato 27) | `acpm-escala-preview`; não grava mais (o banco recusa um formato mais antigo que o gravado) |
+
+O `gdruumond.github.io`, ainda ligado à produção em `js/config-supabase.js`, não existe mais (responde 404): o
+mapeamento fica sem efeito enquanto aquele endereço não voltar.
 
 Um endereço fora desta tabela (e fora do localhost) abre o app no modo local, sem banco: `js/config-supabase.js` só
 liga a produção ou a prévia pelo nome exato do site. Ali o app mostra no alto um aviso que não se fecha (`#aviso-endereco`): o que se
@@ -112,7 +115,9 @@ npm run test:e2e       # aplicação no navegador (Playwright)
 - O ensaio da Onda 3 (o item 9 da lista dela, no plano): `node scripts/reiniciar-ensaio-previa.mjs` apaga as datas do
   ensaio (2098: os dias, os pedidos e o Histórico delas) e nada mais (o formato do cadastro e das outras datas fica como
   está; o `--ref`, se dado, só aceita o da prévia); numa repetição, depois da semeadura e dos CSVs, `--converter` chama a regra (a) da migração do
-  G2. `SECO=1` só mostra; `--ref` escolhe outro projeto de prévia. Recusa a produção antes de qualquer consulta.
+  G2 e não apaga nada. A regra (a) vale para o banco da prévia inteiro, não só para 2098: aprova todo pedido aguardando de
+  qualquer data que esteja em `importadas` (numa data passada, todos; de hoje em diante, os que um registro da data leva).
+  `SECO=1` só mostra. Recusa a produção, e qualquer projeto que não seja o da prévia, antes de qualquer consulta.
 - Os testes do banco que tocam a agenda (`agenda*.test.sql`, `contas.test.sql`, `painel.test.sql`) contam os dias pelo
   horário de São Paulo: o `current_date` do servidor é o de UTC, e um pedido num domingo ou numa data que já passou é
   recusado mesmo pela exceção da coordenação.
@@ -167,7 +172,7 @@ Se, na prévia, o pé do painel disser "Meteorologia indisponível" com a conta 
 publique a função de novo com `--no-verify-jwt`: ela continua exigindo a sessão de uma conta, que confere no Auth
 do projeto.
 
-**A ordem:** a função e a migração na prévia, conferidas na prévia (https://thephfernandes.github.io/ACPM/: o pé do
+**A ordem:** a função e a migração na prévia, conferidas na prévia (https://autoescala-previa.autoescala-acpm.workers.dev/: o pé do
 painel com as duas caixas, e a TV com o quadro, as colunas e as listas do "Configurar painel"), depois as duas na produção, e só
 então o merge. As duas só acrescentam: o app no ar continua igual com elas (ele não chama a função e ignora o campo
 novo). E o app novo não depende delas:
@@ -181,7 +186,7 @@ novo). E o app novo não depende delas:
 ## O recurso, a missão do curso e o 7º voo local do pedido da agenda
 
 O pedido da agenda guarda o recurso (o tipo: C152, PA-34, Sim. Mono…): a missão diz os permitidos, o recurso diz os
-horários, e a importação põe o pedido na demanda nele. A migração `20261125230000_agenda_com_recurso.sql` acrescentou a
+horários, e *Atualizar a escala*, no Processamento, põe o pedido aprovado na escala da data nele. A migração `20261125230000_agenda_com_recurso.sql` acrescentou a
 coluna `recurso` (vazia nos pedidos de antes, que entram no recurso padrão da missão) e a função
 `registrar_solicitacao` com o recurso, o 11º argumento.
 

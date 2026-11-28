@@ -5,7 +5,7 @@
 import {
   test, expect, abrir, abrirComExemplo, abrirOTrilho, mostrarAvisos, entrar, preencherLogin, irPara, abrirHistorico, AMANHA, URL_APP, REGIOES, dataAberta, botaoDoTrilho,
   corpoDoTrilho, botaoDosAvisos, corpoDosAvisos, contagemNosAvisos, relativoDaData, rotuloDaData, trilho, diaDoCalendario, diasDoCalendario, contagemDoDia, paradasDoCalendario, escolherNoCalendario, mudarData, alvosPequenos,
-  larguraDaPagina, semNome, trilhoParado, prepararContexto, vigiarErros, avisosDaData, contagemDosAvisos, abrirEscala, aprovar, alternarDisponivel, botaoDaAba, abrirMenuDaConta, linhasDosPedidos
+  larguraDaPagina, semNome, trilhoParado, prepararContexto, vigiarErros, avisosDaData, contagemDosAvisos, abrirEscala, aprovar, alternarDisponivel, botaoDaAba, abrirMenuDaConta, linhasDosPedidos, caixaDe
 } from './fixtures.js';
 import { instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { estadoSintetico } from '../helpers/estado.js';
@@ -241,7 +241,7 @@ test.describe('O trilho ao lado', () => {
       await abrirComExemplo(page);
       await expect(page.locator('body')).toHaveAttribute('data-trilho', 'aberto');
       await abrirHistorico(page);
-      const [gaveta, tela] = await Promise.all([page.locator('#historico').boundingBox(), page.locator('main#conteudo').boundingBox()]);
+      const [gaveta, tela] = await Promise.all([caixaDe(page.locator('#historico')), page.locator('main#conteudo').boundingBox()]);
       expect(Math.abs(gaveta.x + gaveta.width - largura), `${largura} px`).toBeLessThanOrEqual(1);
       // A tela fica à vista à esquerda da gaveta em pelo menos metade da largura dela
       expect(gaveta.x - tela.x, `${largura} px`).toBeGreaterThanOrEqual(tela.width / 2);
@@ -253,7 +253,7 @@ test.describe('O trilho ao lado', () => {
       await page.setViewportSize({ width: largura, height: 800 });
       await abrirComExemplo(page);
       await abrirHistorico(page);
-      const [gaveta, lado] = await Promise.all([page.locator('#historico').boundingBox(), trilho(page).boundingBox()]);
+      const [gaveta, lado] = await Promise.all([caixaDe(page.locator('#historico')), trilho(page).boundingBox()]);
       expect(Math.abs(gaveta.x + gaveta.width - (lado.x - 12)), `${largura} px`).toBeLessThanOrEqual(1);
       await diaDoCalendario(page, '2026-11-12').click();
       await expect(dataAberta(page)).toHaveAttribute('data-data', '2026-11-12');

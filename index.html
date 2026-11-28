@@ -630,7 +630,7 @@
       <h4>Pedidos</h4>
       <p>Os pedidos de voo da secretaria e dos operadores: a lista dos pedidos da data aberta fica à esquerda, e à direita o pedido escolhido ou, com nada escolhido, o formulário do pedido novo (<i>+ Novo pedido</i> o traz de volta; no celular, ele abre no lugar da lista).
       A lista separa os pedidos por estado: <i>Aguardando aprovação</i>, <i>Aprovados</i> e <i>Cancelados</i> (esmaecidos; o cabeçalho de cada grupo recolhe e abre).
-      Cada linha tem o aluno, a missão com o recurso, a duração e a 2ª preferência, a 1ª preferência à direita, e quem registrou, aprovou ou cancelou, com a hora, e onde o pedido está na escala, como no Processamento: <i>Na escala 08:20</i>, <i>Em espera às 08:20 · 1º</i>, <i>Fora da escala (não coube)</i>, <i>Entra com Atualizar a escala</i>, <i>Tirado da escala</i>.
+      Cada linha tem o aluno, a missão com o recurso, a duração e a 2ª preferência, a 1ª preferência à direita, e quem registrou, aprovou ou cancelou, com a hora (o pedido que a versão anterior do app já tinha levado para a escala diz <i>Aprovado por importação anterior (na publicação)</i>, sem a hora: ele não passou por uma aprovação), e onde o pedido está na escala, como no Processamento: <i>Na escala 08:20</i>, <i>Em espera às 08:20 · 1º</i>, <i>Fora da escala (não coube)</i>, <i>Entra com Atualizar a escala</i>, <i>Tirado da escala</i>.
       A busca acha o aluno e a missão.</p>
       <p><b>Aprovar:</b> o pedido da secretaria chega <i>Aguardando aprovação</i>; o operador aprova na própria linha (<i>Aprovar</i>) ou todos de uma vez em <i>Aprovar todos (N)</i>, que aprova só os que a busca mostra.
       Numa data que já passou, nada se aprova, e o pedido que ficou sem aprovação diz “Sem aprovação”.
@@ -1147,6 +1147,10 @@
         <dd>Alguém gravou uma mudança nos alunos, nos instrutores ou na frota pouco antes da sua.
         O app lê a data de novo, mostra a versão atual e lista as suas alterações que não foram gravadas: refaça o que ainda for preciso e clique em <i>OK</i>.
         Uma mudança na escala da mesma data feita por outra pessoa ainda pede para recarregar a página.</dd>
+        <dt>Onde foram a Demanda, o botão de importar os pedidos e as Janelas de operação?</dt>
+        <dd>A Demanda saiu: os pedidos ficam em Pedidos, onde são aprovados, e o que vai para a escala fica no Processamento.
+        O botão que importava os pedidos da agenda virou <i>Atualizar a escala</i>, no aviso do alto do Processamento: ele põe na escala os pedidos aprovados.
+        As janelas de operação viraram os <i>Horários fechados nesta data</i>, no alto da Escala, que valem só para a data deles; a disponibilidade dos aviões, dos simuladores e da Sala Ground fica em Recursos (<i>Disponível</i>, na linha de cada um).</dd>
         <dt>Onde ficam Minha conta e Sair?</dt>
         <dd>No menu da conta: clique no seu nome (no celular, nas suas iniciais), no canto direito do topo.</dd>
         <dt>Esqueci a senha.</dt>

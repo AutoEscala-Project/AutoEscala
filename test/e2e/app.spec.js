@@ -1,4 +1,4 @@
-import { test, expect, abrir, irPara, abrirMenuDaConta, botaoDaAba, dataAberta, diaAnterior, diaSeguinte, relativoDaData, rotuloDaData, rotulosDasAbas, mudarData, botaoDoTrilho, abrirOTrilho, recolherOTrilho, linhaDaData, horariosFechados, trilho } from './fixtures.js';
+import { test, expect, abrir, irPara, abrirMenuDaConta, botaoDaAba, dataAberta, diaAnterior, diaSeguinte, relativoDaData, rotuloDaData, rotulosDasAbas, mudarData, botaoDoTrilho, abrirOTrilho, recolherOTrilho, linhaDaData, horariosFechados, trilho, caixaDe } from './fixtures.js';
 import { GLOSSARIO } from '../../js/glossario.js';
 import { FRASES_QUE_SAIRAM, FRASES_DO_MANUAL } from './manual-frases.js';
 
@@ -173,9 +173,9 @@ test.describe('Aplicação', () => {
     await abrir(page);
     await irPara(page, 'esc');
     // O bloco dos horários fechados nesta data (B: na Escala), da largura da página
-    const outra = await horariosFechados(page).boundingBox();
+    const outra = await caixaDe(horariosFechados(page));
     await page.locator('#btn-manual').click();
-    const cartao = await page.locator('#s-manual .pn').first().boundingBox();
+    const cartao = await caixaDe(page.locator('#s-manual .pn').first());
     expect(Math.round(cartao.x)).toBe(Math.round(outra.x));
     expect(Math.round(cartao.width)).toBe(Math.round(outra.width));
     // À esquerda, a margem da página (16 px); à direita, o vão (12 px) até o trilho

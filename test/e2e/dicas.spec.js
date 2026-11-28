@@ -1,7 +1,7 @@
 // As dicas: o balão que explica um termo da tela. Abre com o mouse parado no termo (depois de um
 // instante), na hora com o foco do teclado, e num toque no "?" ou na etiqueta; Esc, um toque fora e sair do termo
 // fecham. O texto vem do glossário.
-import { test, expect, abrir, abrirComExemplo, abrirEscala, AGORA, aprovar } from './fixtures.js';
+import { test, expect, abrir, abrirComExemplo, abrirEscala, AGORA, aprovar, caixaDe } from './fixtures.js';
 import { aluno, cenario, instrutor, apenas } from '../helpers/montar.js';
 import { GLOSSARIO } from '../../js/glossario.js';
 
@@ -76,7 +76,7 @@ test.describe('Dicas dos termos', () => {
     await page.clock.install({ time: AGORA });
     const selects = page.locator('#out .tabela-escala select[data-f="fstatus"]');
     const fkeyCima = await selects.nth(3).getAttribute('data-fkey');
-    const caixa = await selects.nth(4).boundingBox();
+    const caixa = await caixaDe(selects.nth(4));
     await page.mouse.click(caixa.x + caixa.width / 2, caixa.y + caixa.height / 2);
     // A opção escolhida no menu do select: o valor muda e o change dispara, como no clique numa opção
     await selects.nth(4).evaluate(sel => { sel.value = 'Confirmado'; sel.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -86,7 +86,7 @@ test.describe('Dicas dos termos', () => {
     await page.clock.runFor(1000);
     await expect(dica(page)).toBeHidden();
     const cima = page.locator(`#out select[data-fkey="${fkeyCima}"]`);
-    const c = await cima.boundingBox();
+    const c = await caixaDe(cima);
     await page.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
     await expect(cima).toBeFocused();
   });

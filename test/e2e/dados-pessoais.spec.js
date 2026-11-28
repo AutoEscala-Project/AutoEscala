@@ -2,7 +2,7 @@
 // com "Salvar" e "Desfazer", em Alunos (F2) e em INVAs (C). Ficam fora do cadastro;
 // o histórico registra só os campos que mudaram. No modo compartilhado, operadores, administradores e a secretaria veem;
 // só operadores e administradores editam (A: a secretaria lê em texto); o gestor não vê.
-import { test, expect, abrir, irPara, prepararContexto, vigiarErros, filtrarHabilitacoes, filtrarCursos, AMANHA, entrar as entrarNoApp, abrirHistorico, rotulosDasAbas, abrirInstrutor, dadosDoInstrutor, campoDosDadosDoInstrutor, salvarDadosDoInstrutor, textoDoDadoDoInstrutor, nomesDosInstrutores, buscaDosInstrutores, habilitacoesNaLinha, faixasNaLinha, abrirAluno, campoDoAberto, linhaDoAluno, linhasDosAlunos, nenhumNaLista } from './fixtures.js';
+import { test, expect, abrir, irPara, prepararContexto, vigiarErros, filtrarHabilitacoes, filtrarCursos, AMANHA, entrar as entrarNoApp, abrirHistorico, rotulosDasAbas, abrirInstrutor, dadosDoInstrutor, campoDosDadosDoInstrutor, salvarDadosDoInstrutor, textoDoDadoDoInstrutor, nomesDosInstrutores, buscaDosInstrutores, habilitacoesNaLinha, faixasNaLinha, abrirAluno, campoDoAberto, linhaDoAluno, linhasDosAlunos, nenhumNaLista, caixaDe } from './fixtures.js';
 import { criarSupabaseFalso, instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 
@@ -232,7 +232,7 @@ test.describe('Dados pessoais (modo compartilhado)', () => {
     await abrirInstrutor(page, 1);
     await expect(page.locator('#s-ins')).toHaveAttribute('data-vendo', 'detalhe');
     await expect(dadosDoInstrutor(page)).toHaveAttribute('data-pessoa', 'instrutor:1');
-    const nomeDoInstrutor = await textoDoDadoDoInstrutor(page, 'nome_completo').boundingBox();
+    const nomeDoInstrutor = await caixaDe(textoDoDadoDoInstrutor(page, 'nome_completo'));
     expect(nomeDoInstrutor.x + nomeDoInstrutor.width).toBeLessThanOrEqual(390);
 
     await irPara(page, 'alu');
@@ -240,7 +240,7 @@ test.describe('Dados pessoais (modo compartilhado)', () => {
     await expect(secao(page)).toHaveAttribute('data-pessoa', 'aluno:1000');
     await expect(page.locator('#det-alu-dados-salvar')).toHaveCount(0);
     await expect(textoDoDado(page, 'cpf')).toHaveText('—');
-    const nome = await textoDoDado(page, 'nome_completo').boundingBox();
+    const nome = await caixaDe(textoDoDado(page, 'nome_completo'));
     expect(nome.x + nome.width).toBeLessThanOrEqual(390);
     // Sem ninguém, "Priorizar com" e "Não escalar com" dizem "—"
     await expect(page.locator('#det-alu [data-campo="voaCom"] .det-valor')).toHaveText('—');

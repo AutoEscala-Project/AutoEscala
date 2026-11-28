@@ -6,7 +6,8 @@ import { MIS, ALL_EQ_TYPES } from '../../js/config.js';
 import { HORARIOS_INICIAIS } from '../../js/horarios.js';
 import { prazoDaAgendaPermite, primeiraDataAberta, datasParaRegistrar, disponibilidadeDaSolicitacao, pedidoDaSolicitacao, recursosDaMissao, recursoValido, RECURSO_DO_PEDIDO,
   situacaoDaSolicitacao, solicitacaoAprovada, resumoDasSolicitacoes, pedidoVoaNoDia, contagemPorDia, aguardandoNasOutrasDatas, contagemDaLista, motivoSemEntrada,
-  opcoesDaSegundaPreferencia, novidadesDasSolicitacoes, temNovidades, textoDasNovidades, agoraEmSaoPaulo, preferenciasDaSolicitacao } from '../../js/agenda.js';
+  opcoesDaSegundaPreferencia, novidadesDasSolicitacoes, temNovidades, textoDasNovidades, agoraEmSaoPaulo, preferenciasDaSolicitacao,
+  quemAprovou, textoDaAprovacao, aprovarAsDeAntesDaAprovacao, aprovarOsImportadosDeNovo } from '../../js/agenda.js';
 
 const em = iso => new Date(iso);
 
@@ -285,6 +286,41 @@ describe('Os pedidos e a aprovação (D2)', () => {
     assert.equal(situacaoDaSolicitacao(aprovada(1, { cancelada_em: 'x' })), 'cancelada', 'o aprovado cancelado é cancelado');
     assert.equal(situacaoDaSolicitacao(linha(1, { aprovacao_retirada_em: 'x' })), 'aguardando', 'a aprovação retirada volta a aguardar');
     assert.deepEqual([linha(1), aprovada(2), aprovada(3, { cancelada_em: 'x' })].map(solicitacaoAprovada), [false, true, false]);
+  });
+
+  // O aprovado pela conversão dos pedidos de antes da aprovação (a regra (a): "importação anterior") tem em aprovada_em a
+  // hora em que a conversão rodou (a publicação), não a de uma aprovação: a tela diz quem, sem a hora. A aprovação de
+  // verdade fica como era: o nome (sem ele, "Operador") e a hora
+  it('quem aprovou: "importação anterior (na publicação)", sem a hora; a aprovação de verdade, com o nome e a hora', () => {
+    const hora = instante => `às ${instante.slice(11, 16)}`;
+    const daImportacao = aprovada(1, { aprovada_por: 'importação anterior' });
+    assert.equal(quemAprovou(daImportacao), 'importação anterior (na publicação)');
+    assert.equal(textoDaAprovacao(daImportacao, hora), 'Aprovado por importação anterior (na publicação)');
+    assert.equal(quemAprovou(aprovada(2, { aprovada_por: 'Maria' })), 'Maria');
+    assert.equal(textoDaAprovacao(aprovada(2, { aprovada_por: 'Maria' }), hora), 'Aprovado por Maria às 14:00');
+    assert.equal(quemAprovou(aprovada(3, { aprovada_por: null })), 'Operador', 'sem o nome, "Operador"');
+    assert.equal(textoDaAprovacao(aprovada(3, { aprovada_por: null }), hora), 'Aprovado por Operador às 14:00');
+    // Só o nome exato da conversão: um operador chamado parecido é uma aprovação de verdade
+    assert.equal(textoDaAprovacao(aprovada(4, { aprovada_por: 'Importação Anterior Silva' }), hora), 'Aprovado por Importação Anterior Silva às 14:00');
+    // O aprovado pela importação e cancelado depois continua sem a hora (o "Aprovado por" do detalhe do Processamento mostra
+    // o cancelado que ainda voa)
+    assert.equal(quemAprovou(aprovada(5, { aprovada_por: 'importação anterior', cancelada_em: '2026-12-02T10:00:00Z' })), 'importação anterior (na publicação)', 'cancelado depois');
+    assert.equal(quemAprovou(aprovada(6, { aprovada_por: 'Maria', cancelada_em: '2026-12-02T10:00:00Z' })), 'Maria', 'a aprovação de verdade, cancelada depois');
+  });
+
+  it('a conversão aprova pela importação com o nome que a tela reconhece; quem anotou (regra (b)) aprova com o nome dele', () => {
+    const v1 = (id, data, extra = {}) => ({ id, data, aluno: 1000 + id, aluno_nome: `Aluno ${1000 + id}`, missao: 'Voo Local', janela: 'horario', horario: '08:20',
+      registrado_por: 'Maria', registrado_em: '2026-11-09T14:00:00Z', cancelada_em: null, excecao: false, ...extra });
+    const dias = { '2026-11-09': { importadas: [1], pedidos: {} }, '2026-11-11': { importadas: [2], pedidos: { 1002: { solicitacao: 2, extra: [] } } } };
+    const diaDe = d => dias[d] || null;
+    const agora = '2026-12-01T12:47:00Z';
+    const [passado, levado, naoImportado] = aprovarAsDeAntesDaAprovacao([v1(1, '2026-11-09'), v1(2, '2026-11-11'), v1(3, '2026-11-11')], diaDe, { hoje: '2026-11-10', agora });
+    const hora = () => 'às 09:47';
+    assert.equal(textoDaAprovacao(passado, hora), 'Aprovado por importação anterior (na publicação)', 'numa data que já passou');
+    assert.equal(textoDaAprovacao(levado, hora), 'Aprovado por importação anterior (na publicação)', 'levado por um registro do dia');
+    assert.equal(textoDaAprovacao(naoImportado, hora), 'Aprovado por Maria às 09:47', 'a regra (b): quem anotou');
+    const [deNovo] = aprovarOsImportadosDeNovo([{ ...v1(2, '2026-11-11'), aprovada_em: null, aprovada_por: null, aprovacao_retirada_em: null }], diaDe, { hoje: '2026-11-10', agora });
+    assert.equal(quemAprovou(deNovo), 'importação anterior (na publicação)', 'a regra (a) de novo (G2)');
   });
 
   it('o resumo da data: os registrados (sem os cancelados), os que aguardam e os aprovados', () => {
