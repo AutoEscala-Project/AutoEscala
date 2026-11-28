@@ -94,11 +94,16 @@ $('#flt-esc-cat').onchange = () => filtrar();
 async function exportar(tipo, baixar) {
   const registra = Boolean(!isGestor() && RES && !aindaNaoAbriu() && (ApiClient.perfil ? operaEscala(ApiClient.perfil) : true));
   const impressao = registra ? impressaoDaEscala(RES, S) : null, por = ApiClient.autorAtual || '', data = DATA;
-  const entregou = await baixar();
-  // A data aberta mudou enquanto o Excel era montado: o registro seria de outra data. A mesma escala baixada de novo no
+  // O Excel chega depois (o modelo): a escala só calculada é gravada já, na data do clique
+  const entrega = baixar();
+  if (entrega instanceof Promise) gravarEscalaCalculada();
+  const entregou = await entrega;
+  // Com outra data aberta, nada: abrir uma data não grava
+  if (DATA !== data) return;
+  // A mesma escala baixada de novo no
   // mesmo tipo, pela mesma pessoa, não registra outra vez: o registro continua dizendo quando ela foi exportada primeiro
   const antes = (S.exportacoes || {})[tipo];
-  const novo = registra && entregou && DATA === data && !(antes && antes.impressao === impressao && antes.por === por);
+  const novo = registra && entregou && !(antes && antes.impressao === impressao && antes.por === por);
   // Uma gravação só: a do registro leva também a escala só calculada
   if (!novo) { gravarEscalaCalculada(); return; }
   S.exportacoes = registrarExportacao(S.exportacoes, tipo, { em: new Date().toISOString(), por, impressao });
@@ -253,7 +258,7 @@ document.addEventListener('click', e => {
     const aprovada = aprovarEscala(S, RES.out, { em: new Date().toISOString(), por: ApiClient.autorAtual || '' });
     if (!aprovada) return;
     [S.fixos, S.aprovacao] = [aprovada.fixos, aprovada.aprovacao];
-    gravarNaEscala(foto, 'mod', `Escala aprovada: ${RES.out.length} ${RES.out.length === 1 ? 'voo fixado' : 'voos fixados'}`);
+    if (!gravarNaEscala(foto, 'mod', `Escala aprovada: ${RES.out.length} ${RES.out.length === 1 ? 'voo fixado' : 'voos fixados'}`)) return;
     showToast('Escala aprovada: os voos ficam fixos.', 'ok');
     // O botão virou "Reabrir": o foco vai para ele
     $('#btn-reabrir')?.focus();
@@ -281,7 +286,7 @@ document.addEventListener('click', e => {
   const foto = fotoDaEscalaTravada();
   S.fixos = fixarVoosNovos(S.fixos, RES.out);
   const texto = novos.length === 1 ? `Voo novo fixado: ${novos[0].s}` : `${novos.length} voos novos fixados: ${novos.map(o => o.s).join(', ')}`;
-  gravarNaEscala(foto, 'mod', texto);
+  if (!gravarNaEscala(foto, 'mod', texto)) return;
   showToast(`${texto}.`, 'ok');
   $('#btn-reabrir')?.focus();
 });
