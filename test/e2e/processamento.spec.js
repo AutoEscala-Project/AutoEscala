@@ -7,7 +7,7 @@
 import {
   test, expect, irPara, appPronto, AMANHA, abrirEscala, abrirHistorico, editarPelaLista, refazer, linhaDaLista, escolherPedido, confirmar, abrir, lerEscala, mudarData,
   linhaDoProcessamento, linhasDoProcessamento, situacaoNoProcessamento, escolherNoProcessamento, campoDoProcessamento, acaoDoProcessamento, acaoNaLinha, avisoDoProcessamento,
-  botaoAtualizarAEscala, estadoDoProcessamento, contagemDoProcessamento
+  botaoAtualizarAEscala, estadoDoProcessamento, contagemDoProcessamento, campoDoDetalhe, caixaDe
 } from './fixtures.js';
 import { documentosAtuais } from './supabase-falso.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
@@ -21,16 +21,21 @@ const pedido = (id, alunoId, extra = {}) => ({
   aprovada_em: '2026-11-10T15:00:00.000Z', aprovada_por: 'Operador', aprovacao_retirada_em: null, aprovacao_retirada_por: null, ...extra
 });
 const aguardando = { aprovada_em: null, aprovada_por: null };
+// Um pedido como a v1 o guardou: sem as colunas da aprovação (a conversão as acrescenta)
+const COLUNAS_DA_APROVACAO = ['aprovada_em', 'aprovada_por', 'aprovacao_retirada_em', 'aprovacao_retirada_por'];
+const pedidoDaV1 = (id, alunoId, extra = {}) => Object.fromEntries(Object.entries(pedido(id, alunoId, extra)).filter(([c]) => !COLUNAS_DA_APROVACAO.includes(c)));
 // O registro do dia de um pedido: o aluno voa (ou não) com o pedido dele (solicitacao), às 08:20
 const comPedido = (id, sol, extra = {}) => aluno(id, { p1: 500, p2: -1, jan: 'h500', solicitacao: sol, ...extra });
 
 // Abre o app com o dia (os alunos, os instrutores e o que já está no dia: importadas) e os pedidos da agenda deste navegador
-async function abrirComPedidos(page, { stu, ins = [instrutor(1, 9), instrutor(2, 9)], importadas = [], agenda = [], aprovacao = null, url = './', outrosDias = {} }) {
+// (convertido: false, a agenda ainda não passou pela conversão dos pedidos de antes da aprovação, que o modo local faz na
+// primeira leitura, como as migrações 20261129100000 e 20261129100100 no banco)
+async function abrirComPedidos(page, { stu, ins = [instrutor(1, 9), instrutor(2, 9)], importadas = [], agenda = [], aprovacao = null, url = './', outrosDias = {}, convertido = true }) {
   const estado = cenario({ ins, stu });
   estado.importadas = importadas;
   if (aprovacao) estado.aprovacao = aprovacao;
   const { documentos: { cadastro }, dias } = documentosAtuais(estado, AMANHA);
-  const docs = { acpm4_cadastro: cadastro, [`acpm4_dia_${AMANHA}`]: dias[AMANHA], acpm4_agenda: agenda, acpm4_agenda_aprovacoes: '1', acpm4_agenda_aprovacoes_g: '1' };
+  const docs = { acpm4_cadastro: cadastro, [`acpm4_dia_${AMANHA}`]: dias[AMANHA], acpm4_agenda: agenda, ...(convertido ? { acpm4_agenda_aprovacoes: '1', acpm4_agenda_aprovacoes_g: '1' } : {}) };
   // Outra data com o dia dela (os mesmos instrutores): { '2026-11-12': [alunos] }
   for (const [data, alunos] of Object.entries(outrosDias)) docs[`acpm4_dia_${data}`] = documentosAtuais(cenario({ ins, stu: alunos }), data).dias[data];
   await page.addInitScript(json => {
@@ -49,9 +54,10 @@ async function respondeu(page, texto) {
   await expect(estadoDoProcessamento(page)).toHaveAttribute('role', 'status');
   await expect(page.locator('#toast-box')).toContainText(`${texto} · ${DATA}.`);
 }
-// O botão tem 44 px no toque (o celular, 390 px)
+// O botão tem 44 px no toque (o celular, 390 px), medido à vista: o detalhe é desenhado de novo logo depois do clique na
+// linha (caixaDe)
 async function alvoDeToque(locator) {
-  const caixa = await locator.boundingBox();
+  const caixa = await caixaDe(locator);
   expect(caixa.height).toBeGreaterThanOrEqual(44);
   expect(caixa.width).toBeGreaterThanOrEqual(44);
 }
@@ -268,6 +274,37 @@ test.describe('O Processamento: a revisão', () => {
     await expect(page.locator('#det-proc')).not.toContainText('saiu do cadastro');
   });
 
+  // O ensaio do lançamento (01/12): o pedido que a conversão aprovou por "importação anterior" tem em aprovada_em a hora em
+  // que ela rodou (a publicação), não a de uma aprovação. Pedidos e o Processamento dizem quem, sem essa hora; a aprovação
+  // de verdade (e a da regra (b), por quem anotou) fica com a hora
+  test('o pedido aprovado pela conversão ("importação anterior") aparece sem a hora da conversão, em Pedidos e no Processamento; a aprovação de verdade fica com a hora', async ({ page }) => {
+    await abrirComPedidos(page, {
+      stu: [comPedido(1000, 1), aluno(1001, { fly: false }), aluno(1002, { fly: false }), comPedido(1003, 4, { p1: 560, jan: 'h560' })], importadas: [1, 4], convertido: false,
+      // 1: importado e levado pelo registro do aluno (a regra (a)); 2: não importado, de amanhã (a regra (b), por quem anotou);
+      // 3: já com as colunas, aprovado pelo Operador às 12:00; 4: aprovado pela importação e cancelado depois, ainda voando
+      agenda: [pedidoDaV1(1, 1000), pedidoDaV1(2, 1001, { horario: '10:10' }), pedido(3, 1002, { horario: '12:40' }),
+        pedido(4, 1003, { horario: '09:20', aprovada_por: 'importação anterior', cancelada_em: '2026-11-10T16:00:00.000Z', cancelada_por: 'Maria' })]
+    });
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('acpm4_agenda')).map(s => s.aprovada_por))).toEqual(['importação anterior', 'Maria', 'Operador', 'importação anterior']);
+    await irPara(page, 'age');
+    await expect(linhaDaLista(page, 1).locator('.lista-l3')).toHaveText(/^Aprovado por importação anterior \(na publicação\)( · |$)/);
+    await expect(linhaDaLista(page, 1)).not.toContainText(/às \d\d:\d\d|em \d\d\/\d\d/);
+    await expect(linhaDaLista(page, 2)).toContainText('Aprovado por Maria às 12:00');
+    await expect(linhaDaLista(page, 3)).toContainText('Aprovado por Operador às 12:00');
+    await escolherPedido(page, 1);
+    await expect(campoDoDetalhe(page, 'Situação')).toHaveText('Aprovado por importação anterior (na publicação)');
+    await escolherPedido(page, 3);
+    await expect(campoDoDetalhe(page, 'Situação')).toHaveText('Aprovado por Operador em 10/11 12:00');
+    await irPara(page, 'proc');
+    await escolherNoProcessamento(page, '1000_0_1');
+    await expect(campoDoProcessamento(page, 'Aprovado por')).toHaveText('importação anterior (na publicação)');
+    await escolherNoProcessamento(page, 'p:3');
+    await expect(campoDoProcessamento(page, 'Aprovado por')).toHaveText('Operador');
+    // O cancelado que ainda voa: o "Aprovado por" continua sem a hora da conversão
+    await escolherNoProcessamento(page, '1003_0_1');
+    await expect(campoDoProcessamento(page, 'Aprovado por')).toHaveText('importação anterior (na publicação)');
+  });
+
   for (const [largura, altura] of [[1280, 800], [390, 844], [375, 812]]) {
     test(`${largura} px: o "Mais" abre à vista, com a frase de "Recomeçar pelos pedidos"`, async ({ page }) => {
       await page.setViewportSize({ width: largura, height: altura });
@@ -277,7 +314,7 @@ test.describe('O Processamento: a revisão', () => {
       await page.locator('#proc-recomecar').click();
       await expect(page.locator('#proc-recomecar-frase')).not.toBeEmpty();
       for (const el of ['#menu-mais-proc', '#proc-recomecar', '#proc-recomecar-frase']) {
-        const caixa = await page.locator(el).boundingBox();
+        const caixa = await caixaDe(page.locator(el));
         expect(caixa.x, el).toBeGreaterThanOrEqual(0);
         expect(caixa.x + caixa.width, el).toBeLessThanOrEqual(largura);
       }

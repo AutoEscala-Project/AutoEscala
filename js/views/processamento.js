@@ -14,6 +14,7 @@ import { redesenharPorNome } from '../redesenho.js';
 import { dadosLidos, diaJaGravado } from '../actions.js';
 import { S, RES, DATA, isGestor, estadoDaEscala, getMissionTarget } from '../state.js';
 import { solicitacoesDaData } from '../solicitacoes-da-data.js';
+import { quemAprovou } from '../agenda.js';
 import { missaoDoPedido, dataCurta, aprovaPedidos } from './agenda.js';
 
 // O quadro da escala da tela, refeito só quando a escala, os pedidos lidos, a data ou o dia mudam (a lista e o detalhe o
@@ -178,7 +179,7 @@ export function detalheDoProcessamento(chave) {
     leitura('horario', '1ª preferência', p.horario), leitura('horario2', '2ª preferência', p.horario2),
     leitura('horas', 'Duração', fmtH(p.horas === null || p.horas === undefined ? 1 : +p.horas)),
     leitura('registrado', 'Registrado por', p.registrado_por),
-    ...(p.aprovada_em ? [leitura('aprovado', 'Aprovado por', p.aprovada_por || 'Operador')] : []),
+    ...(p.aprovada_em ? [leitura('aprovado', 'Aprovado por', quemAprovou(p))] : []),
     ...(p.observacao ? [leitura('observacao', 'Observação', p.observacao)] : [])
   ] : [
     leitura('missao', 'Missão', missaoDaLinha(l, r)), leitura('recurso', 'Tipo de recurso', l.recurso), leitura('horas', 'Duração', duracaoDa(l, r)),
