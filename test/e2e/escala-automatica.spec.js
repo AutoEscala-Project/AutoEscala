@@ -72,7 +72,9 @@ test.describe('Escala automática', () => {
     await irPara(page, 'esc');
     await exportar(page, 'xlsx');
     await expect.poll(() => (servidor.dias.get(AMANHA).conteudo.resultado || { out: [] }).out.length).toBeGreaterThan(20);
-    expect(servidor.gravacoes.filter(g => g.chave === `dia:${AMANHA}`)).toHaveLength(1);
+    // Duas: a escala só calculada, na data do clique (a data pode mudar antes de o modelo chegar), e o registro da exportação
+    await expect.poll(() => Object.keys(servidor.dias.get(AMANHA).conteudo.exportacoes || {})).toEqual(['xlsx']);
+    expect(servidor.gravacoes.filter(g => g.chave === `dia:${AMANHA}`)).toHaveLength(2);
   });
 
   test('a data trocada enquanto o Excel é montado: grava a escala da data do clique, e nada na data aberta depois', async ({ page, context }) => {
