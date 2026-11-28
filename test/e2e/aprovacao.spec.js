@@ -186,8 +186,28 @@ test.describe('A aprovação e o registro das exportações, sem o motor', () =>
     await aprovar(page);
     expect((await lerEscala(page)).linhas).toEqual(antes);
     await expect(page.locator('#btn-fixar-novos')).toHaveCount(0);
+    // O cadeado de uma turma de Ground fica na primeira linha dela: as outras (tr.membro) não têm o seu
+    const linhasDaTela = page.locator('#out tbody tr:not(.win):not(.membro)');
+    await expect(linhasDaTela.locator('.fixo')).toHaveCount(await linhasDaTela.count());
     const { fixos, resultado } = await diaGravado(page);
+    expect(resultado.out.every(o => o.fixo)).toBe(true);
     expect(resultado.out.filter(o => !o.trecho).every(o => Object.hasOwn(fixos, o.fKey))).toBe(true);
+  });
+
+  test('"Fixar o voo novo" não deixa entrar o pedido que esperava a vaga do voo tirado', async ({ page }) => {
+    await abrir(page, { estado: cenario({ ins: [instrutor(1, 9), instrutor(2, 9)], stu: [aluno(1000, { p1: 390, p2: -1, jan: 'h390' }), aluno(1001, { p1: 390, p2: -1, jan: 'h390' }), aluno(1002, { fly: false }), aluno(1003, { p1: 390, p2: -1, jan: 'h390' })] }) });
+    await abrirEscala(page);
+    await aprovar(page);
+    await voarPeloPedido(page, { aluno: 'Aluno 1002', horario: '08:20' });
+    await abrirEscala(page);
+    await expect(page.locator('#btn-fixar-novos')).toHaveText('Fixar o voo novo');
+    expect((await linhas(page)).some(l => l.includes('Aluno 1003'))).toBe(false);
+    await page.locator('#out tbody tr:not(.win)', { hasText: 'Aluno 1000' }).locator('[data-act="rm-fly"]').click();
+    await expect(page.locator('#out tbody tr:not(.win)', { hasText: 'Aluno 1000' })).toHaveCount(0);
+    const antes = await linhas(page);
+    await page.locator('#btn-fixar-novos').click();
+    await expect(page.locator('#btn-fixar-novos')).toHaveCount(0);
+    expect(await linhas(page)).toEqual(antes);
   });
 
   test('o PDF sem a biblioteca não fica registrado: nenhuma exportação, nada de "Exportada"', async ({ page }) => {

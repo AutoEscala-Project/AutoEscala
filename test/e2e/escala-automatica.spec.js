@@ -1,5 +1,5 @@
 // A escala acompanha os dados: é refeita a cada alteração do operador e já está pronta ao abrir a aba Escala.
-import { test, expect, abrirSintetico, abrirComExemplo, irPara, lerEscala, AMANHA, entrar, alternarDisponivel, exportar } from './fixtures.js';
+import { test, expect, abrirSintetico, abrirComExemplo, irPara, lerEscala, AMANHA, entrar, alternarDisponivel, exportar, botaoExportar, escolherNoCalendario, dataAberta } from './fixtures.js';
 import { instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { estadoSintetico } from '../helpers/estado.js';
 import { comExemplo } from '../helpers/exemplo.js';
@@ -73,6 +73,24 @@ test.describe('Escala automática', () => {
     await exportar(page, 'xlsx');
     await expect.poll(() => (servidor.dias.get(AMANHA).conteudo.resultado || { out: [] }).out.length).toBeGreaterThan(20);
     expect(servidor.gravacoes.filter(g => g.chave === `dia:${AMANHA}`)).toHaveLength(1);
+  });
+
+  test('a data trocada enquanto o Excel é montado: grava a escala da data do clique, e nada na data aberta depois', async ({ page, context }) => {
+    const servidor = await instalarSupabaseFalso(context, documentosAtuais(comExemplo(estadoSintetico()), AMANHA));
+    await entrar(page, CONTAS.operador);
+    await irPara(page, 'esc');
+    let liberar;
+    const segurado = new Promise(resolve => { liberar = resolve; });
+    await page.route('**/modelos/escala-cavok.xlsx', async rota => { await segurado; await rota.continue(); });
+    const baixado = page.waitForEvent('download');
+    await botaoExportar(page, 'xlsx').click();
+    await escolherNoCalendario(page, '2026-11-12');
+    await expect(dataAberta(page)).toHaveAttribute('data-data', '2026-11-12');
+    liberar();
+    await baixado;
+    await expect(page.locator('#toast-box .toast', { hasText: 'Planilha exportada' })).toBeVisible();
+    expect(servidor.gravacoes.map(g => g.chave).filter(c => c.startsWith('dia:'))).toEqual([`dia:${AMANHA}`]);
+    expect(servidor.dias.get(AMANHA).conteudo.resultado.out.length).toBeGreaterThan(20);
   });
 
   test('o gestor exporta sem gravar', async ({ page, context }) => {
