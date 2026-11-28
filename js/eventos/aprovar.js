@@ -30,11 +30,11 @@ async function exportar(tipo, baixar) {
   const entregou = await entrega;
   // Com outra data aberta, nada: abrir uma data não grava
   if (DATA !== data) return;
-  // A mesma escala baixada de novo no
-  // mesmo tipo, pela mesma pessoa, não registra outra vez: o registro continua dizendo quando ela foi exportada primeiro
+  // A mesma escala baixada de novo no mesmo tipo, pela mesma pessoa, não registra outra vez: o registro continua dizendo
+  // quando ela foi exportada primeiro
   const antes = (S.exportacoes || {})[tipo];
   const novo = registra && entregou && !(antes && antes.impressao === impressao && antes.por === por);
-  // Uma gravação só: a do registro leva também a escala só calculada
+  // No CSV e no PDF, uma gravação só: a do registro leva também a escala só calculada (no Excel, ela já foi gravada)
   if (!novo) { gravarEscalaCalculada(); return; }
   S.exportacoes = registrarExportacao(S.exportacoes, tipo, { em: new Date().toISOString(), por, impressao });
   gravarSemOMotor();
@@ -97,7 +97,7 @@ document.addEventListener('click', e => {
     const reaberta = reabrirEscala(S, { em: new Date().toISOString(), por: ApiClient.autorAtual || '' });
     if (!reaberta) return;
     [S.fixos, S.aprovacao, S.reabertura] = [reaberta.fixos, reaberta.aprovacao, reaberta.reabertura];
-    gravarAlteracao('mod', 'Escala reaberta: volta a ser refeita a cada alteração');
+    if (!gravarAlteracao('mod', 'Escala reaberta: volta a ser refeita a cada alteração')) return;
     showToast('Escala reaberta.', 'ok');
     $('#btn-aprovar')?.focus();
   }
