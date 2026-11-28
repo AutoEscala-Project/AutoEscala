@@ -279,12 +279,13 @@ test.describe('O Processamento: a revisão', () => {
   // de verdade (e a da regra (b), por quem anotou) fica com a hora
   test('o pedido aprovado pela conversão ("importação anterior") aparece sem a hora da conversão, em Pedidos e no Processamento; a aprovação de verdade fica com a hora', async ({ page }) => {
     await abrirComPedidos(page, {
-      stu: [comPedido(1000, 1), aluno(1001, { fly: false }), aluno(1002, { fly: false })], importadas: [1], convertido: false,
+      stu: [comPedido(1000, 1), aluno(1001, { fly: false }), aluno(1002, { fly: false }), comPedido(1003, 4, { p1: 560, jan: 'h560' })], importadas: [1, 4], convertido: false,
       // 1: importado e levado pelo registro do aluno (a regra (a)); 2: não importado, de amanhã (a regra (b), por quem anotou);
-      // 3: já com as colunas, aprovado pelo Operador às 12:00
-      agenda: [pedidoDaV1(1, 1000), pedidoDaV1(2, 1001, { horario: '10:10' }), pedido(3, 1002, { horario: '12:40' })]
+      // 3: já com as colunas, aprovado pelo Operador às 12:00; 4: aprovado pela importação e cancelado depois, ainda voando
+      agenda: [pedidoDaV1(1, 1000), pedidoDaV1(2, 1001, { horario: '10:10' }), pedido(3, 1002, { horario: '12:40' }),
+        pedido(4, 1003, { horario: '09:20', aprovada_por: 'importação anterior', cancelada_em: '2026-11-10T16:00:00.000Z', cancelada_por: 'Maria' })]
     });
-    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('acpm4_agenda')).map(s => s.aprovada_por))).toEqual(['importação anterior', 'Maria', 'Operador']);
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('acpm4_agenda')).map(s => s.aprovada_por))).toEqual(['importação anterior', 'Maria', 'Operador', 'importação anterior']);
     await irPara(page, 'age');
     await expect(linhaDaLista(page, 1).locator('.lista-l3')).toHaveText(/^Aprovado por importação anterior \(na publicação\)( · |$)/);
     await expect(linhaDaLista(page, 1)).not.toContainText(/às \d\d:\d\d|em \d\d\/\d\d/);
@@ -299,6 +300,9 @@ test.describe('O Processamento: a revisão', () => {
     await expect(campoDoProcessamento(page, 'Aprovado por')).toHaveText('importação anterior (na publicação)');
     await escolherNoProcessamento(page, 'p:3');
     await expect(campoDoProcessamento(page, 'Aprovado por')).toHaveText('Operador');
+    // O cancelado que ainda voa: o "Aprovado por" continua sem a hora da conversão
+    await escolherNoProcessamento(page, '1003_0_1');
+    await expect(campoDoProcessamento(page, 'Aprovado por')).toHaveText('importação anterior (na publicação)');
   });
 
   for (const [largura, altura] of [[1280, 800], [390, 844], [375, 812]]) {

@@ -302,6 +302,10 @@ describe('Os pedidos e a aprovação (D2)', () => {
     assert.equal(textoDaAprovacao(aprovada(3, { aprovada_por: null }), hora), 'Aprovado por Operador às 14:00');
     // Só o nome exato da conversão: um operador chamado parecido é uma aprovação de verdade
     assert.equal(textoDaAprovacao(aprovada(4, { aprovada_por: 'Importação Anterior Silva' }), hora), 'Aprovado por Importação Anterior Silva às 14:00');
+    // O aprovado pela importação e cancelado depois continua sem a hora (o "Aprovado por" do detalhe do Processamento mostra
+    // o cancelado que ainda voa)
+    assert.equal(quemAprovou(aprovada(5, { aprovada_por: 'importação anterior', cancelada_em: '2026-12-02T10:00:00Z' })), 'importação anterior (na publicação)', 'cancelado depois');
+    assert.equal(quemAprovou(aprovada(6, { aprovada_por: 'Maria', cancelada_em: '2026-12-02T10:00:00Z' })), 'Maria', 'a aprovação de verdade, cancelada depois');
   });
 
   it('a conversão aprova pela importação com o nome que a tela reconhece; quem anotou (regra (b)) aprova com o nome dele', () => {
