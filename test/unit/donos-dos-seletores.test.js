@@ -42,7 +42,10 @@ const DONOS = [
   { seletor: '#btn-reabrir', achar: /#btn-reabrir(?![\w-])/, drivers: ['escala.js'], testes: ['aprovacao.spec.js'] },
   { seletor: '#exp', achar: /#exp(?![\w-])/, drivers: ['escala.js'] },
   { seletor: '#pdf', achar: /#pdf(?![\w-])/, drivers: ['escala.js'] },
-  { seletor: '#xlsx', achar: /#xlsx(?![\w-])/, drivers: ['escala.js'] }
+  { seletor: '#xlsx', achar: /#xlsx(?![\w-])/, drivers: ['escala.js'] },
+  { seletor: '#btn-fixar-novos', achar: /#btn-fixar-novos(?![\w-])/, drivers: ['escala.js'] },
+  { seletor: '#pendencias', achar: /#pendencias(?![\w-])/, drivers: ['escala.js'] },
+  { seletor: '#btn-share-link', achar: /#btn-share-link(?![\w-])/, drivers: ['escala.js'] }
 ];
 
 // O id lido pelo DOM, sem o "#": getElementById('dt'), el.id === 'dt'

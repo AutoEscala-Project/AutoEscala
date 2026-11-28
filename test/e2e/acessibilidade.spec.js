@@ -319,7 +319,7 @@ test.describe('O leitor de tela e o teclado', () => {
 
   test('o pedido de confirmação é dito na região de status (o nome trocado do botão nem sempre é lido)', async ({ page }) => {
     await abrirComExemplo(page);
-    await abrirEscala(page);
+    await irPara(page, 'apr');
     const anuncio = page.locator('#anuncio');
     await expect(anuncio).toHaveAttribute('role', 'status');
     await expect(anuncio).toBeEmpty();

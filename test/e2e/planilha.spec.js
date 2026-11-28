@@ -3,7 +3,7 @@
 // passam pelo leitor de XML do navegador
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { test, expect, prepararContexto, vigiarErros, abrirComExemplo, abrirEscala, AMANHA, botaoExportar, dataAberta, exportar, escolherNoCalendario } from './fixtures.js';
+import { test, expect, prepararContexto, vigiarErros, abrirComExemplo, abrirEscala, irPara, AMANHA, botaoExportar, dataAberta, exportar, escolherNoCalendario } from './fixtures.js';
 import { abrirZip, lerPlanilha, conferirEstrutura, conferirConteudo } from '../helpers/xlsx.js';
 import { FROTA_INICIAL } from '../../js/frota.js';
 
@@ -55,7 +55,7 @@ test.describe('Planilha no modelo do aeroclube (Excel)', () => {
 
   test('a data muda enquanto o modelo carrega: a planilha é a da data do clique', async ({ page }) => {
     await abrirComExemplo(page);
-    await abrirEscala(page);
+    await irPara(page, 'apr');
     const [csv] = await exportar(page, 'csv');
     let liberar;
     const segurado = new Promise(resolve => { liberar = resolve; });
@@ -70,7 +70,7 @@ test.describe('Planilha no modelo do aeroclube (Excel)', () => {
 
   test('o modelo estragado: avisa que não deu para montar e não baixa nada', async ({ page }) => {
     await abrirComExemplo(page);
-    await abrirEscala(page);
+    await irPara(page, 'apr');
     await page.route('**/modelos/escala-cavok.xlsx', rota => rota.fulfill({ status: 200, contentType: 'text/html', body: '<html>não é o modelo</html>' }));
     let baixou = false;
     page.on('download', () => { baixou = true; });
@@ -91,7 +91,7 @@ test.describe('Planilha no modelo do aeroclube (Excel)', () => {
       };
     });
     await abrirComExemplo(page);
-    await abrirEscala(page);
+    await irPara(page, 'apr');
     let buscou = false;
     await page.route('**/modelos/escala-cavok.xlsx', rota => { buscou = true; return rota.continue(); });
     await botaoExportar(page, 'xlsx').click();
@@ -101,7 +101,7 @@ test.describe('Planilha no modelo do aeroclube (Excel)', () => {
 
   test('o segundo clique enquanto a planilha é montada não baixa outra; depois de pronta, baixa de novo', async ({ page }) => {
     await abrirComExemplo(page);
-    await abrirEscala(page);
+    await irPara(page, 'apr');
     let liberar;
     const segurado = new Promise(resolve => { liberar = resolve; });
     let buscas = 0;
@@ -123,7 +123,7 @@ test.describe('Planilha no modelo do aeroclube (Excel)', () => {
     const page = await contexto.newPage();
     const erros = vigiarErros(page, { statusEsperados: [404], ignorar: [/ERR_FAILED/] });
     await abrirComExemplo(page);
-    await abrirEscala(page);
+    await irPara(page, 'apr');
     let baixou = false;
     page.on('download', () => { baixou = true; });
     const aviso = page.locator('#toast-box .toast').filter({ hasText: 'O modelo da planilha não carregou. Verifique a conexão e tente de novo.' });

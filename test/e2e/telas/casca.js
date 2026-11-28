@@ -7,7 +7,7 @@ import { estadoSintetico } from '../../helpers/estado.js';
 import { comExemplo } from '../../helpers/exemplo.js';
 
 // As abas, na ordem do app (o Operador e o Administrador veem todas), e as da Secretaria
-export const ABAS = ['age', 'proc', 'esc', 'alu', 'ins', 'rec', 'cur', 'rod', 'bi'];
+export const ABAS = ['age', 'proc', 'esc', 'apr', 'alu', 'ins', 'rec', 'cur', 'rod', 'bi'];
 export const ABAS_DA_SECRETARIA = ['age', 'esc', 'alu', 'ins', 'cur'];
 
 // O app terminou de abrir: os dados da data foram lidos e as telas desenhadas (js/main.js marca body[data-pronto]).
@@ -62,7 +62,7 @@ export const abasVisiveis = page => botoesDasAbas(page, { visiveis: true }).eval
 
 // Abre a tela pelo link dela na linha (sempre à vista, aberta, recolhida ou na faixa do celular). Com uma gaveta aberta por
 // cima da direita da página (o Histórico, os Dados pessoais), o link que ela cobre é alcançado pelo teclado (o foco nele e
-// Enter), como faz quem está com a gaveta aberta. Aprovar mostra a Escala (até ter a tela dela)
+// Enter), como faz quem está com a gaveta aberta.
 export async function irPara(page, aba) {
   const link = botaoDaAba(page, aba);
   const coberto = await link.evaluate(a => {
@@ -74,7 +74,7 @@ export async function irPara(page, aba) {
     await link.focus();
     await page.keyboard.press('Enter');
   } else await link.click();
-  await expect(page.locator(`#s-${aba === 'apr' ? 'esc' : aba}`)).toBeVisible();
+  await expect(page.locator(`#s-${aba}`)).toBeVisible();
 }
 
 // Abre uma vista de uma aba (Instrutores e Recursos: 'dia' ou 'cadastro'): a aba e o botão da vista no controle

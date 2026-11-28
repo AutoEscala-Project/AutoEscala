@@ -83,6 +83,7 @@ test.describe('Escala automática', () => {
     const segurado = new Promise(resolve => { liberar = resolve; });
     await page.route('**/modelos/escala-cavok.xlsx', async rota => { await segurado; await rota.continue(); });
     const baixado = page.waitForEvent('download');
+    await irPara(page, 'apr');
     await botaoExportar(page, 'xlsx').click();
     await escolherNoCalendario(page, '2026-11-12');
     await expect(dataAberta(page)).toHaveAttribute('data-data', '2026-11-12');

@@ -1,7 +1,7 @@
 // O dia de operação: "Aprovar escala" fixa os voos. Depois disso, uma alteração não tira ninguém do lugar:
 // o pedido novo entra em volta, e o voo fixo que ficou impossível aparece em conflito. "Reabrir" volta ao normal.
 // Em Voo, Atrasado, Pousou e Cancelado também fixam o voo.
-import { test, comPrioridade, expect, abrir, abrirComExemplo, irPara, abrirEscala, lerEscala, abrirHistorico, alternarVem, aprovar, botaoAprovar, botaoReabrir, voarPeloPedido, reabrir, refazer, textosDaEscala, exportar, botaoExportar } from './fixtures.js';
+import { test, comPrioridade, expect, abrir, abrirComExemplo, irPara, abrirEscala, lerEscala, abrirHistorico, alternarVem, aprovar, botaoAprovar, botaoReabrir, voarPeloPedido, reabrir, refazer, textosDaEscala, exportar, botaoExportar, botaoFixarNovos, situacaoDasExportacoes as situacao, registroDaExportacao } from './fixtures.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 import { gerarCenario } from '../helpers/cenarios.js';
 import { abrirRestricoes, campoDasRestricoes, fecharRestricoes } from './telas/restricoes.js';
@@ -34,8 +34,9 @@ test.describe('Escala aprovada', () => {
     await page.keyboard.press('Escape');
     await reabrir(page);
     await expect(page.locator('#selo-aprovada')).toBeHidden();
-    await expect(botaoAprovar(page)).toBeVisible();
     await expect(page.locator('#out tbody tr:not(.win) .fixo')).toHaveCount(0);
+    await irPara(page, 'apr');
+    await expect(botaoAprovar(page)).toBeVisible();
   });
 
   test('o instrutor que não vem mais: o voo fixo dele fica no lugar, em conflito', async ({ page }) => {
@@ -69,6 +70,7 @@ test.describe('Escala aprovada', () => {
     await abrir(page, { estado, url: './?role=gestor' });
     await abrirEscala(page);
     await expect(page.locator('#selo-aprovada')).toHaveText('Aprovada às 18:05 por Operador 01');
+    await irPara(page, 'apr');
     await expect(botaoReabrir(page)).toBeHidden();
   });
 });
@@ -105,9 +107,9 @@ test.describe('O foco depois de uma ação', () => {
   test('aprovar a escala leva o foco ao Reabrir, e reabrir, ao Aprovar', async ({ page }) => {
     await abrirComExemplo(page);
     await abrirEscala(page);
-    await aprovar(page);
+    await aprovar(page, { voltar: false });
     await expect(botaoReabrir(page)).toBeFocused();
-    await reabrir(page);
+    await reabrir(page, { voltar: false });
     await expect(botaoAprovar(page)).toBeFocused();
   });
 });
@@ -117,28 +119,32 @@ const diaGravado = page => page.evaluate(() => {
   const chave = Object.keys(localStorage).find(k => k.startsWith('acpm4_dia_'));
   return chave ? JSON.parse(localStorage.getItem(chave)) : null;
 });
-const situacao = page => page.locator('#exportacoes-situacao');
 
 test.describe('As exportações e a reabertura registradas', () => {
   test('exportar o CSV o registra (quando, quem e a impressão): "Exportada", também depois de recarregar; a escala mudada a deixa desatualizada', async ({ page }) => {
     await abrir(page, { estado: dia() });
-    await abrirEscala(page);
+    await irPara(page, 'apr');
     await expect(situacao(page)).toHaveCount(0);
+    await expect(registroDaExportacao(page, 'csv')).toHaveText('Ainda não exportado.');
     await exportar(page, 'csv');
+    await expect(registroDaExportacao(page, 'csv')).toHaveText('Exportado em 10/11 às 12:00.');
+    await expect(registroDaExportacao(page, 'pdf')).toHaveText('Ainda não exportado.');
     await expect(situacao(page)).toHaveText('Exportada');
     const gravado = await diaGravado(page);
     expect(Object.keys(gravado.exportacoes)).toEqual(['csv']);
     expect(gravado.exportacoes.csv.impressao).toMatch(/^[0-9a-f]{8}$/);
     await page.reload();
-    await abrirEscala(page);
+    await irPara(page, 'apr');
     await expect(situacao(page)).toHaveText('Exportada');
+    await abrirEscala(page);
 
     // O instrutor do Aluno 1000 não vem mais: o voo muda de instrutor, e o CSV exportado ficou para trás
     const instrutor = (await page.locator('#out tbody tr:not(.win)', { hasText: 'Aluno 1000' }).locator('.c-instr').innerText()).trim();
     await irPara(page, 'ins');
     await alternarVem(page, instrutor.endsWith('01') ? 1 : 2, false);
-    await abrirEscala(page);
+    await irPara(page, 'apr');
     await expect(situacao(page)).toHaveText('A escala mudou depois da exportação: CSV');
+    await expect(registroDaExportacao(page, 'csv')).toHaveText('Exportado em 10/11 às 12:00. A escala mudou depois.');
     await expect(situacao(page)).toHaveAttribute('data-exportada', 'false');
     await exportar(page, 'csv');
     await expect(situacao(page)).toHaveText('Exportada');
@@ -149,7 +155,7 @@ test.describe('As exportações e a reabertura registradas', () => {
     await abrirEscala(page);
     await aprovar(page);
     expect((await diaGravado(page)).reabertura).toBeNull();
-    await reabrir(page);
+    await reabrir(page, { voltar: false });
     await expect(botaoAprovar(page)).toBeVisible();
     const { reabertura, aprovacao } = await diaGravado(page);
     expect(aprovacao).toBeNull();
@@ -160,16 +166,18 @@ test.describe('As exportações e a reabertura registradas', () => {
     await abrir(page, { estado: dia() });
     await abrirEscala(page);
     await aprovar(page);
-    await expect(page.locator('#btn-fixar-novos')).toHaveCount(0);
+    await expect(botaoFixarNovos(page)).toHaveCount(0);
     await voarPeloPedido(page, { aluno: 'Aluno 1002', horario: '08:20' });
     await abrirEscala(page);
     const antes = await linhas(page);
     await expect(page.locator('#out tbody tr:not(.win) .fixo')).toHaveCount(2);
-    await expect(page.locator('#btn-fixar-novos')).toHaveText('Fixar o voo novo');
-    await page.locator('#btn-fixar-novos').click();
+    await irPara(page, 'apr');
+    await expect(botaoFixarNovos(page)).toHaveText('Fixar o voo novo');
+    await botaoFixarNovos(page).click();
     await expect(page.locator('#out tbody tr:not(.win) .fixo')).toHaveCount(3);
-    await expect(page.locator('#btn-fixar-novos')).toHaveCount(0);
+    await expect(botaoFixarNovos(page)).toHaveCount(0);
     await expect(botaoReabrir(page)).toBeFocused();
+    await abrirEscala(page);
     expect(await linhas(page)).toEqual(antes);
     await abrirHistorico(page);
     await expect(page.locator('#historico')).toContainText('Voo novo fixado: Aluno 1002');
@@ -185,7 +193,7 @@ test.describe('A aprovação e o registro das exportações, sem o motor', () =>
     const antes = (await lerEscala(page)).linhas;
     await aprovar(page);
     expect((await lerEscala(page)).linhas).toEqual(antes);
-    await expect(page.locator('#btn-fixar-novos')).toHaveCount(0);
+    await expect(botaoFixarNovos(page)).toHaveCount(0);
     // O cadeado de uma turma de Ground fica na primeira linha dela: as outras (tr.membro) não têm o seu
     const linhasDaTela = page.locator('#out tbody tr:not(.win):not(.membro)');
     await expect(linhasDaTela.locator('.fixo')).toHaveCount(await linhasDaTela.count());
@@ -199,20 +207,23 @@ test.describe('A aprovação e o registro das exportações, sem o motor', () =>
     await abrirEscala(page);
     await aprovar(page);
     await voarPeloPedido(page, { aluno: 'Aluno 1002', horario: '08:20' });
+    await irPara(page, 'apr');
+    await expect(botaoFixarNovos(page)).toHaveText('Fixar o voo novo');
     await abrirEscala(page);
-    await expect(page.locator('#btn-fixar-novos')).toHaveText('Fixar o voo novo');
     expect((await linhas(page)).some(l => l.includes('Aluno 1003'))).toBe(false);
     await page.locator('#out tbody tr:not(.win)', { hasText: 'Aluno 1000' }).locator('[data-act="rm-fly"]').click();
     await expect(page.locator('#out tbody tr:not(.win)', { hasText: 'Aluno 1000' })).toHaveCount(0);
     const antes = await linhas(page);
-    await page.locator('#btn-fixar-novos').click();
-    await expect(page.locator('#btn-fixar-novos')).toHaveCount(0);
+    await irPara(page, 'apr');
+    await botaoFixarNovos(page).click();
+    await expect(botaoFixarNovos(page)).toHaveCount(0);
+    await abrirEscala(page);
     expect(await linhas(page)).toEqual(antes);
   });
 
   test('o PDF sem a biblioteca não fica registrado: nenhuma exportação, nada de "Exportada"', async ({ page }) => {
     await abrir(page, { estado: dia() });
-    await abrirEscala(page);
+    await irPara(page, 'apr');
     await page.evaluate(() => { window.jspdf = undefined; });
     await botaoExportar(page, 'pdf').click();
     await expect(page.locator('#toast-box .toast', { hasText: 'A biblioteca de PDF não carregou' })).toBeVisible();
@@ -230,9 +241,10 @@ test.describe('A aprovação e o registro das exportações, sem o motor', () =>
     await exportar(page, 'csv');
     await expect(situacao(page)).toHaveText('Exportada');
     await expect(page.locator('#escala-atualizada')).toBeHidden();
-    await expect(botaoExportar(page, 'csv')).toHaveAttribute('aria-describedby', 'exportacoes-situacao');
+    await expect(botaoExportar(page, 'csv')).toHaveAccessibleDescription('Exportado em 10/11 às 12:00.');
     for (const nome of ['Aluno 1000', 'Aluno 1001']) await page.locator('#out tbody tr:not(.win)', { hasText: nome }).locator('[data-act="rm-fly"]').click();
     await expect(page.locator('#out tbody tr:not(.win)')).toHaveCount(0);
+    await irPara(page, 'apr');
     await expect(situacao(page)).toBeVisible();
     await expect(situacao(page)).toHaveText('A escala mudou depois da exportação: CSV');
   });

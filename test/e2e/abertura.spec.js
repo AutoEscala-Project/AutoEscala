@@ -172,8 +172,10 @@ test.describe('A escala abrindo: nada é gravado antes de os dados da data chega
     const resultado = page.locator('#out tbody tr:not(.win)', { hasText: 'Aluno 1000' }).locator('[data-resultado]');
     await recusada(page, 'o resultado da missão', () => resultado.selectOption('aprovado'));
     await expect(resultado).toHaveValue('pendente');
+    await irPara(page, 'apr');
     await recusada(page, 'Aprovar escala', () => botaoAprovar(page).click());
     await expect(botaoAprovar(page)).toHaveText('Aprovar escala');
+    await irPara(page, 'esc');
     const criterio = page.locator('[data-criterio="buracos"][data-valor="aviao"]');
     await recusada(page, 'a compactação', () => criterio.click());
     await expect(criterio).toHaveAttribute('aria-pressed', 'false');

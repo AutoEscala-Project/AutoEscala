@@ -1,4 +1,4 @@
-import { test, expect, prepararContexto, vigiarErros, irPara, AMANHA, abrirMenuDaConta, preencherLogin, URL_APP, linhasDosInstrutores } from './fixtures.js';
+import { test, expect, prepararContexto, vigiarErros, irPara, AMANHA, abrirMenuDaConta, preencherLogin, URL_APP, linhasDosInstrutores, botaoDoLink } from './fixtures.js';
 import { instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { estadoSintetico } from '../helpers/estado.js';
 
@@ -13,7 +13,7 @@ test.describe('Login e perfis (modo compartilhado)', () => {
     await expect(page.locator('#form-login')).toBeVisible();
     await expect(page.locator('#linha')).toBeHidden();
     await expect(page.locator('#s-rec')).toBeHidden();
-    await expect(page.locator('#btn-share-link')).toBeHidden();
+    await expect(botaoDoLink(page)).toBeHidden();
   });
 
   test('senha errada mostra o aviso e continua no login', async ({ browser }) => {
