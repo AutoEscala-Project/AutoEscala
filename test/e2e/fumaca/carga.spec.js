@@ -1,11 +1,16 @@
 // Fumaça: a carga. Um dia com 60 pedidos no modo compartilhado (64 alunos, a frota inteira, 40 INVAs): o tempo do motor (na
 // página: "Atualizar a escala" até a resposta; fora dela: runAllocationEngine no dia gravado) e a resposta da página (abrir
-// cada tela, a tarefa mais longa do navegador). Cada medida tem um orçamento com folga para a máquina do CI; as medidas
-// vão para as anotações do teste (o relatório) e para a saída
+// cada tela, a tarefa mais longa do navegador). E um ano de escalas gravadas (C18: todos os dias de operação de 2026 antes
+// de hoje, cada um com uma escala de tamanho real): abrir o app, mudar o mês do calendário, abrir uma data passada, INVAs
+// (as horas da lei do ano inteiro, horas_dos_instrutores) e o BI. Cada medida tem um orçamento com folga para a máquina do
+// CI; as medidas vão para as anotações do teste (o relatório) e para a saída
 import { performance } from 'node:perf_hooks';
-import { test, expect, irPara, atualizarAEscala, aprovar, abrirEscala } from '../fixtures.js';
+import { test, expect, irPara, atualizarAEscala, aprovar, abrirEscala, escolherNoCalendario, trilho, mudarData, dataAberta } from '../fixtures.js';
 import { lerVoos } from '../telas/operacao.js';
-import { CONTAS, mundo, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, conferirInvariantes } from './mundo.js';
+import { DIA, CONTAS, mundo, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, conferirInvariantes } from './mundo.js';
+import { documentosAtuais } from '../supabase-falso.js';
+import { estadoSintetico } from '../../helpers/estado.js';
+import { comExemplo } from '../../helpers/exemplo.js';
 import { juntar } from '../../../js/dias.js';
 import { runAllocationEngine } from '../../../js/engine.js';
 
@@ -13,7 +18,7 @@ import { runAllocationEngine } from '../../../js/engine.js';
 test.describe.configure({ timeout: 60_000 });
 
 // Os orçamentos, em ms (as medidas locais ficam bem abaixo; ver o corpo do PR)
-const ORCAMENTO = { atualizar: 4000, motorFora: 1500, tela: 2500, aprovar: 3000, tarefaMaisLonga: 2000 };
+const ORCAMENTO = { atualizar: 4000, motorFora: 1500, tela: 2500, aprovar: 3000, tarefaMaisLonga: 2000, abrir: 6000 };
 
 test('carga: 60 pedidos no modo compartilhado: o tempo do motor e a resposta da página cabem no orçamento', async ({ browser }) => {
   test.setTimeout(90_000);
@@ -54,5 +59,64 @@ test('carga: 60 pedidos no modo compartilhado: o tempo do motor e a resposta da 
   expect(medidas.aprovar, 'aprovar a data').toBeLessThan(ORCAMENTO.aprovar);
   for (const [nome, ms] of Object.entries(medidas).filter(([n]) => n.startsWith('tela'))) expect(ms, `abrir ${nome}`).toBeLessThan(ORCAMENTO.tela);
   expect(medidas.tarefaMaisLonga, 'a tarefa mais longa do navegador').toBeLessThan(ORCAMENTO.tarefaMaisLonga);
+  await fecharContas(operador);
+});
+
+// Os dias de operação de 2026 antes de hoje (10/11; sem os domingos), cada um com a escala do dia de exemplo (a mesma, na
+// data de cada um), como o app a grava
+function umAnoDeEscalas() {
+  const estado = comExemplo(estadoSintetico());
+  // Sem o Noturno (ele faz a volta de BH no dia seguinte, e a escala de cada data teria de ter a volta da véspera)
+  for (const s of estado.stu) {
+    if (s.mis === 'Noturno') s.fly = false;
+    s.extra = (s.extra || []).filter(x => x.mis !== 'Noturno');
+  }
+  // A escala como o app a faz: o motor no estado do cadastro e do dia gravados (juntar)
+  const { documentos: { cadastro }, dias: { [DIA]: dia } } = documentosAtuais(estado, DIA);
+  const escala = runAllocationEngine(juntar(cadastro, dia));
+  const dias = {};
+  for (let t = Date.parse('2026-01-02T12:00:00Z'); t < Date.parse('2026-11-10T12:00:00Z'); t += 864e5) {
+    const data = new Date(t).toISOString().slice(0, 10);
+    if (new Date(t).getUTCDay() === 0) continue;
+    dias[data] = { ...documentosAtuais(estado, data).dias[data], resultado: { ...escala, data } };
+  }
+  return { estado, dias, voos: escala.out.length };
+}
+
+test('carga (C18): um ano de escalas gravadas: abrir o app, mudar o mês, abrir uma data passada, INVAs com as horas do ano e o BI cabem no orçamento', async ({ browser }) => {
+  test.setTimeout(90_000);
+  // O cadastro e a demanda de hoje são os do dia de exemplo (o mesmo das datas gravadas)
+  const { estado, dias, voos } = umAnoDeEscalas();
+  const servidor = servidorDoMundo({ estado });
+  for (const [data, conteudo] of Object.entries(dias)) servidor.dias.set(data, { conteudo, versao: 1 });
+  const fonte = fonteDoServidor(servidor);
+  const medidas = { dias: Object.keys(dias).length, voosPorDia: voos };
+  const medir = async (nome, passo) => { const t = performance.now(); await passo(); medidas[nome] = Math.round(performance.now() - t); };
+
+  let operador;
+  await medir('abrir', async () => { operador = await abrirConta(browser, servidor, CONTAS.operador); });
+  const o = operador.page;
+  await conferirInvariantes(o, fonte);
+  // O calendário: dois meses para trás, e a data passada aberta (a escala gravada dela)
+  await medir('mes', async () => {
+    await escolherNoCalendario(o, '2026-09-15');
+    await expect(trilho(o)).toHaveAttribute('data-mes', '2026-09');
+  });
+  await medir('dataPassada', () => mudarData(o, '2026-09-15'));
+  await abrirEscala(o);
+  // A escala gravada dela, como foi gravada
+  const hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  expect((await lerVoos(o)).map(v => `${v.aluno} ${v.inicio}`).sort()).toEqual(dias['2026-09-15'].resultado.out.map(x => `${x.s} ${hm(x.a)}`).sort());
+  // INVAs: as horas da lei somam o ano gravado (a função do servidor)
+  await mudarData(o, DIA);
+  await expect(dataAberta(o)).toHaveAttribute('data-data', DIA);
+  await medir('instrutores', () => irPara(o, 'ins'));
+  expect(servidor.requisicoes.some(r => r.funcao === 'horas_dos_instrutores' && r.status === 200)).toBe(true);
+  await medir('bi', () => irPara(o, 'bi'));
+
+  test.info().annotations.push({ type: 'medidas', description: JSON.stringify(medidas) });
+  console.log('carga (um ano):', JSON.stringify(medidas));
+  expect(medidas.abrir, 'abrir o app com um ano gravado').toBeLessThan(ORCAMENTO.abrir);
+  for (const nome of ['mes', 'dataPassada', 'instrutores', 'bi']) expect(medidas[nome], nome).toBeLessThan(ORCAMENTO.tela);
   await fecharContas(operador);
 });

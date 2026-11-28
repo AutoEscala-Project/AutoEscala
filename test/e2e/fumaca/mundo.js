@@ -354,7 +354,9 @@ async function violacoesDoMapa(page, voos) {
   const porChave = new Map(voos.map(v => [v.fKey, v]));
   // A volta do Noturno de ontem: a barra dela tem a chave do voo de ontem
   const voltas = voos.filter(v => /volta de BH/.test(v.missao));
-  const barraDe = (linhas, linha, v) => linhas.filter(linha).flatMap(l => l.barras).find(b => b.chave === v.fKey);
+  // A barra do voo: a da chave dele, ou a da turma de Ground (a chave da turma; os alunos no texto da barra)
+  const temOAluno = (b, aluno) => new RegExp(`(^|[ ,·:])${aluno}($|[ ,·])`).test(`${b.t1} · ${b.t2}`);
+  const barraDe = (linhas, linha, v) => linhas.filter(linha).flatMap(l => l.barras).find(b => b.chave === v.fKey || (b.a === v.a && temOAluno(b, v.aluno)));
   for (const v of voos.filter(x => !x.cancelado && x.fKey && !/volta de BH/.test(x.missao))) {
     const r = barraDe(porRecurso, l => l.chave === v.recurso || l.rotulo === v.recurso, v);
     if (!r) erros.push(`o mapa Por recurso não tem ${v.aluno} (${v.fKey}) na linha de ${v.recurso}`);
