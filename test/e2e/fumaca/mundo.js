@@ -132,9 +132,11 @@ export function servidorDoMundo({ estado = mundo(), solicitacoes = [], outrosDia
 
 // Abre o app num navegador novo com a conta, no servidor dado. Devolve a página e os erros dela (a página não deve
 // registrar nenhum: quem chama confere no fim, com fecharContas)
-export async function abrirConta(browser, servidor, conta, { statusEsperados = [] } = {}) {
+// agora: o relógio da página (o padrão, o de test/e2e/fixtures.js)
+export async function abrirConta(browser, servidor, conta, { statusEsperados = [], agora = null } = {}) {
   const context = await browser.newContext();
   await prepararContexto(context);
+  if (agora) await context.clock.setFixedTime(new Date(agora));
   await servidor.instalar(context);
   const page = await context.newPage();
   const erros = vigiarErros(page, { statusEsperados });
@@ -367,7 +369,8 @@ async function violacoesDoMapa(page, voos) {
 // também a cancelada pelo status, com o motivo), espera ("Em espera às 08:20 · 1º" no Processamento) ou ficou fora com o
 // porquê ("Não coube na escala: …", ou tirado pelo operador); o "Na escala" do Processamento é o horário da Lista; nenhum
 // pedido que aguarda a aprovação ou foi cancelado voa (fora o voo em andamento, que fica), a não ser que o aluno tenha
-// outro pedido aprovado. Abre o Processamento e volta à Escala
+// outro pedido aprovado. O que o Processamento já diz que espera "Atualizar a escala" vale (a mudança feita em outro
+// computador). Abre o Processamento e volta à Escala
 export async function violacoesDosPedidos(page, fonte, { data = DIA } = {}) {
   const pedidos = (await fonte.pedidos()).filter(p => p.data === data);
   await abrirEscala(page);
@@ -381,9 +384,12 @@ export async function violacoesDosPedidos(page, fonte, { data = DIA } = {}) {
     const doAluno = voos.filter(v => v.aluno === p.aluno_nome);
     const linha = linhas.find(l => l.nome === p.aluno_nome && !l.apagado) || linhas.find(l => l.nome === p.aluno_nome);
     const situacao = linha ? linha.situacao : '(sem linha no Processamento)';
+    // O que o app já diz ao operador que falta fazer ("sai com Atualizar a escala", "Entra com Atualizar a escala") ou que
+    // fica de propósito (o voo em andamento, "o voo fica na escala: …")
+    const avisado = /sai com Atualizar a escala|^Entra com Atualizar a escala$|o voo fica na escala|marque Pousou ou Cancelado/.test(situacao);
     if (!aprovado(p)) {
       const voa = doAluno.filter(v => !v.cancelado && !['Atrasado', 'Em Voo', 'Pousou'].includes(v.status));
-      if (voa.length && !vale.has(p.aluno_nome)) erros.push(`${p.aluno_nome} (pedido ${p.id}, ${p.cancelada_em ? 'cancelado' : 'aguardando aprovação'}) voa às ${voa[0].inicio}`);
+      if (voa.length && !vale.has(p.aluno_nome) && !avisado) erros.push(`${p.aluno_nome} (pedido ${p.id}, ${p.cancelada_em ? 'cancelado' : 'aguardando aprovação'}) voa às ${voa[0].inicio}`);
       continue;
     }
     if (doAluno.length) {
@@ -392,7 +398,7 @@ export async function violacoesDosPedidos(page, fonte, { data = DIA } = {}) {
       if (doAluno.every(v => v.cancelado) && !doAluno.some(v => v.detalhe)) erros.push(`${p.aluno_nome}: o voo cancelado sem o motivo`);
       continue;
     }
-    if (!/^(Em espera às \d\d:\d\d · \d+º|Não coube na escala: .+|Tirado da escala|Tirado desta data)$/.test(situacao)) {
+    if (!avisado && !/^(Em espera às \d\d:\d\d · \d+º|Não coube na escala: .+|Tirado da escala|Tirado desta data)$/.test(situacao)) {
       erros.push(`${p.aluno_nome} (pedido ${p.id}, aprovado) não voa, não espera e não diz por quê: ${situacao}`);
     }
   }
