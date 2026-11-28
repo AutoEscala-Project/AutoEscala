@@ -327,8 +327,9 @@ export const ApiClient = {
     return this.backend.listarSolicitacoes(de, ate);
   },
 
-  // Os pedidos não cancelados de cada dia, de de a ate: { 'AAAA-MM-DD': n } (o calendário do trilho), pela contagem do
-  // servidor (D2: sem baixar os pedidos do mês, e sem o limite de 1.000 linhas da leitura); o domingo não tem número
+  // Os pedidos não cancelados de cada dia, de de a ate, e deles os que aguardam a aprovação: { 'AAAA-MM-DD': { pedidos,
+  // aguardando } } (o calendário do trilho e as outras datas de Pedidos), pela contagem do servidor (D2: sem baixar os
+  // pedidos do mês, e sem o limite de 1.000 linhas da leitura); o domingo não tem número
   async contagemDaAgenda(de, ate) {
     return contagemPorDia(await this.solicitacoesPorDia(de, ate));
   },
