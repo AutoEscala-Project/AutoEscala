@@ -1,7 +1,7 @@
 // O que pede atenção, na linha (os antigos selos das abas): o estado e o valor de cada cartão e das tarefas dele (os avisos
 // e as missões que não entraram na Escala; os pedidos que aguardam aprovação e os aprovados fora da escala, no Processamento) e o selo do link Recursos
 // (aviões parados ou perto da revisão de 50 horas), que aparece também no botão da Disponibilidade do dia
-import { test, expect, abrir, irPara, AMANHA, entrar, botaoDaAba, avisoDoProcessamento, recomecarPelosPedidos, atualizarAEscala, abrirRecursos, abrirRecurso, linhaDoRecurso, alternarDisponivel } from './fixtures.js';
+import { test, expect, abrir, irPara, AMANHA, entrar, botaoDaAba, avisoDoProcessamento, recomecarPelosPedidos, atualizarAEscala, abrirRecursos, abrirRecurso, linhaDoRecurso, linhasDosRecursos, alternarDisponivel } from './fixtures.js';
 import { razaoDeContraste } from '../helpers/contraste.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 import { instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
@@ -81,6 +81,10 @@ test.describe('O que pede atenção, na linha', () => {
     // O recurso em manutenção nesta data
     await alternarDisponivel(page, 'PR-IGU', false);
     await expect(alertaDoRecurso(page, 'PR-IGU')).toHaveText('Manutenção: em manutenção nesta data');
+    // O selo do link Recursos conta as etiquetas (revisão do polimento: dizia 1 com duas etiquetas à vista)
+    await expect(linhasDosRecursos(page).locator('.lista-alerta')).toHaveCount(2);
+    await expect(seloDeRecursos(page)).toHaveText('2');
+    await expect(botaoDaAba(page, 'rec')).toHaveAccessibleName(/^Recursos ?, 1 avião parado ou perto da revisão de 50 horas; 1 recurso em manutenção ou indisponível$/);
     // O amarelo com o texto escuro, nos dois temas; nas cores forçadas, o contorno
     for (const tema of ['light', 'dark']) {
       await page.evaluate(t => { document.documentElement.dataset.theme = t; }, tema);

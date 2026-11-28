@@ -548,6 +548,11 @@ test.describe('Recolher o calendário e os avisos', () => {
       expect(data.y + data.height).toBeLessThanOrEqual(avisos.y + 1);
       await expect(botaoDoTrilho(page).locator('use')).toHaveAttribute('href', '#i-fechar');
       await expect(botaoDoTrilho(page)).toHaveAccessibleName('Recolher o calendário');
+      // As setas do mês e o X do tamanho dos controles do app (36 px; 44 abaixo de 1024 px), como o botão recolhido
+      // (revisão do polimento: 34 × 32 aberto e 36 × 36 recolhido)
+      const lado = largura < 1024 ? 44 : 36;
+      const tamanhos = await page.locator('.trilho-cab .x').evaluateAll(bs => bs.map(b => `${Math.round(b.getBoundingClientRect().width)}x${Math.round(b.getBoundingClientRect().height)}`));
+      expect(tamanhos).toEqual([`${lado}x${lado}`, `${lado}x${lado}`, `${lado}x${lado}`]);
       await botaoDoTrilho(page).click();
       await trilhoParado(page);
       await expect(botaoDoTrilho(page).locator('use')).toHaveAttribute('href', '#i-calendario');
@@ -556,7 +561,7 @@ test.describe('Recolher o calendário e os avisos', () => {
       await expect(botaoDoTrilho(page)).toBeInViewport({ ratio: 1 });
       await expect(page.locator('#cal-mes-prox')).toBeHidden();
       const recolhido = await botaoDoTrilho(page).boundingBox();
-      expect(recolhido.height).toBeGreaterThanOrEqual(largura < 1024 ? 44 : 36);
+      expect([Math.round(recolhido.width), Math.round(recolhido.height)]).toEqual([lado, lado]);
       // Recarregada, a página continua recolhida, com o botão à vista, e ele abre de novo
       await page.reload();
       await expect(page.locator('body')).toHaveAttribute('data-pronto', '1');
@@ -583,11 +588,22 @@ test.describe('Recolher o calendário e os avisos', () => {
     await botaoDoTrilho(page).click();
     await expect(page.locator('body')).toHaveAttribute('data-trilho-animando', '');
     expect(await transicao()).toMatch(/grid-template-columns 0\.22s/);
+    // O fim de outra transição dentro da casca (o fundo de um botão, uma seta) não termina a da coluna (revisão do polimento)
+    expect(await page.evaluate(() => {
+      document.querySelector('.trilho-cab').dispatchEvent(new TransitionEvent('transitionend', { bubbles: true, propertyName: 'opacity' }));
+      return document.body.hasAttribute('data-trilho-animando');
+    })).toBe(true);
     await trilhoParado(page);
     larguras.push(...await page.evaluate(() => window.__larguras));
     // Entre a largura aberta e a da faixa, pelo menos uma no meio do caminho
     expect(larguras.some(l => l > 90 && l < 270), larguras.join(' ')).toBe(true);
     expect(Math.round((await trilho(page).boundingBox()).width)).toBeLessThanOrEqual(80);
+  });
+
+  test('a seta dos avisos vira aos poucos', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await abrirComExemplo(page);
+    expect(await botaoDosAvisos(page).locator('svg').evaluate(s => `${getComputedStyle(s).transitionProperty} ${getComputedStyle(s).transitionDuration}`)).toBe('transform 0.15s');
   });
 
   test('com o movimento reduzido, nada anima: a seta dos avisos, a coluna do trilho e o calendário que aparece', async ({ page }) => {

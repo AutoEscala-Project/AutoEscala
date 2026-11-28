@@ -112,9 +112,10 @@ test.describe('A linha e as telas', () => {
     expect(aberto).not.toBe(fundo);
   });
 
-  // A linha das etapas fica só na Escala (as telas das quatro etapas); o link Escala do topo volta para a última etapa
-  // aberta (#/ no endereço não fica: recarregar fica na etapa)
-  test('a linha das etapas só na Escala; o link Escala do topo volta para a última etapa aberta', async ({ page }) => {
+  // A linha das etapas fica só na Escala (as telas das quatro etapas). O link Escala do topo abre os Pedidos (os que
+  // aguardam aprovação: "should show the main view of pedidos to aprovar", Pedro, 28/11), de qualquer tela, também de
+  // outra etapa; o #/ no endereço não fica (recarregar fica nos Pedidos), também digitado com uma etapa já aberta
+  test('a linha das etapas só na Escala; o link Escala do topo abre os Pedidos, e o #/ vira #/age', async ({ page }) => {
     await abrirComExemplo(page);
     await expect(page.locator('#linha')).toBeVisible();
     await expect(botaoDaEscala(page)).toHaveAttribute('href', '#/');
@@ -127,15 +128,38 @@ test.describe('A linha e as telas', () => {
     await irPara(page, 'proc');
     await irPara(page, 'cur');
     await botaoDaEscala(page).click();
-    await expect(page.locator('#s-proc')).toBeVisible();
+    await expect(page.locator('#s-age')).toBeVisible();
     await expect(page.locator('#linha')).toBeVisible();
-    await expect(page).toHaveURL(/#\/proc$/);
-    // O endereço #/ digitado: a última etapa, e o endereço dela
+    await expect(page).toHaveURL(/#\/age$/);
+    await expect(botaoDaEscala(page)).toHaveAttribute('aria-current', 'true');
+    // De outra etapa (a Escala do dia), também os Pedidos
+    await irPara(page, 'esc');
+    await botaoDaEscala(page).click();
+    await expect(page.locator('#s-age')).toBeVisible();
+    await expect(page).toHaveURL(/#\/age$/);
+    // O endereço #/ digitado: os Pedidos, e o endereço deles
     await irPara(page, 'ins');
     await page.evaluate(() => { location.hash = '#/'; });
-    await expect(page.locator('#s-proc')).toBeVisible();
-    await expect(page).toHaveURL(/#\/proc$/);
+    await expect(page.locator('#s-age')).toBeVisible();
+    await expect(page).toHaveURL(/#\/age$/);
+    // Digitado com os Pedidos já abertos: o endereço também vira o deles (recarregar fica nos Pedidos)
+    await page.evaluate(() => { location.hash = '#/'; });
+    await expect(page).toHaveURL(/#\/age$/);
+    await expect(page.locator('#s-age')).toBeVisible();
   });
+
+  // O link Escala abre os Pedidos para os três perfis (o Operador e o Gestor abrem o app na Escala do dia; a Secretaria, nos
+  // Pedidos)
+  for (const perfil of ['operador', 'gestor', 'secretaria']) {
+    test(`o link Escala abre os Pedidos para o perfil ${perfil}`, async ({ page, context }) => {
+      await instalarSupabaseFalso(context, documentosAtuais(comExemplo(estadoSintetico()), AMANHA));
+      await entrar(page, CONTAS[perfil]);
+      await irPara(page, 'alu');
+      await botaoDaEscala(page).click();
+      await expect(page.locator('#s-age')).toBeVisible();
+      await expect(page).toHaveURL(/#\/age$/);
+    });
+  }
 
   test('o endereço de antes do BI abre a Análise', async ({ page }) => {
     await abrir(page, { url: './#/bi' });
@@ -144,6 +168,11 @@ test.describe('A linha e as telas', () => {
     await expect(botaoDaAba(page, 'analise')).toHaveAttribute('aria-current', 'page');
     await expect(page).toHaveURL(/#\/analise$/);
     await expect(page).toHaveTitle('Análise · AutoEscala - ACPM');
+    // Digitado (ou um link antigo aberto com o app já aberto): o endereço também vira o da Análise
+    await irPara(page, 'alu');
+    await page.evaluate(() => { location.hash = '#/bi'; });
+    await expect(page.locator('#s-analise')).toBeVisible();
+    await expect(page).toHaveURL(/#\/analise$/);
   });
 
   test('Voltar e Avançar trocam a tela, não a data; recarregar fica na tela e na data', async ({ page }) => {
@@ -337,6 +366,50 @@ test.describe('O desenho da linha', () => {
     await expect(page.locator('#btn-linha')).toHaveAccessibleName('Mostrar as tarefas das etapas');
     const cortados = await page.locator('#linha .estagio-nome').evaluateAll(els => els.filter(el => el.scrollWidth > el.clientWidth + 0.5).map(el => el.textContent));
     expect(cortados).toEqual([]);
+  });
+
+  // Entre 700 e 900 px de linha (o tablet, a janela estreita), o botão Tarefas desce para uma fileira dele, embaixo dos
+  // cartões e à direita: os cartões ficam com a largura toda, sem cortar o nome nem as tarefas (revisão do polimento)
+  test('a 800 px, o botão Tarefas desce para uma fileira dele, e nenhum cartão corta o nome ou as tarefas', async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 900 });
+    await abrirComExemplo(page);
+    const cortados = () => page.locator('#linha :is(.estagio-titulo, .estagio-nome, .tarefa-nome):visible')
+      .evaluateAll(els => els.filter(el => el.scrollWidth > el.clientWidth + 0.5).map(el => el.textContent.trim()));
+    await expect(page.locator('#linha')).toHaveAttribute('data-estado', 'recolhida');
+    const [ultimo, botao] = await Promise.all([page.locator('#linha .estagio').last().boundingBox(), page.locator('#btn-linha').boundingBox()]);
+    expect(botao.y).toBeGreaterThanOrEqual(ultimo.y + ultimo.height);
+    expect(Math.abs((botao.x + botao.width) - (ultimo.x + ultimo.width))).toBeLessThanOrEqual(1);
+    expect(await cortados()).toEqual([]);
+    await page.locator('#btn-linha').click();
+    await expect(page.locator('#linha')).toHaveAttribute('data-estado', 'aberta');
+    expect(await cortados()).toEqual([]);
+    // Logo acima, a 1000 px, o botão volta para a fileira dos cartões, e nada é cortado também (o nome da tarefa quebra)
+    await page.setViewportSize({ width: 1000, height: 900 });
+    expect(await cortados()).toEqual([]);
+    // A 1280 px, na mesma fileira dos cartões (o teste de 1280 × 720)
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const [card, btn] = await Promise.all([page.locator('#linha .estagio').last().boundingBox(), page.locator('#btn-linha').boundingBox()]);
+    expect(btn.x).toBeGreaterThan(card.x + card.width);
+  });
+
+  // A faixa que rola para o lado mostra que há mais: a ponta com links escondidos esmaece (a do topo e a das etapas, no
+  // celular), e a ponta sem nada a mais, não (revisão do polimento: o Rodízio e a Análise sumiam à direita)
+  test('no celular, a ponta da faixa com mais links esmaece; rolada até o fim, a outra ponta', async ({ page }) => {
+    for (const largura of [390, 320]) {
+      await page.setViewportSize({ width: largura, height: 844 });
+      await abrirComExemplo(page);
+      for (const seletor of ['#navegacao .topo-nav-lista', '#linha .linha-corpo']) {
+        const faixa = page.locator(seletor);
+        const pontas = () => faixa.evaluate(el => ({ antes: el.hasAttribute('data-mais-antes'), depois: el.hasAttribute('data-mais-depois'), mascara: getComputedStyle(el).maskImage !== 'none' }));
+        await faixa.evaluate(el => { el.scrollLeft = 0; });
+        await expect.poll(pontas, `${seletor} a ${largura} px`).toEqual({ antes: false, depois: true, mascara: true });
+        await faixa.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+        await expect.poll(pontas, `${seletor} a ${largura} px`).toEqual({ antes: true, depois: false, mascara: true });
+      }
+    }
+    // Na largura em que tudo cabe, nada esmaece
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await expect.poll(() => page.locator('#navegacao .topo-nav-lista').evaluate(el => getComputedStyle(el).maskImage)).toBe('none');
   });
 
   test('no celular (390 e 320 px), uma faixa que rola dentro de si, sem rolar a página', async ({ page }) => {

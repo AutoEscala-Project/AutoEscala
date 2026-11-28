@@ -244,6 +244,29 @@ test.describe('INVAs: a lista', () => {
     await expect(painel.locator('input[data-filtro]').first()).toBeVisible();
   });
 
+  // Revisão do polimento: o filtro vai de ponta a ponta da fileira (a borda direita com a da busca e do "+ Novo"), e as caixas
+  // do painel têm todas o mesmo tamanho, também ao lado de um rótulo que quebra, com o texto começando no mesmo lugar
+  test('o filtro das habilitações vai até a borda da barra, e as caixas do painel têm o mesmo tamanho', async ({ page }) => {
+    for (const largura of [390, 1280]) {
+      await page.setViewportSize({ width: largura, height: 844 });
+      await abrirComExemplo(page);
+      await irPara(page, 'ins');
+      const [busca, novo, filtro] = await Promise.all(['#s-ins [data-flt="ins"]', '#s-ins [data-act="addi"]', '#flt-ins-hab'].map(s => page.locator(s).boundingBox()));
+      const direita = Math.max(busca.x + busca.width, novo.x + novo.width);
+      expect(Math.abs(filtro.x + filtro.width - direita), `${largura} px`).toBeLessThanOrEqual(1);
+      await page.locator('#flt-ins-hab').click();
+      const caixas = await page.locator('#flt-ins-hab-painel input[data-filtro]').evaluateAll(is => is.map(i => {
+        // O rótulo é o texto depois da caixa: onde a primeira linha dele começa
+        const r = i.getBoundingClientRect(), texto = document.createRange();
+        texto.selectNodeContents(i.parentElement);
+        texto.setStartAfter(i);
+        return { tamanho: `${Math.round(r.width)}x${Math.round(r.height)}`, recuo: Math.round(texto.getClientRects()[0].left - r.left) };
+      }));
+      expect(new Set(caixas.map(c => c.tamanho)).size, `${largura} px: ${JSON.stringify(caixas)}`).toBe(1);
+      expect(new Set(caixas.map(c => c.recuo)).size, `${largura} px`).toBe(1);
+    }
+  });
+
   test('as opções do filtro das habilitações acompanham a frota: a habilitação própria que sai de Recursos sai do filtro', async ({ page }) => {
     const ins = [instrutor(1, 1, { nm: 'Ana', hab: ['local', 'c172', 'aviao:PR-HAR', 'aviao:PR-VOM'] }), instrutor(2, 1, { nm: 'Bruno', hab: ['local', 'c172'] })];
     await abrir(page, { estado: cenario({ ins }) });

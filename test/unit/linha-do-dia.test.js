@@ -183,12 +183,22 @@ describe('O selo de Recursos', () => {
     assert.deepEqual(selosDosCadastros(ctx), { rec: { valor: '2', estado: 'atencao', dica: '2 aviões parados ou perto da revisão de 50 horas' } });
   });
 
-  it('nenhum: sem selo; o avião indisponível ou inativo não conta', () => {
+  it('nenhum: sem selo; o recurso inativo não conta', () => {
     assert.deepEqual(selosDosCadastros(contexto()), {});
-    assert.deepEqual(selosDosCadastros(contexto({ av: { 'PR-AAA': false }, revisao: { 'PR-AAA': { paraAs: 600, fim: 50 } } })), {});
-    const inativo = contexto({ frota: [{ reg: 'PR-AAA', tipo: 'C152', inativo: true }], revisao: { 'PR-AAA': { paraAs: 600, fim: 50 } } });
+    const inativo = contexto({ frota: [{ reg: 'PR-AAA', tipo: 'C152', inativo: true }], av: { 'PR-AAA': false }, revisao: { 'PR-AAA': { paraAs: 600, fim: 50 } } });
     assert.deepEqual(selosDosCadastros(inativo), {});
     assert.equal(selosDosCadastros(contexto({ revisao: { 'PR-AAA': { paraAs: null, fim: 46 } } })).rec.dica, '1 avião parado ou perto da revisão de 50 horas');
+  });
+
+  // Revisão do polimento: o selo conta os recursos com a etiqueta amarela em Recursos (a manutenção e o indisponível também,
+  // a Sala Ground desligada também), e o avião em manutenção perto da revisão conta uma vez
+  it('conta os recursos com a etiqueta do aviso: em manutenção ou indisponíveis e na revisão de 50 horas, cada um uma vez', () => {
+    assert.deepEqual(selosDosCadastros(contexto({ av: { 'PR-AAA': false }, revisao: { 'PR-AAA': { paraAs: 600, fim: 50 } } })),
+      { rec: { valor: '1', estado: 'atencao', dica: '1 recurso em manutenção ou indisponível' } });
+    assert.deepEqual(selosDosCadastros(contexto({ av: { 'PR-AAA': false }, revisao: { 'PR-BBB': { paraAs: null, fim: 46 } } })),
+      { rec: { valor: '2', estado: 'atencao', dica: '1 avião parado ou perto da revisão de 50 horas; 1 recurso em manutenção ou indisponível' } });
+    assert.deepEqual(selosDosCadastros(contexto({ av: { 'PR-AAA': false, 'PR-BBB': false, 'SALA-GROUND': false } })),
+      { rec: { valor: '3', estado: 'atencao', dica: '3 recursos em manutenção ou indisponíveis' } });
   });
 });
 

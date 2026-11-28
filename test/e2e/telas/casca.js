@@ -55,7 +55,7 @@ export async function entrar(page, conta, { url = URL_APP } = {}) {
 }
 
 // O link de uma tela: o título do cartão da etapa, na linha (só na Escala), ou o link da navegação do topo (os cadastros, o
-// Rodízio e a Análise); e o link Escala do topo (#/, a última etapa aberta)
+// Rodízio e a Análise); e o link Escala do topo (#/, os Pedidos)
 export const botaoDaAba = (page, aba) => page.locator(`:is(#navegacao, #linha) a[data-nav][href="#/${aba}"]`);
 export const botaoDaEscala = page => page.locator('#navegacao a[data-nav][data-area="escala"]');
 // Os links das telas, na ordem da página: os da navegação do topo, depois os das etapas (com visiveis, só os que aparecem

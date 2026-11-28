@@ -160,4 +160,19 @@ describe('O trilho em index.html', () => {
     // O botão das tarefas, no fim da fileira dos cartões, com o texto
     assert.match(linha, /<\/ol>\s*<button type="button" class="btn sec linha-alternar" id="btn-linha"[^>]*>.*<span class="linha-alternar-texto">Tarefas<\/span>/);
   });
+
+  // Revisão do polimento: a página abre na Escala (a seção #s-esc já à vista), então o <body> já diz a área dela; sem isso,
+  // no modo compartilhado, a Escala aparece sem a linha das etapas até a sessão abrir, e a linha empurra a tela depois
+  it('o <body> abre na área da Escala, como a seção que abre à vista', () => {
+    assert.match(html, /<body [^>]*data-area="escala"/);
+    assert.match(html, /<section id="s-esc" class="tela on"/);
+  });
+
+  // Revisão do polimento: o "+ Novo" das listas é o mesmo botão em Pedidos, INVAs, Alunos e Recursos (o cheio, do destaque)
+  it('o "+ Novo" das barras das listas é o mesmo botão em todas as telas', () => {
+    const novos = [...html.matchAll(/<button type="button" class="([^"]*\blista-novo\b[^"]*)"[^>]*>([^<]+)<\/button>/g)]
+      .map(m => [m[2], m[1].split(' ').filter(c => ['btn', 'sec', 'quiet'].includes(c)).join(' ')]);
+    assert.deepEqual(novos.map(n => n[0]).sort(), ['+ Novo aluno', '+ Novo instrutor', '+ Novo pedido', '+ Novo recurso']);
+    assert.deepEqual([...new Set(novos.map(n => n[1]))], ['btn']);
+  });
 });

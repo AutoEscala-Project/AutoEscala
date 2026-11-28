@@ -15,6 +15,8 @@ const ANTIGAS = {
     'Fixar o calendário ao lado da tela', 'botão da data', 'Confira a data no topo', '(em cima dela no celular)',
     // linha-fix-polimento-da-tela: a data sai do alto do trilho aberto; os cadastros, o Rodízio e o BI saem da linha
     'Confira a data no alto do trilho', 'o botão no alto do trilho', 'O número no alto do trilho', 'o Rodízio e o BI',
+    // Revisão do polimento: o link Escala abre os Pedidos (não a última etapa)
+    'volta para a última etapa aberta',
     'Ao lado dela (ou embaixo, quando não cabe) ficam os cadastros', 'Restrições é a gaveta', 'é a gaveta com o que o app lê'],
   // O "+" do mapa fica ao lado do nome do recurso; o mapa abre com os recursos nas colunas, e o Manual não fala dele
   // como linhas
@@ -69,7 +71,7 @@ const NOVAS = {
     // linha-fix-polimento-da-tela: a navegação do topo, a linha só na Escala, o botão das tarefas, o X do calendário e a Análise
     'A navegação fica no topo, na barra azul com o nome do app: Escala, Alunos, INVAs, Recursos, Cursos, Rodízio e Análise',
     'a tela aberta fica em dourado, sublinhada', 'Na Escala, embaixo do topo, a linha segue as etapas do dia', 'Tarefas, no fim da fileira dos cartões',
-    'O link Escala volta para a última etapa aberta', 'o X ao lado das setas do mês', 'o botão do calendário, no mesmo lugar, abre de novo', 'Análise'],
+    'O link Escala abre os Pedidos, com os que aguardam aprovação', 'o X ao lado das setas do mês', 'o botão do calendário, no mesmo lugar, abre de novo', 'Análise'],
   perfis: ['na primeira data que ainda aceita pedidos'],
   escala: ['Atualizada às', 'Ver todos', 'Compartilhar', 'Por recurso',
     // linha-fix-escala-sem-caixas: os alertas da escala nos avisos da data, no trilho
@@ -141,6 +143,8 @@ const NOVAS = {
     'desligue Disponível, na linha do recurso', 'Agendar voo no PR-VOB', 'Mostrar inativos', 'o ponto da linha',
     // linha-fix-polimento-da-tela: a etiqueta amarela ao lado da matrícula
     'a etiqueta amarela com o triângulo, ao lado da matrícula', 'Perto da revisão',
+    // Revisão do polimento: o número no link Recursos conta as etiquetas
+    'O número no link Recursos, no topo, é o de recursos com a etiqueta amarela',
     'Veja em Recursos se ele está disponível nesta data', 'Exigir também…', 'Quem pode operar',
     // A categoria sem recurso à vista continua na lista (linha-fix-categorias-vazias)
     'A categoria sem recurso à vista (todos inativos, ou nenhum na frota) continua na lista',

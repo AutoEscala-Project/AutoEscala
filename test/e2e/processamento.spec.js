@@ -57,24 +57,30 @@ async function alvoDeToque(locator) {
 }
 
 test.describe('O Processamento', () => {
-  // linha-fix-polimento-da-tela (Pedro, 28/11): a barra como a de Pedidos: a busca numa fileira; os filtros e o "Mais" na de
-  // baixo, da mesma altura, cada filtro crescendo para a fileira ficar cheia
-  test('a barra: a busca em cima, os filtros e o "Mais" embaixo, da mesma altura e alinhados', async ({ page }) => {
-    await abrirComExemplo(page);
-    await irPara(page, 'proc');
-    const caixas = await page.locator('#s-proc .lista-barra').evaluate(barra => {
-      const r = el => el.getBoundingClientRect();
-      const busca = r(barra.querySelector('[data-flt="proc"]'));
-      const filtros = [...barra.querySelectorAll('.filtro-botao, #btn-mais-proc')].map(r);
-      const coluna = r(barra.closest('[data-regiao="lista"]'));
-      return { busca, filtros, coluna };
-    });
-    expect(caixas.filtros.every(f => f.top >= caixas.busca.bottom)).toBe(true);
-    expect(new Set([caixas.busca, ...caixas.filtros].map(c => Math.round(c.height)))).toEqual(new Set([36]));
-    // Os filtros de cada fileira enchem a coluna: o da direita termina na borda dela (menos o recuo)
-    const direita = Math.max(...caixas.filtros.map(f => f.right));
-    expect(caixas.coluna.right - direita).toBeLessThanOrEqual(16);
-    expect(caixas.filtros.every(f => f.left >= caixas.coluna.left && f.right <= caixas.coluna.right)).toBe(true);
+  // linha-fix-polimento-da-tela (Pedro, 28/11): a barra como a de Pedidos: a busca e o "Mais" numa fileira; os filtros na de
+  // baixo, da mesma altura, todos da mesma largura e de ponta a ponta da coluna (revisão do polimento: o "Mais" ficava
+  // sozinho numa fileira, e os filtros, cada um de uma largura)
+  test('a barra: a busca e o "Mais" em cima, os filtros embaixo, da mesma altura, da mesma largura e alinhados', async ({ page }) => {
+    for (const largura of [1280, 390]) {
+      await page.setViewportSize({ width: largura, height: 844 });
+      await abrirComExemplo(page);
+      await irPara(page, 'proc');
+      const caixas = await page.locator('#s-proc .lista-barra').evaluate(barra => {
+        const r = el => el.getBoundingClientRect().toJSON();
+        return { busca: r(barra.querySelector('[data-flt="proc"]')), mais: r(barra.querySelector('#btn-mais-proc')), filtros: [...barra.querySelectorAll('.filtro-botao')].map(r) };
+      });
+      const meio = c => (c.top + c.bottom) / 2;
+      expect(Math.abs(meio(caixas.busca) - meio(caixas.mais)), `${largura} px`).toBeLessThanOrEqual(1);
+      expect(caixas.filtros.every(f => f.top >= caixas.busca.bottom), `${largura} px`).toBe(true);
+      const altura = largura === 390 ? 44 : 36;
+      expect(new Set([caixas.busca, caixas.mais, ...caixas.filtros].map(c => Math.round(c.height))), `${largura} px`).toEqual(new Set([altura]));
+      // Os filtros da mesma largura, de ponta a ponta: da esquerda da busca à direita do "Mais"
+      expect(new Set(caixas.filtros.map(f => Math.round(f.width))).size, `${largura} px: ${JSON.stringify(caixas.filtros.map(f => f.width))}`).toBe(1);
+      for (const f of caixas.filtros) {
+        expect(Math.abs(f.left - caixas.busca.left), `${largura} px`).toBeLessThanOrEqual(1);
+        expect(Math.abs(f.right - caixas.mais.right), `${largura} px`).toBeLessThanOrEqual(1);
+      }
+    }
   });
 
   test('a lista, a contagem e "Atualizar a escala": os aprovados entram, com a linha de estado, o toast e o foco na linha marcada', async ({ page }) => {

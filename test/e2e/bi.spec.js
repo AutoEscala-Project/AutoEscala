@@ -41,6 +41,9 @@ test.describe('Dashboard BI', () => {
   test('os filtros seguem a Escala: Categoria e, dentro dela, Recurso; nada de "aviões e salas"', async ({ page }) => {
     await abrirComExemplo(page);
     await irPara(page, 'analise');
+    // A data base e os filtros da mesma altura, na mesma fileira (revisão do polimento: a caixa da data tinha 48 px)
+    const alturas = await page.locator('#s-analise :is(label.chip:has(#bi-dt), #bi-flt-cat, #bi-flt-eq)').evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().height)));
+    expect(alturas).toEqual([36, 36, 36]);
     expect(await page.locator('#s-analise').innerText()).not.toMatch(/avi(ão|ões) (e|ou|\/) sala/i);
     await expect(page.locator('#s-analise label.flt-rotulo > span')).toHaveText(['Categoria', 'Recurso']);
     await expect(page.locator('#bi-content h3').first()).toHaveText('Horas por recurso (dia, semana e mês)');

@@ -358,6 +358,29 @@ test.describe('O Processamento sem campos: as restrições na tela', () => {
     });
   }
 
+  // Revisão do polimento: no celular (uma vista só), "‹ Processamento" (e Voltar) leva à lista e fecha as restrições do
+  // pedido, que ficariam abertas e invisíveis; o Esc na lista depois disso não leva o foco para o trilho
+  test('no celular, "‹ Processamento" fecha as restrições; o Esc na lista deixa o foco nela', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await abrir(page, { estado: dia() });
+    await irPara(page, 'proc');
+    await abrirRestricoes(page, 1000);
+    await page.locator('#det-proc [data-lista-voltar="proc"]').first().click();
+    await expect(page.locator('#s-proc')).toHaveAttribute('data-vendo', 'lista');
+    await expect(gavetaDasRestricoes(page)).toBeHidden();
+    expect(await page.evaluate(() => document.querySelector('#painel-restricoes').hidden)).toBe(true);
+    const linha = page.locator('#proc > li.lista-linha[data-proc="1001_0_1"] .lista-botao');
+    await linha.focus();
+    await page.keyboard.press('Escape');
+    await expect(linha).toBeFocused();
+    // Pelo Voltar do navegador também
+    await abrirRestricoes(page, 1000);
+    await expect(gavetaDasRestricoes(page)).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('#s-proc')).toHaveAttribute('data-vendo', 'lista');
+    expect(await page.evaluate(() => document.querySelector('#painel-restricoes').hidden)).toBe(true);
+  });
+
   comPrioridade('o detalhe é só de leitura; "Restrições" abre as restrições, com a Prioridade', async ({ page }) => {
     await abrir(page, { estado: dia() });
     await irPara(page, 'proc');
