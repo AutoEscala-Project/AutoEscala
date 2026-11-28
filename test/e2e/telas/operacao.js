@@ -3,11 +3,13 @@
 // Lista lidos como dados (o horário, o aluno, o recurso, o INVA, o status, a chave do voo), o status de um voo (o
 // diálogo do Cancelado e do Atrasado), os campos do editor do voo e do "+ Agendar voo"
 import { expect } from '@playwright/test';
+import { abrirEscala } from './escala.js';
 
 // Os voos da Lista (a vista Lista da Escala aberta), um por aluno: a turma de Ground repete o horário, a missão, o recurso e
 // o INVA da primeira linha dela. { fKey, a, b, inicio, fim, aluno, missao, recurso, tipo, instrutor, status, conflito,
-// fixo, cancelado }. Os minutos a e b saem do texto da linha ("08:20–09:20")
-export function lerVoos(page) {
+// fixo, cancelado }. Os minutos a e b saem do texto da linha ("08:20–09:20"). A Escala abre na Lista antes, se preciso
+export async function lerVoos(page) {
+  if (!await page.locator('#out .tabela-escala').isVisible()) await abrirEscala(page);
   return page.locator('#out').evaluate(out => {
     const tabela = out.querySelector('.tabela-escala table');
     if (!tabela) return [];
