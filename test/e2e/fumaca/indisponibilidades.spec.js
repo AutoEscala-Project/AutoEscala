@@ -10,25 +10,12 @@ import {
   test, expect, irPara, atualizarAEscala, abrirEscala, aprovar, alternarDisponivel, alternarVem, editarFaixas, horasDoRecurso, revisaoFeita, textosDaEscala, exportar
 } from '../fixtures.js';
 import { lerVoos, lerMapa, lerAvisos, mudarStatus, abrirSugestoesDoConflito, opcoesDasSugestoes, aplicarSugestao, cancelarPelasSugestoes, gavetaDasSugestoes } from '../telas/operacao.js';
-import { CONTAS, mundo, pedido, pedidosDoDia, abrirLocal, fonteLocal, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, comHistorico, conferirInvariantes } from './mundo.js';
-import { FROTA_POR_TIPO } from '../../helpers/estado.js';
+import {
+  CONTAS, C152, mundo, frotaCurta, pedidosDaFrotaCurta, pedidosDoDia, abrirLocal, fonteLocal, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, comHistorico, conferirInvariantes
+} from './mundo.js';
 
 test.describe.configure({ timeout: 60_000 });
 
-// Quatro C152 na data (os outros indisponíveis; o PR-JPL, o acrobático, só voa Parafuso), com 45 h até a revisão cada um,
-// e nove locais de 1 h, três em cada horário (06:30, 08:20 e 10:10): um dos quatro voa três vezes, e em cada horário um
-// fica livre. O resto do dia nos outros tipos
-const C152 = ['PP-LJV', 'PR-BTB', 'PR-IGU', 'PR-MLB'];
-const frotaCurta = () => mundo({
-  alunos: 40, extra: e => {
-    for (const r of FROTA_POR_TIPO.C152) e.av[r] = C152.includes(r);
-    e.horas = Object.fromEntries(C152.map(r => [r, 45]));
-  }
-});
-const pedidosDaFrotaCurta = () => [
-  ...pedidosDoDia(16).filter(p => p.recurso !== 'C152'),
-  ...['06:30', '08:20', '10:10'].flatMap((horario, k) => Array.from({ length: 3 }, (_, i) => pedido(100 + 3 * k + i, 1030 + 3 * k + i, { horario })))
-];
 const foto = v => `${v.aluno} ${v.inicio} ${v.recurso} ${v.instrutor} ${v.fixo}`;
 const comMaisVoos = (voos, campo) => {
   const conta = new Map();
