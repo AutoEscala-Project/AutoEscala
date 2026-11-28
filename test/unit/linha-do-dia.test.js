@@ -2,18 +2,19 @@
 // estado (o pior das tarefas) e as tarefas, o selo de Recursos e os avisos da data. Dados fictícios, sem o motor
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { linhaDoDia, selosDosCadastros, avisosDaData, resumosDaEscala } from '../../js/linha-do-dia.js';
+import { linhaDoDia, selosDosCadastros, avisosDaData, resumosDaEscala, pendenciasDaData } from '../../js/linha-do-dia.js';
+import { impressaoDaEscala } from '../../js/exportacoes.js';
 
 const DATA = '2026-11-11', HOJE = '2026-11-10';
 
 // Os alunos dos pedidos (1001 a 1010), ativos no cadastro
 const ALUNOS = Array.from({ length: 10 }, (_, i) => ({ id: 1001 + i, nm: `Aluno ${1001 + i}` }));
-function contexto({ pedidos = [], leitura = 'lidos', out = [], al = [], tot = 0, res = true, frota, av = {}, ins, importadas = [], aprovacao = null, revisao = {}, perfil = null, opera = true, horasLidas = true, stu = ALUNOS, indisponiveis = [], fechamentos, win } = {}) {
+function contexto({ pedidos = [], leitura = 'lidos', out = [], al = [], tot = 0, res = true, frota, av = {}, ins, importadas = [], aprovacao = null, revisao = {}, perfil = null, opera = true, horasLidas = true, stu = ALUNOS, indisponiveis = [], fechamentos, win, exportacoes } = {}) {
   return {
     S: {
       frota: frota ?? [{ reg: 'PR-AAA', tipo: 'C152' }, { reg: 'PR-BBB', tipo: 'C152' }],
       av, ins: ins ?? [{ id: 1, nm: 'Instrutor 01', on: true }, { id: 2, nm: 'Instrutor 02', on: true }],
-      stu, importadas, aprovacao, ...(fechamentos ? { fechamentos } : {}), ...(win ? { win } : {})
+      stu, importadas, aprovacao, ...(exportacoes ? { exportacoes } : {}), ...(fechamentos ? { fechamentos } : {}), ...(win ? { win } : {})
     },
     RES: res ? { out, al, tot, revisao } : null,
     pedidos: leitura === 'lidos' ? pedidos : null,
@@ -147,12 +148,43 @@ describe('A linha do dia', () => {
     const em = new Date(2026, 10, 10, 18, 5).toISOString();
     const aprovada = cartao(contexto({ tot: 1, out: voo(1), aprovacao: { em, por: 'Operador 01' } }), 'aprovar');
     assert.equal(aprovada.valor, '18:05');
-    assert.deepEqual(aprovada.tarefas.map(t => [t.id, t.rotulo, t.estado]), [['aprovada', 'aprovada às 18:05 por Operador 01', 'feito']]);
+    assert.equal(aprovada.dica, 'Aprovada às 18:05 por Operador 01');
+    assert.deepEqual(aprovada.tarefas.map(t => [t.id, t.rotulo, t.estado]), [
+      ['pendencias', 'pendências', 'feito'], ['aprovada', 'aprovada às 18:05 por Operador 01', 'feito'], ['exportada', 'não exportada', 'pendente']
+    ]);
     const pendente = cartao(contexto({ tot: 1, out: voo(1) }), 'aprovar');
-    assert.deepEqual([pendente.valor, pendente.estado, pendente.tarefas[0].rotulo], ['—', 'pendente', 'não aprovada']);
+    assert.deepEqual([pendente.valor, pendente.estado, pendente.tarefas[1].rotulo], ['—', 'pendente', 'não aprovada']);
     assert.equal(cartao(contexto({ tot: 1, out: voo(1), horasLidas: false }), 'aprovar').estado, 'atencao');
     const semVoo = cartao(contexto({ tot: 0 }), 'aprovar');
-    assert.deepEqual([semVoo.estado, semVoo.tarefas[0].rotulo], ['nenhum', 'nenhum voo']);
+    assert.deepEqual([semVoo.estado, semVoo.tarefas[1].rotulo], ['nenhum', 'nenhum voo']);
+    assert.deepEqual(semVoo.tarefas.map(t => t.estado), ['nenhum', 'nenhum', 'nenhum']);
+  });
+
+  // H: cada tarefa leva ao lugar dela em Aprovar (#/apr/<lugar>)
+  it('Aprovar: as três tarefas levam às pendências, à aprovação e às exportações', () => {
+    assert.deepEqual(cartao(contexto({ tot: 1, out: voo(1) }), 'aprovar').tarefas.map(t => t.destino), [
+      { tela: 'apr', item: 'pendencias' }, { tela: 'apr', item: 'aprovacao' }, { tela: 'apr', item: 'exportacoes' }
+    ]);
+  });
+
+  it('Aprovar, pendências: quantas são (a informação não conta); com um erro, falhou; só avisos, atenção', () => {
+    const erro = contexto({ tot: 2, out: voo(1), al: [{ t: 'err', s: 'Aluno 1001', m: 'x' }, { t: 'warn', s: 'Aluno 1000', m: 'y' }], fechamentos: [{ de: 760, ate: 1050 }] });
+    assert.deepEqual([tarefa(erro, 'aprovar', 'pendencias')?.valor, tarefa(erro, 'aprovar', 'pendencias')?.estado], ['2', 'falhou']);
+    const aviso = contexto({ tot: 1, out: voo(1), al: [{ t: 'warn', s: 'Aluno 1000', m: 'y' }] });
+    const { valor, rotulo, estado } = tarefa(aviso, 'aprovar', 'pendencias') || {};
+    assert.deepEqual([valor, rotulo, estado], ['1', 'pendência', 'atencao']);
+  });
+
+  it('Aprovar, exportada (d31): nenhuma, pendente; em dia, a hora da última; com uma desatualizada, atenção', () => {
+    const out = voo(2), em = h => new Date(2026, 10, 10, h, 11).toISOString();
+    const impressao = impressaoDaEscala({ out, revisao: {} }, { av: {} });
+    const exportada = exportacoes => { const t = tarefa(contexto({ tot: 2, out, exportacoes }), 'aprovar', 'exportada') || {}; return [t.valor, t.rotulo, t.estado]; };
+    assert.deepEqual(exportada(undefined), ['—', 'não exportada', 'pendente']);
+    assert.deepEqual(exportada({ pdf: { em: em(18), por: 'A', impressao }, csv: { em: em(17), por: 'B', impressao } }), ['18:11', 'exportada às 18:11 por A', 'feito']);
+    assert.deepEqual(exportada({ csv: { em: em(17), por: '', impressao } }), ['17:11', 'exportada às 17:11', 'feito']);
+    assert.deepEqual(exportada({ pdf: { em: em(18), por: 'A', impressao }, csv: { em: em(17), por: 'B', impressao: '00000000' } }), ['18:11', 'a escala mudou depois da exportação', 'atencao']);
+    // Sem voos, a exportação desatualizada continua a pedir atenção
+    assert.equal(tarefa(contexto({ tot: 0, exportacoes: { csv: { em: em(17), por: '', impressao } } }), 'aprovar', 'exportada').estado, 'atencao');
   });
 
   it('o estado do cartão é o pior das tarefas; "nenhum" não conta', () => {
@@ -429,5 +461,32 @@ describe('A Sala Ground indisponível na linha do dia', () => {
     assert.deepEqual(daSala(contexto({ av: { 'SALA-GROUND': false } })).map(a => [a.gravidade, a.titulo]), [['aviso', 'A Sala Ground está indisponível nesta data']]);
     assert.deepEqual(daSala(contexto()), []);
     assert.deepEqual(daSala(contexto({ av: { 'SALA-GROUND': true } })), []);
+  });
+});
+
+// H: as pendências de Aprovar: os avisos da data que pedem algo (os do trilho, na mesma ordem e com os mesmos destinos) e a
+// frase com as contagens, ao lado do botão
+describe('As pendências de Aprovar', () => {
+  const al = [{ t: 'warn', s: 'Aluno 1003', m: 'sem peso' }, { t: 'conf', s: 'Aluno 1000', m: 'conflito', fKey: '1000_0_1' }, { t: 'err', s: 'Aluno 1001', m: 'x' }, { t: 'err', s: 'Aluno 1002', m: 'x' }];
+
+  it('os itens são os avisos da data, sem as informações, na ordem deles e com o destino de cada um', () => {
+    const ctx = contexto({ tot: 4, out: voo(1), al, pedidos: [pedido(1)], fechamentos: [{ de: 760, ate: 1050 }] });
+    const { itens } = pendenciasDaData(ctx);
+    assert.ok(avisosDaData(ctx).some(a => a.gravidade === 'info'));
+    assert.deepEqual(itens, avisosDaData(ctx).filter(a => a.gravidade !== 'info'));
+    assert.deepEqual(itens.map(i => i.destino.tela), ['esc', 'esc', 'esc', 'age', 'esc']);
+  });
+
+  it('a frase: as missões fora da escala, os conflitos e os avisos (também os de fora da escala)', () => {
+    const frase = extra => pendenciasDaData(contexto({ tot: 4, out: voo(1), ...extra })).frase;
+    assert.equal(frase({ al, pedidos: [pedido(1)] }), '2 missões fora da escala, 1 conflito e 2 avisos.');
+    assert.equal(frase({ al: [al[2], al[1]] }), '1 missão fora da escala e 1 conflito.');
+    assert.equal(frase({ al: [al[0]] }), '1 aviso.');
+    assert.equal(frase({}), 'Nada pendente nesta data.');
+  });
+
+  it('enquanto os pedidos da data não chegam, não diz que não há nada pendente', () => {
+    const lendo = pendenciasDaData(contexto({ tot: 1, out: voo(1), leitura: 'lendo' }));
+    assert.deepEqual([lendo.itens, lendo.frase], [[], 'Os pedidos desta data estão sendo lidos.']);
   });
 });
