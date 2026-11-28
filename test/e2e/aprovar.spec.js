@@ -125,7 +125,10 @@ test.describe('A Aprovação', () => {
     await irPara(page, 'apr');
     await botaoAprovar(page).click();
     await expect(botaoAprovar(page)).toHaveText('Confirmar aprovação');
+    // O botão armado saiu da tela (não é só o prazo dos dois cliques que passou)
+    const armado = await botaoAprovar(page).elementHandle();
     await diaSeguinte(page);
+    expect(await armado.evaluate(el => el.isConnected)).toBe(false);
     await mudarData(page, AMANHA);
     await expect(botaoAprovar(page)).toHaveText('Aprovar escala');
     await expect(estadoDaAprovacao(page)).toHaveText('Escala ainda não aprovada.');
@@ -221,16 +224,20 @@ test('a data sem voo: nada a aprovar, sem o botão', async ({ page }) => {
   await expect(dataAberta(page)).toHaveAttribute('data-data', AMANHA);
 });
 
-for (const largura of [1280, 375, 320]) {
+for (const largura of [1280, 800, 375, 320]) {
   test(`${largura} px: a página não rola para o lado, os controles têm nome e, no celular, 44 px`, async ({ page }) => {
     await page.setViewportSize({ width: largura, height: 740 });
-    await abrir(page, { estado: comPendencias() });
+    // A da Sala Ground tem uma linha só: a altura dela vem do alvo de toque
+    const estado = comPendencias();
+    await abrir(page, { estado: { ...estado, av: { ...estado.av, 'SALA-GROUND': false } } });
     await irPara(page, 'apr');
-    await expect(pendencias(page)).toHaveCount(2);
+    await expect(pendencias(page)).toHaveCount(3);
     const conferir = async () => {
       expect(await larguraDaPagina(page)).toBeLessThanOrEqual(largura);
       expect(await semNome(page, REGIOES.tela)).toEqual([]);
       if (largura < 640) expect(await alvosPequenos(page)).toEqual([]);
+      // No tablet também (a pendência de uma linha só)
+      if (largura < 1024) expect(await page.locator('#s-apr a.pendencia').evaluateAll(as => as.map(a => a.getBoundingClientRect().height).filter(h => h < 44))).toEqual([]);
       const fora = await page.locator('#s-apr').evaluate(s => [...s.querySelectorAll('button, a[href], p, li, span')]
         .filter(el => el.checkVisibility() && !el.matches('.sr')).filter(el => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > document.documentElement.clientWidth + 0.5; })
         .map(el => el.id || el.className || el.tagName));
