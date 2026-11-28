@@ -1,6 +1,7 @@
 // As conferências que valem para todas as telas (dono: F1): o nome de cada controle para o leitor de tela, a área de
 // toque no celular e a página que não rola para o lado; e o passeio por todas as telas, as abas e os ESTADOS de cada
 // driver. Uma tela nova entra no passeio pelos ESTADOS do driver dela
+import { expect } from '@playwright/test';
 import { ABAS, irPara } from './casca.js';
 import { ESTADOS as DE_INSTRUTORES } from './instrutores.js';
 import { ESTADOS as DE_ALUNOS } from './alunos.js';
@@ -38,6 +39,17 @@ export const medirVazioDoDetalhe = (page, id) => page.locator(`#det-${id}`).eval
     cores: { fundo: getComputedStyle(el || document.body).backgroundColor, texto: getComputedStyle(vazio.querySelector('.det-vazio-texto')).color, dica: dica ? getComputedStyle(dica).color : null }
   };
 });
+
+// A caixa de um elemento (o boundingBox), medida só depois de ele estar à vista. O boundingBox() não espera nem tenta de
+// novo: logo depois de um clique ou de abrir uma tela, ele pega o elemento ainda não desenhado, ou o de um desenho que o
+// app acabou de trocar (o detalhe é desenhado e, uns milissegundos depois, desenhado de novo), e dá null. Aqui a medida se
+// repete até o elemento à vista ter uma caixa
+export async function caixaDe(locator) {
+  await expect(locator).toBeVisible();
+  let caixa = null;
+  await expect.poll(async () => (caixa = await locator.boundingBox()), { message: 'a caixa do elemento à vista' }).not.toBeNull();
+  return caixa;
+}
 
 // A largura do documento: maior que a da janela, a página rola para o lado
 export const larguraDaPagina = page => page.evaluate(() => document.documentElement.scrollWidth);
