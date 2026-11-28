@@ -264,10 +264,9 @@ test.describe('Aprovar, as guardas', () => {
   test('quem só consulta não aprova, nem com o botão acionado pelo código: nada muda na memória nem no dia', async ({ page }) => {
     await abrir(page, { estado: cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, { p1: 390, p2: -1 })] }) });
     await irPara(page, 'apr');
-    const r = await page.evaluate(async () => {
+    const r = await botaoAprovar(page).evaluate(async b => {
       const { S } = await import('./js/state.js');
       document.body.setAttribute('data-role', 'gestor');
-      const b = document.querySelector('#btn-aprovar');
       b.click();
       const armou = Boolean(b.dataset.arm);
       b.click();
@@ -280,7 +279,7 @@ test.describe('Aprovar, as guardas', () => {
     const nome = '<img id="injetada" src="data:,x">';
     await abrir(page, { estado: cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, { nm: nome, p1: 390, p2: -1, kg: 0 })] }) });
     await irPara(page, 'apr');
-    await expect(page.locator('#pendencias')).toContainText(nome);
+    await expect(page.locator('#s-apr')).toContainText(nome);
     await expect(page.locator('#injetada')).toHaveCount(0);
   });
 });
