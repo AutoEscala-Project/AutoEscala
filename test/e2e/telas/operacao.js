@@ -109,3 +109,14 @@ export async function darAVaga(page) {
   await vagaDaListaDeEspera(page).getByRole('button', { name: 'Dar a vaga' }).click();
   await expect(gavetaDasSugestoes(page)).toBeHidden();
 }
+
+// "Salvar" no editor do voo aberto: com avisos, o primeiro clique arma "Salvar mesmo assim", e o segundo salva. Devolve os
+// avisos que o editor mostrou (vazio: salvo de primeira). Fora da escala aprovada, a pergunta antes de refazer fica para
+// quem chamou (telas/escala.js, refazer)
+export async function salvarNoEditor(page) {
+  const salvar = page.locator('#voo-salvar');
+  await salvar.click();
+  const avisos = await avisosDoEditor(page).locator('li').allTextContents();
+  if (await page.locator('#dlg-voo').isVisible() && (await salvar.textContent()) === 'Salvar mesmo assim') await salvar.click();
+  return avisos;
+}
