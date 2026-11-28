@@ -25,9 +25,16 @@ async function exportar(tipo, baixar) {
   const registra = Boolean(!isGestor() && RES && !aindaNaoAbriu() && (ApiClient.perfil ? operaEscala(ApiClient.perfil) : true));
   const impressao = registra ? impressaoDaEscala(RES, S) : null, por = ApiClient.autorAtual || '', data = DATA;
   // O Excel chega depois (o modelo): a escala só calculada é gravada já, na data do clique
-  const entrega = baixar();
-  if (entrega instanceof Promise) gravarEscalaCalculada();
-  const entregou = await entrega;
+  // Exportar não refaz a escala da tela: nenhuma das gravações mostra "Atualizada às"
+  let entregou = false;
+  try {
+    const entrega = baixar();
+    if (entrega instanceof Promise) gravarEscalaCalculada({ marcar: false });
+    entregou = await entrega;
+  } catch (e) {
+    console.warn(e);
+    showToast('Não foi possível montar o arquivo. Recarregue a página e tente de novo.');
+  }
   // Com outra data aberta, nada: abrir uma data não grava
   if (DATA !== data) return;
   // A mesma escala baixada de novo no mesmo tipo, pela mesma pessoa, não registra outra vez: o registro continua dizendo
@@ -35,7 +42,7 @@ async function exportar(tipo, baixar) {
   const antes = (S.exportacoes || {})[tipo];
   const novo = registra && entregou && !(antes && antes.impressao === impressao && antes.por === por);
   // No CSV e no PDF, uma gravação só: a do registro leva também a escala só calculada (no Excel, ela já foi gravada)
-  if (!novo) { gravarEscalaCalculada(); return; }
+  if (!novo) { gravarEscalaCalculada({ marcar: false }); return; }
   S.exportacoes = registrarExportacao(S.exportacoes, tipo, { em: new Date().toISOString(), por, impressao });
   gravarSemOMotor();
 }

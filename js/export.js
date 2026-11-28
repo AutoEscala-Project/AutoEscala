@@ -39,7 +39,8 @@ export function exp() {
 
 export function pdf() {
   if (!RES) { showToast('Não há escala para o PDF nesta data.'); return false; }
-  if (!window.jspdf) { showToast('A biblioteca de PDF não carregou. Verifique a conexão e recarregue a página.'); return false; }
+  // As duas bibliotecas carregam separadas (o jsPDF e o AutoTable, que faz as tabelas)
+  if (!window.jspdf || typeof window.jspdf.jsPDF.API.autoTable !== 'function') { showToast('A biblioteca de PDF não carregou. Verifique a conexão e recarregue a página.'); return false; }
 
   const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const { out, al, tot } = RES;

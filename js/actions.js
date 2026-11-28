@@ -301,8 +301,8 @@ export const diaJaGravado = () => diaGravado;
 // Escala só calculada (data aberta ainda sem escala gravada): é gravada na primeira alteração ou quando é exportada
 // (CSV ou PDF), para entrar no BI e nas horas e no rodízio da data seguinte. Abrir uma data não grava nada
 let escalaSoCalculada = false;
-export function gravarEscalaCalculada() {
-  if (escalaSoCalculada) save();
+export function gravarEscalaCalculada({ marcar = true } = {}) {
+  if (escalaSoCalculada) save(null, { marcar });
 }
 
 // Grava o dia com a escala da tela como está, sem o motor (H: o registro das exportações, que não muda a escala): quem só
