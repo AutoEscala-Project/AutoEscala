@@ -16,7 +16,7 @@ test.describe('Dashboard BI', () => {
   test('registra o dia gerado, simula 30 dias, filtra e limpa', async ({ page }) => {
     await abrirComExemplo(page);
     await abrirEscala(page);
-    await irPara(page, 'bi');
+    await irPara(page, 'analise');
     await expect(page.locator('#bi-dt')).toHaveValue(AMANHA);
     const antes = json(await lerBI(page));
     expect(antes).toMatchSnapshot('bi-dia.json');
@@ -40,9 +40,9 @@ test.describe('Dashboard BI', () => {
 
   test('os filtros seguem a Escala: Categoria e, dentro dela, Recurso; nada de "aviões e salas"', async ({ page }) => {
     await abrirComExemplo(page);
-    await irPara(page, 'bi');
-    expect(await page.locator('#s-bi').innerText()).not.toMatch(/avi(ão|ões) (e|ou|\/) sala/i);
-    await expect(page.locator('#s-bi label.flt-rotulo > span')).toHaveText(['Categoria', 'Recurso']);
+    await irPara(page, 'analise');
+    expect(await page.locator('#s-analise').innerText()).not.toMatch(/avi(ão|ões) (e|ou|\/) sala/i);
+    await expect(page.locator('#s-analise label.flt-rotulo > span')).toHaveText(['Categoria', 'Recurso']);
     await expect(page.locator('#bi-content h3').first()).toHaveText('Horas por recurso (dia, semana e mês)');
     await expect(page.locator('#bi-content [data-bi="eq"] thead th').first()).toHaveText('Recurso');
     const categoria = page.locator('#bi-flt-cat'), recurso = page.locator('#bi-flt-eq');
@@ -61,7 +61,7 @@ test.describe('Dashboard BI', () => {
 
   test('horas por avião e por instrutor: os 10 maiores e "Ver todos"', async ({ page }) => {
     await abrirComExemplo(page);
-    await irPara(page, 'bi');
+    await irPara(page, 'analise');
     for (const tabela of ['eq', 'ins']) {
       const linhas = page.locator(`#bi-content [data-bi="${tabela}"] tbody tr`);
       await expect(linhas).toHaveCount(10);

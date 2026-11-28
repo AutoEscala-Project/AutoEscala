@@ -5,7 +5,7 @@
 // px no toque. E as ações de Pedidos que mudam a escala na hora (o cancelado sai sozinho), o Gestor que só lê. O relógio dos
 // testes está em 10/11/2026, 12:00 em São Paulo; a data aberta é amanhã, qua 11/11
 import {
-  test, expect, irPara, appPronto, AMANHA, abrirEscala, abrirHistorico, editarPelaLista, refazer, linhaDaLista, escolherPedido, confirmar, abrir, lerEscala, mudarData,
+  test, expect, irPara, abrirComExemplo, appPronto, AMANHA, abrirEscala, abrirHistorico, editarPelaLista, refazer, linhaDaLista, escolherPedido, confirmar, abrir, lerEscala, mudarData,
   linhaDoProcessamento, linhasDoProcessamento, situacaoNoProcessamento, escolherNoProcessamento, campoDoProcessamento, acaoDoProcessamento, acaoNaLinha, avisoDoProcessamento,
   botaoAtualizarAEscala, estadoDoProcessamento, contagemDoProcessamento
 } from './fixtures.js';
@@ -57,6 +57,26 @@ async function alvoDeToque(locator) {
 }
 
 test.describe('O Processamento', () => {
+  // linha-fix-polimento-da-tela (Pedro, 28/11): a barra como a de Pedidos: a busca numa fileira; os filtros e o "Mais" na de
+  // baixo, da mesma altura, cada filtro crescendo para a fileira ficar cheia
+  test('a barra: a busca em cima, os filtros e o "Mais" embaixo, da mesma altura e alinhados', async ({ page }) => {
+    await abrirComExemplo(page);
+    await irPara(page, 'proc');
+    const caixas = await page.locator('#s-proc .lista-barra').evaluate(barra => {
+      const r = el => el.getBoundingClientRect();
+      const busca = r(barra.querySelector('[data-flt="proc"]'));
+      const filtros = [...barra.querySelectorAll('.filtro-botao, #btn-mais-proc')].map(r);
+      const coluna = r(barra.closest('[data-regiao="lista"]'));
+      return { busca, filtros, coluna };
+    });
+    expect(caixas.filtros.every(f => f.top >= caixas.busca.bottom)).toBe(true);
+    expect(new Set([caixas.busca, ...caixas.filtros].map(c => Math.round(c.height)))).toEqual(new Set([36]));
+    // Os filtros de cada fileira enchem a coluna: o da direita termina na borda dela (menos o recuo)
+    const direita = Math.max(...caixas.filtros.map(f => f.right));
+    expect(caixas.coluna.right - direita).toBeLessThanOrEqual(16);
+    expect(caixas.filtros.every(f => f.left >= caixas.coluna.left && f.right <= caixas.coluna.right)).toBe(true);
+  });
+
   test('a lista, a contagem e "Atualizar a escala": os aprovados entram, com a linha de estado, o toast e o foco na linha marcada', async ({ page }) => {
     await abrirComPedidos(page, {
       stu: [aluno(1000, { fly: false }), aluno(1001, { fly: false }), aluno(1002, { fly: false })],
@@ -357,7 +377,7 @@ test.describe('O Processamento: a revisão', () => {
     await expect.poll(async () => (await voos()).map(l => l.includes('| Ângelo Brandão |'))).toEqual([true]);
     await page.locator('#flt-esc-q').fill('');
 
-    await irPara(page, 'bi');
+    await irPara(page, 'analise');
     const noBI = page.locator('#bi-content [data-bi="ins"] tbody tr');
     await expect(noBI).toHaveCount(2);
     await page.locator('#bi-flt-ins').fill('angelo');

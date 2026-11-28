@@ -1,7 +1,7 @@
 // Conteúdo gravado malicioso: quem tem uma conta de operador consegue gravar qualquer coisa no
 // cadastro, no dia, na escala salva e no histórico pela API. Nada disso pode virar HTML ou script em nenhuma tela: o
 // app escapa tudo o que mostra (texto e atributos) e, ao abrir, só aceita os valores que ele mesmo produz.
-import { test, comTodasAsFuncionalidades, expect, irPara, prepararContexto, vigiarErros, AMANHA, preencherLogin, URL_APP, ABAS, abrirHistorico, appPronto, botaoDaAba, caixaDisponivel, linhasDosAlunos, abrirAluno, campoDoAberto, abrirInstrutor, abrirLimitesDaLei, linhasDosInstrutores } from './fixtures.js';
+import { test, comTodasAsFuncionalidades, expect, irPara, prepararContexto, vigiarErros, AMANHA, preencherLogin, URL_APP, ABAS, abrirHistorico, appPronto, caixaDisponivel, linhasDosAlunos, abrirAluno, campoDoAberto, abrirInstrutor, abrirLimitesDaLei, linhasDosInstrutores } from './fixtures.js';
 import { documentosAtuais, instalarSupabaseFalso, CONTAS } from './supabase-falso.js';
 import { runAllocationEngine } from '../../js/engine.js';
 import { aluno, cenario, instrutor, missaoExtra, GROUND_C152 } from '../helpers/montar.js';
@@ -326,7 +326,7 @@ test.describe('Link antigo com os dados na URL', () => {
     const erros = vigiarErros(page);
     await page.goto(`./?role=gestor&share=${codificar(payloadMalicioso())}`);
     await expect(page.locator('#aviso-link-texto')).toContainText('não vale mais');
-    for (const aba of ['rec', 'ins', 'alu', 'proc', 'bi', 'esc']) await botaoDaAba(page, aba).click();
+    for (const aba of ['rec', 'ins', 'alu', 'proc', 'analise', 'esc']) await irPara(page, aba);
 
     expect(await page.evaluate(() => window.__xss)).toBeUndefined();
     await expect(page.locator('img[src="x"]')).toHaveCount(0);

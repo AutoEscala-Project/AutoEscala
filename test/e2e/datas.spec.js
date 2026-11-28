@@ -101,7 +101,7 @@ test.describe('Escala por data', () => {
     await voarPeloPedido(page, { aluno: 'Aluno 02', horario: '08:20' });
     await abrirEscala(page);
     await exportarCsv();
-    await irPara(page, 'bi');
+    await irPara(page, 'analise');
     // O exemplo tem dois noturnos (4 h cada no dia) e, na data seguinte, as duas voltas de BH (1 h cada) e o voo de 1 h
     await expect(page.locator('#bi-content .st > div').nth(1)).toContainText('31 h');
     await expect(page.locator('#bi-content .st > div').nth(2)).toContainText('2 dias registrados');

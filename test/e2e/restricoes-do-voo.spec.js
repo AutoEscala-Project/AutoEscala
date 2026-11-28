@@ -300,8 +300,65 @@ test.describe('A gaveta das restrições', () => {
   }
 });
 
-test.describe('O Processamento sem campos: as restrições na gaveta', () => {
-  comPrioridade('o detalhe é só de leitura; "Restrições" abre a gaveta, com a Prioridade', async ({ page }) => {
+test.describe('O Processamento sem campos: as restrições na tela', () => {
+  // linha-fix-polimento-da-tela (Pedro, 28/11): pelo Processamento, as restrições abrem na própria tela, embaixo do pedido
+  // escolhido (no detalhe dele), e não por cima dela; pelo editor do voo (e pelo trilho), a gaveta de sempre. Outro pedido
+  // escolhido, ou outra tela, as fecha
+  test('pelo Processamento, as restrições ficam na tela, embaixo do pedido; pelo editor do voo, na gaveta', async ({ page }) => {
+    await abrir(page, { estado: dia() });
+    await irPara(page, 'proc');
+    await abrirRestricoes(page, 1000);
+    const painel = gavetaDasRestricoes(page);
+    const lugar = () => painel.evaluate(el => ({ naTela: Boolean(el.closest('#det-proc')), posicao: getComputedStyle(el).position, sombra: getComputedStyle(el).boxShadow }));
+    expect(await lugar()).toEqual({ naTela: true, posicao: 'static', sombra: 'none' });
+    await expect(painel).toHaveAttribute('role', 'region');
+    await expect(painel).toHaveAccessibleName('Restrições Aluno 1000');
+    // Embaixo do "Restrições" do detalhe, e a lista continua à vista e escolhível (nada por cima dela)
+    const [botao, caixa] = await Promise.all([page.locator('#det-proc [data-act="restricoes"][data-id="1000"]').boundingBox(), painel.boundingBox()]);
+    expect(caixa.y).toBeGreaterThanOrEqual(botao.y + botao.height);
+    const lista = await page.locator('#proc > li.lista-linha[data-proc="1001_0_1"] .lista-botao').evaluate(b => {
+      b.scrollIntoView({ block: 'nearest' });
+      const r = b.getBoundingClientRect();
+      return b.contains(document.elementFromPoint(r.left + 20, r.top + r.height / 2));
+    });
+    expect(lista).toBe(true);
+    // A mesma gravação de sempre
+    await campoDasRestricoes(page, 'nb').fill('1.5');
+    await campoDasRestricoes(page, 'nb').press('Enter');
+    await expect.poll(async () => (await pedidoGuardado(page, 1000)).nb).toBe(1.5);
+    await expect(painel).toBeVisible();
+    // Outro pedido escolhido: elas fecham (as restrições são do pedido escolhido)
+    await page.locator('#proc > li.lista-linha[data-proc="1001_0_1"] .lista-botao').click();
+    await expect(painel).toBeHidden();
+    // Abertas de novo, e outra tela aberta: fecham
+    await abrirRestricoes(page, 1001);
+    await irPara(page, 'alu');
+    await expect(painel).toBeHidden();
+    // Pelo editor do voo: a gaveta por cima da página, fora da tela
+    await abrirEscala(page);
+    await editarPelaLista(page, '1001_0_1');
+    await restricoesPeloEditor(page, 1001);
+    expect(await lugar()).toEqual({ naTela: false, posicao: 'fixed', sombra: expect.stringContaining('rgba') });
+    await fecharRestricoes(page);
+  });
+
+  for (const largura of [390, 320]) {
+    test(`no celular (${largura} px), pelo Processamento: as restrições embaixo do pedido, sem rolar para o lado, com 44 px para o dedo`, async ({ page }) => {
+      await page.setViewportSize({ width: largura, height: 780 });
+      await abrir(page, { estado: dia() });
+      await irPara(page, 'proc');
+      await abrirRestricoes(page, 1000);
+      const caixa = await gavetaDasRestricoes(page).boundingBox();
+      expect(caixa.width).toBeLessThanOrEqual(largura);
+      expect(await gavetaDasRestricoes(page).evaluate(el => Boolean(el.closest('#det-proc')))).toBe(true);
+      expect(await larguraDaPagina(page)).toBeLessThanOrEqual(largura);
+      const pequenos = await page.evaluate(() => [...document.querySelectorAll('#painel-restricoes select, #painel-restricoes input, #painel-restricoes button')]
+        .filter(el => el.checkVisibility() && el.getBoundingClientRect().height < 44).map(el => el.id || el.dataset.f || el.textContent.trim()));
+      expect(pequenos).toEqual([]);
+    });
+  }
+
+  comPrioridade('o detalhe é só de leitura; "Restrições" abre as restrições, com a Prioridade', async ({ page }) => {
     await abrir(page, { estado: dia() });
     await irPara(page, 'proc');
     await page.locator('#proc > li.lista-linha[data-proc="1000_0_1"] .lista-botao').click();

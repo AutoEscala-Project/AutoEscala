@@ -204,6 +204,46 @@ test.describe('INVAs: a lista', () => {
   });
 
   // As opções acompanham a frota: a habilitação própria que sai de Recursos sai do filtro, também marcada
+  // linha-fix-polimento-da-tela (Pedro, 28/11): a barra de INVAs como a de Pedidos (a busca e "+ Novo instrutor" numa fileira,
+  // o filtro e "Mostrar inativos" na de baixo), e o painel do filtro aberto rola dentro de si na coluna da lista, que continua
+  // à vista e rolando embaixo dele; no celular, a página rola, e nada é cortado
+  test('a barra de INVAs alinhada; o filtro aberto rola dentro de si, e a lista continua à vista e rolando', async ({ page }) => {
+    await abrirComExemplo(page);
+    await irPara(page, 'ins');
+    const caixa = sel => page.locator(sel).boundingBox();
+    const [busca, novo, filtro] = await Promise.all([caixa('#s-ins [data-flt="ins"]'), caixa('#s-ins [data-act="addi"]'), caixa('#flt-ins-hab')]);
+    expect(Math.abs((busca.y + busca.height / 2) - (novo.y + novo.height / 2))).toBeLessThanOrEqual(1);
+    expect(filtro.y).toBeGreaterThanOrEqual(busca.y + busca.height);
+    for (const c of [busca, novo, filtro]) expect(Math.round(c.height)).toBe(36);
+    await page.locator('#flt-ins-hab').click();
+    const painel = page.locator('#flt-ins-hab-painel');
+    await expect(painel).toBeVisible();
+    const medidas = await page.evaluate(() => {
+      const p = document.querySelector('#flt-ins-hab-painel'), l = document.querySelector('#ins'), coluna = document.querySelector('#s-ins [data-regiao="lista"]').getBoundingClientRect();
+      const pr = p.getBoundingClientRect(), lr = l.getBoundingClientRect();
+      return {
+        painelRola: p.scrollHeight > p.clientHeight && getComputedStyle(p).overflowY === 'auto', painelDentro: pr.bottom <= coluna.bottom,
+        listaAbaixo: lr.top >= pr.bottom, listaAlta: lr.height, listaRola: l.scrollHeight > l.clientHeight && getComputedStyle(l).overflowY === 'auto', pagina: document.documentElement.scrollHeight > innerHeight + 1
+      };
+    });
+    expect(medidas).toEqual({ painelRola: true, painelDentro: true, listaAbaixo: true, listaAlta: expect.any(Number), listaRola: true, pagina: false });
+    expect(medidas.listaAlta).toBeGreaterThanOrEqual(120);
+    // A última caixa do painel é alcançada rolando o painel
+    const ultima = painel.locator('input[data-filtro]').last();
+    await ultima.scrollIntoViewIfNeeded();
+    await expect(ultima).toBeInViewport({ ratio: 1 });
+    await ultima.check();
+    await expect(page.locator('#flt-ins-hab')).toHaveClass(/\bcom-marcas\b/);
+    // No celular: o painel inteiro na página (sem a rolagem dele), a página rola, nada para o lado
+    await page.setViewportSize({ width: 390, height: 844 });
+    const celular = await page.evaluate(() => {
+      const p = document.querySelector('#flt-ins-hab-painel');
+      return { rola: p.scrollHeight > p.clientHeight + 1, largura: document.documentElement.scrollWidth };
+    });
+    expect(celular).toEqual({ rola: false, largura: 390 });
+    await expect(painel.locator('input[data-filtro]').first()).toBeVisible();
+  });
+
   test('as opções do filtro das habilitações acompanham a frota: a habilitação própria que sai de Recursos sai do filtro', async ({ page }) => {
     const ins = [instrutor(1, 1, { nm: 'Ana', hab: ['local', 'c172', 'aviao:PR-HAR', 'aviao:PR-VOM'] }), instrutor(2, 1, { nm: 'Bruno', hab: ['local', 'c172'] })];
     await abrir(page, { estado: cenario({ ins }) });

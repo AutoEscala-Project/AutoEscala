@@ -1082,6 +1082,36 @@ test.describe('A página dos pedidos', () => {
     await expect(situacaoNoProcessamento(page, '1001_0_1')).toHaveText(/^Na escala 08:20/);
   });
 
+  // linha-fix-polimento-da-tela (Pedro, 28/11): a barra de Pedidos arrumada (a busca e "+ Novo pedido" numa fileira, "Aprovar
+  // todos" na de baixo, a contagem por último) e os controles da tela do mesmo tamanho: a altura, a letra e o raio de
+  // --ctl-h (css/base.css) nos botões e nos campos, na barra e no formulário; no celular, 44 px
+  for (const largura of [1280, 390]) {
+    test(`a ${largura} px, a barra de Pedidos alinhada, e os botões e os campos do mesmo tamanho`, async ({ page }) => {
+      await page.setViewportSize({ width: largura, height: 900 });
+      await abrirComOsCursos(page, { agenda: [comAprovacao(1, daMaria), comAprovacao(2, { ...daAna, horario: '10:10' })] });
+      const altura = largura < 641 ? 44 : 36;
+      const caixa = sel => page.locator(sel).boundingBox();
+      const [busca, novo, todos, contagem] = await Promise.all([caixa('#s-age [data-flt="age"]'), caixa('#agenda-novo'), caixa('#agenda-aprovar-todos'), caixa('#age-contagem')]);
+      expect(Math.abs((busca.y + busca.height / 2) - (novo.y + novo.height / 2))).toBeLessThanOrEqual(1);
+      expect(novo.x).toBeGreaterThan(busca.x + busca.width);
+      expect(todos.y).toBeGreaterThanOrEqual(busca.y + busca.height);
+      expect(contagem.y).toBeGreaterThanOrEqual(todos.y + todos.height);
+      for (const c of [busca, novo, todos]) expect(Math.round(c.height)).toBe(altura);
+      // O formulário do pedido novo: os campos e os botões com a mesma altura, a mesma letra e o mesmo raio
+      if (largura < 800) await botaoDosPedidos(page, 'novo').click();
+      const medidas = await page.locator('#form-agenda').evaluate(form => [...form.querySelectorAll('select, input, .ag-botoes button')]
+        .filter(el => el.checkVisibility()).map(el => {
+          const e = getComputedStyle(el);
+          return { id: el.id || el.textContent.trim(), altura: Math.round(el.getBoundingClientRect().height), letra: e.fontSize, raio: e.borderTopLeftRadius };
+        }));
+      expect(medidas.length).toBeGreaterThan(8);
+      expect(medidas.filter(m => m.altura !== altura), JSON.stringify(medidas)).toEqual([]);
+      expect(new Set(medidas.map(m => m.letra)).size).toBe(1);
+      expect(new Set(medidas.map(m => m.raio))).toEqual(new Set(['6px']));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(largura);
+    });
+  }
+
   test('"Aprovar todos" aprova só os que a busca mostra', async ({ page }) => {
     await abrirComOsCursos(page, { agenda: [comAprovacao(1, daMaria), comAprovacao(2, { ...daAna, horario: '10:10' }), comAprovacao(3, { ...doAluno1001, horario: '12:40' })] });
     await expect(botaoDosPedidos(page, 'aprovar-todos')).toHaveText('Aprovar todos (3)');
