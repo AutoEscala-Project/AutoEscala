@@ -166,6 +166,10 @@ export function recusaDaData(data, agora = new Date()) {
   return null;
 }
 
+// Quem aprova pela regra (a) da conversão dos pedidos de antes da aprovação (no banco, as migrações 20261129100000 e
+// 20261129100100; aqui, o modo local)
+const PELA_IMPORTACAO = 'importação anterior';
+
 // A conversão dos pedidos de antes da aprovação (a do banco, aprovar_solicitacoes_de_antes_da_aprovacao, para o modo local):
 // cada pedido ganha as colunas da aprovação e da 2ª preferência (vazias), e fica aprovado o que não foi cancelado nem teve
 // a aprovação retirada e (a) foi importado ("importadas" do dia dele: numa data que já passou, sempre; de hoje em diante, só
@@ -180,7 +184,7 @@ export function aprovarAsDeAntesDaAprovacao(lista, diaDe, { hoje, agora }) {
     const linha = { ...vazias, ...s };
     if (linha.cancelada_em || linha.aprovada_em || linha.aprovacao_retirada_em) return linha;
     const { importada, regraA } = pelaImportacao(linha, diaDe, hoje);
-    if (regraA) return { ...linha, aprovada_em: agora, aprovada_por: 'importação anterior' };
+    if (regraA) return { ...linha, aprovada_em: agora, aprovada_por: PELA_IMPORTACAO };
     if (!importada && linha.data >= hoje) return { ...linha, aprovada_em: agora, aprovada_por: linha.registrado_por };
     return linha;
   });
@@ -203,7 +207,7 @@ function pelaImportacao(linha, diaDe, hoje) {
 export function aprovarOsImportadosDeNovo(lista, diaDe, { hoje, agora }) {
   return lista.map(s => {
     if (s.cancelada_em || s.aprovada_em || s.aprovacao_retirada_em) return s;
-    return pelaImportacao(s, diaDe, hoje).regraA ? { ...s, aprovada_em: agora, aprovada_por: 'importação anterior' } : s;
+    return pelaImportacao(s, diaDe, hoje).regraA ? { ...s, aprovada_em: agora, aprovada_por: PELA_IMPORTACAO } : s;
   });
 }
 
@@ -211,6 +215,15 @@ export function aprovarOsImportadosDeNovo(lista, diaDe, { hoje, agora }) {
 // retirada volta a aguardar)
 export const situacaoDaSolicitacao = s => (s.cancelada_em ? 'cancelada' : s.aprovada_em ? 'aprovada' : 'aguardando');
 export const solicitacaoAprovada = s => situacaoDaSolicitacao(s) === 'aprovada';
+
+// Quem aprovou, para a tela (Pedidos e o Processamento). O aprovado pela regra (a) da conversão não teve uma aprovação: o
+// aprovada_em dele é a hora em que a conversão rodou (a publicação, para todos os pedidos de antes, também os de datas que
+// já passaram), e a tela diz isso, sem a hora. O outro: o nome (sem ele, "Operador")
+const aprovadaPelaImportacao = s => solicitacaoAprovada(s) && s.aprovada_por === PELA_IMPORTACAO;
+export const quemAprovou = s => (aprovadaPelaImportacao(s) ? `${PELA_IMPORTACAO} (na publicação)` : s.aprovada_por || 'Operador');
+// "Aprovado por Maria às 11:00" (hora(instante) dá "às 11:00" ou "em 09/11 11:00"); "Aprovado por importação anterior (na
+// publicação)", sem a hora
+export const textoDaAprovacao = (s, hora) => `Aprovado por ${quemAprovou(s)}${aprovadaPelaImportacao(s) ? '' : ` ${hora(s.aprovada_em)}`}`;
 
 // O resumo da data (o cartão Pedidos): os registrados (sem os cancelados), os aprovados e os que aguardam e pedem atenção
 // (pedeAtencao: o pedido que alguém pode aprovar; o do aluno inativo ou fora do cadastro, que Pedidos não aprova, não)
