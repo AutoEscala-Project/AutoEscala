@@ -4,6 +4,7 @@ import { test, comProgresso, expect, abrir, irPara, abrirEscala, lerEscala, camp
   escolherMissaoDoCurso, missaoDoCursoNaAgenda, appPronto, exportar, AMANHA, linhaDoProcessamento, situacaoNoProcessamento, avisoDoProcessamento, entradasDoHistorico, linhasDosPedidos, linhaDaLista, grupoDosPedidos, buscaDosPedidos, aprovarNaLinha,
   escolherPedido, campoDoDetalhe, acaoDoPedido, botaoDosPedidos, avisoDosPedidos, estadoDoFormulario, botaoDoFormulario, medirVazioDoDetalhe, textosDaEscala } from './fixtures.js';
 import { razaoDeContraste } from '../helpers/contraste.js';
+import { semAprovarNaDataAberta, semAprovarEmOutraData, SABADO_AO_MEIO_DIA } from './telas/pedido-sem-aprovar.js';
 import { readFileSync } from 'node:fs';
 import { documentosAtuais } from './supabase-falso.js';
 import { aluno, cenario } from '../helpers/montar.js';
@@ -1177,6 +1178,19 @@ test.describe('A página dos pedidos', () => {
     await aprovarNaLinha(page, id).click();
     await expect(page.locator('#toast-box')).toContainText(/Pedido aprovado: .+ na escala \d\d:\d\d · /);
     await expect.poll(async () => (await diaGuardadoDe(page)).importadas).toEqual([id]);
+  });
+
+  // O Pedro, na prévia: "I am making pedidos sem aprovar and they are not shown as requiring approval" (o roteiro, nos dois
+  // modos: test/e2e/telas/pedido-sem-aprovar.js)
+  test('"Registrar sem aprovar" na data aberta: listado aguardando, com "Aprovar"; o cartão e o trilho o contam; "Aprovar" o aprova', async ({ page }) => {
+    await abrir(page, { estado: comAlunos() });
+    await semAprovarNaDataAberta(page, { dia: '2026-11-11' });
+  });
+
+  test('"Registrar sem aprovar" depois do prazo da data aberta: o aviso de Pedidos e o calendário dizem a data em que ele aguarda, que abre com ele listado; "Aprovar" o aprova', async ({ page, context }) => {
+    await context.clock.setFixedTime(SABADO_AO_MEIO_DIA);
+    await abrir(page, { estado: comAlunos() });
+    await semAprovarEmOutraData(page, { aberta: '2026-11-30', dia: '2026-12-01', rotulo: 'ter 01/12' });
   });
 
   test('a 2ª preferência: desligada até a missão e o recurso; os horários do recurso, sem a 1ª; a que deixa de valer sai, e o app diz', async ({ page }) => {

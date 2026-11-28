@@ -103,7 +103,9 @@ const NOVAS = {
     'A lista de espera vem antes de um pedido que estava em outro horário', 'o 1º dela que couber entra e fica fixo no lugar',
     // A revisão da decisão: o da lista de outro horário também muda de horário, e os da lista que entraram ficam fixos juntos
     'ou na lista de espera de outro horário', 'os dela que entraram nas outras vagas do mesmo cancelamento ficam fixos também',
-    'não põe de volta o voo de um pedido que saiu da escala'],
+    'não põe de volta o voo de um pedido que saiu da escala',
+    // linha-fix-pedido-sem-aprovar: as outras datas com pedidos aguardando aprovação, no alto da lista e no calendário
+    'as outras datas com pedidos aguardando aprovação', 'em amarelo, de hoje em diante, quando algum aguarda aprovação'],
   // A busca sem acentos, quantos aparecem e o "Limpar filtros"; o "Vem" (a data aberta não é sempre hoje); o filtro das
   // habilitações, com várias marcas e a regra ("todas as marcadas"). C: INVAs como lista e detalhe, as faixas ("Pode
   // decolar de … até …"), as pausas ("+ Pausa", "Almoço"), os três turnos, meio dia digitado, a tira, a regra de antes do C

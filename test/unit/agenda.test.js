@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { MIS, ALL_EQ_TYPES } from '../../js/config.js';
 import { HORARIOS_INICIAIS } from '../../js/horarios.js';
 import { prazoDaAgendaPermite, primeiraDataAberta, datasParaRegistrar, disponibilidadeDaSolicitacao, pedidoDaSolicitacao, recursosDaMissao, recursoValido, RECURSO_DO_PEDIDO,
-  situacaoDaSolicitacao, solicitacaoAprovada, resumoDasSolicitacoes, pedidoVoaNoDia, contagemPorDia, motivoSemEntrada,
+  situacaoDaSolicitacao, solicitacaoAprovada, resumoDasSolicitacoes, pedidoVoaNoDia, contagemPorDia, aguardandoNasOutrasDatas, contagemDaLista, motivoSemEntrada,
   opcoesDaSegundaPreferencia, novidadesDasSolicitacoes, temNovidades, textoDasNovidades, agoraEmSaoPaulo, preferenciasDaSolicitacao } from '../../js/agenda.js';
 
 const em = iso => new Date(iso);
@@ -307,11 +307,38 @@ describe('Os pedidos e a aprovação (D2)', () => {
     assert.equal(pedidoVoaNoDia({ stu: [comRegistro(1001)] }, 1), false);
   });
 
-  it('a contagem do trilho: os que aguardam e os aprovados de cada dia, sem domingo', () => {
+  // Os pedidos de cada dia e, deles, os que aguardam a aprovação: o calendário marca o dia que aguarda (o pedido registrado
+  // sem aprovar para outra data que não a aberta não ficava visível em lugar nenhum)
+  it('a contagem do trilho: os pedidos de cada dia e os que aguardam, sem domingo', () => {
     assert.deepEqual(contagemPorDia({ '2026-11-11': { aguardando: 2, aprovadas: 3 }, '2026-11-15': { aguardando: 1, aprovadas: 0 }, '2026-11-12': { aguardando: 0, aprovadas: 1 } }),
-      { '2026-11-11': 5, '2026-11-12': 1 });
+      { '2026-11-11': { pedidos: 5, aguardando: 2 }, '2026-11-12': { pedidos: 1, aguardando: 0 } });
     assert.deepEqual(contagemPorDia({}), {});
     assert.deepEqual(contagemPorDia(null), {});
+  });
+
+  it('contagemDaLista: a da data aberta pelos pedidos dela, sem os cancelados; os que aguardam (também o de aprovação retirada)', () => {
+    const lista = [
+      { id: 1, aprovada_em: null, cancelada_em: null }, { id: 2, aprovada_em: '2026-11-10T15:00:00Z', cancelada_em: null },
+      { id: 3, aprovada_em: null, cancelada_em: '2026-11-10T15:00:00Z' }, { id: 4, aprovada_em: null, aprovacao_retirada_em: '2026-11-10T15:00:00Z', cancelada_em: null }
+    ];
+    assert.deepEqual(contagemDaLista(lista), { pedidos: 3, aguardando: 2 });
+    assert.deepEqual(contagemDaLista([]), { pedidos: 0, aguardando: 0 });
+    assert.deepEqual(contagemDaLista(null), { pedidos: 0, aguardando: 0 });
+  });
+
+  // O pedido registrado sem aprovar para uma data que não é a aberta ("Data do pedido" depois do prazo da aberta: o
+  // sábado depois das 10:00, o dia de semana depois das 13:00): Pedidos diz em que datas há pedidos aguardando aprovação
+  it('aguardandoNasOutrasDatas: de hoje em diante, sem a data aberta e sem os dias sem nenhum aguardando, em ordem', () => {
+    const contagem = {
+      '2026-11-27': { pedidos: 2, aguardando: 2 }, '2026-12-02': { pedidos: 1, aguardando: 1 }, '2026-11-30': { pedidos: 3, aguardando: 1 },
+      '2026-12-01': { pedidos: 4, aguardando: 2 }, '2026-12-03': { pedidos: 2, aguardando: 0 }
+    };
+    assert.deepEqual(aguardandoNasOutrasDatas(contagem, { hoje: '2026-11-28', aberta: '2026-11-30' }),
+      [{ data: '2026-12-01', aguardando: 2 }, { data: '2026-12-02', aguardando: 1 }]);
+    assert.deepEqual(aguardandoNasOutrasDatas(contagem, { hoje: '2026-11-28', aberta: '2026-12-05' }),
+      [{ data: '2026-11-30', aguardando: 1 }, { data: '2026-12-01', aguardando: 2 }, { data: '2026-12-02', aguardando: 1 }]);
+    assert.deepEqual(aguardandoNasOutrasDatas({}, { hoje: '2026-11-28', aberta: '2026-11-30' }), []);
+    assert.deepEqual(aguardandoNasOutrasDatas(null, { hoje: '2026-11-28', aberta: '2026-11-30' }), []);
   });
 
   it('a entrada na hora: só a data aberta, lida e já gravada, com os resultados e os cursos lidos, sem mudança em outro computador', () => {

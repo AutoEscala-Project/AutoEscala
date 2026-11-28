@@ -677,17 +677,26 @@ test.describe('O trilho no celular', () => {
 });
 
 test.describe('Os pedidos de cada dia', () => {
-  test('o número de pedidos de cada dia (sem os cancelados); acima de 99, "99+"', async ({ page, context }) => {
+  // Os que aguardam a aprovação (linha-fix-pedido-sem-aprovar): o dia marcado (aguarda) e dito ao leitor de tela; o dia só
+  // com aprovados, não
+  test('o número de pedidos de cada dia (sem os cancelados), com os que aguardam a aprovação; acima de 99, "99+"', async ({ page, context }) => {
     const servidor = await instalarSupabaseFalso(context, comAluno());
-    servidor.solicitacoes.push(pedido(1, AMANHA), pedido(2, AMANHA), pedido(3, '2026-11-13'), pedido(4, '2026-11-13', { cancelada_em: '2026-11-10T15:00:00.000Z' }),
-      ...Array.from({ length: 100 }, (_, i) => pedido(100 + i, '2026-11-20')));
+    const aprovado = { aprovada_em: '2026-11-10T14:30:00.000Z', aprovada_por: 'Operador de Teste' };
+    servidor.solicitacoes.push(pedido(1, AMANHA), pedido(2, AMANHA, aprovado), pedido(3, '2026-11-13', aprovado), pedido(4, '2026-11-13', { cancelada_em: '2026-11-10T15:00:00.000Z' }),
+      ...Array.from({ length: 100 }, (_, i) => pedido(100 + i, '2026-11-20')), pedido(5, '2026-11-09'));
     await entrar(page, CONTAS.operador);
     await expect(contagemDoDia(page, AMANHA)).toHaveText('2');
+    // Numa data que já passou, o que aguarda não pede mais nada: o dia não é marcado
+    await expect(diaDoCalendario(page, '2026-11-09')).toHaveAccessibleName('segunda-feira, 9 de novembro de 2026: 1 pedido');
+    await expect(diaDoCalendario(page, '2026-11-09')).not.toHaveClass(/\baguarda\b/);
     await expect(contagemDoDia(page, '2026-11-13')).toHaveText('1');
     await expect(contagemDoDia(page, '2026-11-12')).toHaveCount(0);
     await expect(contagemDoDia(page, '2026-11-20')).toHaveText('99+');
-    await expect(diaDoCalendario(page, AMANHA)).toHaveAccessibleName('quarta-feira, 11 de novembro de 2026, amanhã, data aberta: 2 pedidos');
-    await expect(diaDoCalendario(page, '2026-11-20')).toHaveAccessibleName('sexta-feira, 20 de novembro de 2026: 100 pedidos');
+    await expect(diaDoCalendario(page, AMANHA)).toHaveAccessibleName('quarta-feira, 11 de novembro de 2026, amanhã, data aberta: 2 pedidos, 1 aguardando aprovação');
+    await expect(diaDoCalendario(page, AMANHA)).toHaveClass(/\baguarda\b/);
+    await expect(diaDoCalendario(page, '2026-11-13')).toHaveAccessibleName('sexta-feira, 13 de novembro de 2026: 1 pedido');
+    await expect(diaDoCalendario(page, '2026-11-13')).not.toHaveClass(/\baguarda\b/);
+    await expect(diaDoCalendario(page, '2026-11-20')).toHaveAccessibleName('sexta-feira, 20 de novembro de 2026: 100 pedidos, 100 aguardando aprovação');
   });
 
   for (const perfil of ['gestor', 'secretaria']) {
