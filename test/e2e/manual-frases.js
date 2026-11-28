@@ -81,6 +81,8 @@ const NOVAS = {
   processamento: ['Em espera às 08:20 · 1º', 'também o local registrado na lista de espera', 'Atualizar a escala, no aviso do alto',
     'troca a missão do curso que o programa passou', 'Trazer de volta', 'Pôr de volta na escala', 'Recomeçar pelos pedidos: dois cliques',
     'marcada pela barra à esquerda e por “agora”', 'quando ele espera na lista de espera ou não coube', 'a secretaria não vê o Processamento',
+    // O lançamento (docs/LANCAMENTO.md): a pergunta frequente que leva os controles da v1 aos lugares novos
+    'Onde foram a Demanda, o botão de importar os pedidos e as Janelas de operação?', 'O botão que importava os pedidos da agenda virou Atualizar a escala',
     // G1: as restrições do pedido, de onde abrem, o que mostram (o horário exato da agenda, o tipo e o horário contra as
     // limitações, o INVA de Não escalar com desligado) e a regra que solta o voo agendado
     'é a gaveta com o que o app lê para encaixar o pedido na escala',
@@ -96,6 +98,8 @@ const NOVAS = {
     'O pedido escolhido é só de leitura', 'Registrar de novo…', '2ª preferência é outro horário exato', 'O 7º voo local confirmado vale só para a 1ª preferência',
     'Registrar e aprovar', 'Registrar sem aprovar', 'Com Registrar na lista de espera',
     'Com Registrar mesmo assim, o pedido guarda quem confirmou e quando',
+    // O ensaio do lançamento: o aprovado pela conversão dos pedidos de antes não tem a hora de uma aprovação
+    'Aprovado por importação anterior (na publicação), sem a hora',
     // E: o cancelado sai pela conciliação, e a vaga vai ao 1º da lista de espera; o voo que fica diz por quê, e reverter não
     // põe de volta o que saiu (a revisão do E)
     'Cancelar o pedido, ou retirar a aprovação, também se aplica sozinho', 'dá a vaga ao 1º da lista de espera daquele horário', 'fica na escala, e o aviso diz por quê',
@@ -103,7 +107,9 @@ const NOVAS = {
     'A lista de espera vem antes de um pedido que estava em outro horário', 'o 1º dela que couber entra e fica fixo no lugar',
     // A revisão da decisão: o da lista de outro horário também muda de horário, e os da lista que entraram ficam fixos juntos
     'ou na lista de espera de outro horário', 'os dela que entraram nas outras vagas do mesmo cancelamento ficam fixos também',
-    'não põe de volta o voo de um pedido que saiu da escala'],
+    'não põe de volta o voo de um pedido que saiu da escala',
+    // linha-fix-pedido-sem-aprovar: as outras datas com pedidos aguardando aprovação, no alto da lista e no calendário
+    'as outras datas com pedidos aguardando aprovação', 'em amarelo, de hoje em diante, quando algum aguarda aprovação'],
   // A busca sem acentos, quantos aparecem e o "Limpar filtros"; o "Vem" (a data aberta não é sempre hoje); o filtro das
   // habilitações, com várias marcas e a regra ("todas as marcadas"). C: INVAs como lista e detalhe, as faixas ("Pode
   // decolar de … até …"), as pausas ("+ Pausa", "Almoço"), os três turnos, meio dia digitado, a tira, a regra de antes do C

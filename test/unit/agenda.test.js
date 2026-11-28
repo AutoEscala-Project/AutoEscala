@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { MIS, ALL_EQ_TYPES } from '../../js/config.js';
 import { HORARIOS_INICIAIS } from '../../js/horarios.js';
 import { prazoDaAgendaPermite, primeiraDataAberta, datasParaRegistrar, disponibilidadeDaSolicitacao, pedidoDaSolicitacao, recursosDaMissao, recursoValido, RECURSO_DO_PEDIDO,
-  situacaoDaSolicitacao, solicitacaoAprovada, resumoDasSolicitacoes, pedidoVoaNoDia, contagemPorDia, motivoSemEntrada,
-  opcoesDaSegundaPreferencia, novidadesDasSolicitacoes, temNovidades, textoDasNovidades, agoraEmSaoPaulo, preferenciasDaSolicitacao } from '../../js/agenda.js';
+  situacaoDaSolicitacao, solicitacaoAprovada, resumoDasSolicitacoes, pedidoVoaNoDia, contagemPorDia, aguardandoNasOutrasDatas, contagemDaLista, motivoSemEntrada,
+  opcoesDaSegundaPreferencia, novidadesDasSolicitacoes, temNovidades, textoDasNovidades, agoraEmSaoPaulo, preferenciasDaSolicitacao,
+  quemAprovou, textoDaAprovacao, aprovarAsDeAntesDaAprovacao, aprovarOsImportadosDeNovo } from '../../js/agenda.js';
 
 const em = iso => new Date(iso);
 
@@ -287,6 +288,41 @@ describe('Os pedidos e a aprovação (D2)', () => {
     assert.deepEqual([linha(1), aprovada(2), aprovada(3, { cancelada_em: 'x' })].map(solicitacaoAprovada), [false, true, false]);
   });
 
+  // O aprovado pela conversão dos pedidos de antes da aprovação (a regra (a): "importação anterior") tem em aprovada_em a
+  // hora em que a conversão rodou (a publicação), não a de uma aprovação: a tela diz quem, sem a hora. A aprovação de
+  // verdade fica como era: o nome (sem ele, "Operador") e a hora
+  it('quem aprovou: "importação anterior (na publicação)", sem a hora; a aprovação de verdade, com o nome e a hora', () => {
+    const hora = instante => `às ${instante.slice(11, 16)}`;
+    const daImportacao = aprovada(1, { aprovada_por: 'importação anterior' });
+    assert.equal(quemAprovou(daImportacao), 'importação anterior (na publicação)');
+    assert.equal(textoDaAprovacao(daImportacao, hora), 'Aprovado por importação anterior (na publicação)');
+    assert.equal(quemAprovou(aprovada(2, { aprovada_por: 'Maria' })), 'Maria');
+    assert.equal(textoDaAprovacao(aprovada(2, { aprovada_por: 'Maria' }), hora), 'Aprovado por Maria às 14:00');
+    assert.equal(quemAprovou(aprovada(3, { aprovada_por: null })), 'Operador', 'sem o nome, "Operador"');
+    assert.equal(textoDaAprovacao(aprovada(3, { aprovada_por: null }), hora), 'Aprovado por Operador às 14:00');
+    // Só o nome exato da conversão: um operador chamado parecido é uma aprovação de verdade
+    assert.equal(textoDaAprovacao(aprovada(4, { aprovada_por: 'Importação Anterior Silva' }), hora), 'Aprovado por Importação Anterior Silva às 14:00');
+    // O aprovado pela importação e cancelado depois continua sem a hora (o "Aprovado por" do detalhe do Processamento mostra
+    // o cancelado que ainda voa)
+    assert.equal(quemAprovou(aprovada(5, { aprovada_por: 'importação anterior', cancelada_em: '2026-12-02T10:00:00Z' })), 'importação anterior (na publicação)', 'cancelado depois');
+    assert.equal(quemAprovou(aprovada(6, { aprovada_por: 'Maria', cancelada_em: '2026-12-02T10:00:00Z' })), 'Maria', 'a aprovação de verdade, cancelada depois');
+  });
+
+  it('a conversão aprova pela importação com o nome que a tela reconhece; quem anotou (regra (b)) aprova com o nome dele', () => {
+    const v1 = (id, data, extra = {}) => ({ id, data, aluno: 1000 + id, aluno_nome: `Aluno ${1000 + id}`, missao: 'Voo Local', janela: 'horario', horario: '08:20',
+      registrado_por: 'Maria', registrado_em: '2026-11-09T14:00:00Z', cancelada_em: null, excecao: false, ...extra });
+    const dias = { '2026-11-09': { importadas: [1], pedidos: {} }, '2026-11-11': { importadas: [2], pedidos: { 1002: { solicitacao: 2, extra: [] } } } };
+    const diaDe = d => dias[d] || null;
+    const agora = '2026-12-01T12:47:00Z';
+    const [passado, levado, naoImportado] = aprovarAsDeAntesDaAprovacao([v1(1, '2026-11-09'), v1(2, '2026-11-11'), v1(3, '2026-11-11')], diaDe, { hoje: '2026-11-10', agora });
+    const hora = () => 'às 09:47';
+    assert.equal(textoDaAprovacao(passado, hora), 'Aprovado por importação anterior (na publicação)', 'numa data que já passou');
+    assert.equal(textoDaAprovacao(levado, hora), 'Aprovado por importação anterior (na publicação)', 'levado por um registro do dia');
+    assert.equal(textoDaAprovacao(naoImportado, hora), 'Aprovado por Maria às 09:47', 'a regra (b): quem anotou');
+    const [deNovo] = aprovarOsImportadosDeNovo([{ ...v1(2, '2026-11-11'), aprovada_em: null, aprovada_por: null, aprovacao_retirada_em: null }], diaDe, { hoje: '2026-11-10', agora });
+    assert.equal(quemAprovou(deNovo), 'importação anterior (na publicação)', 'a regra (a) de novo (G2)');
+  });
+
   it('o resumo da data: os registrados (sem os cancelados), os que aguardam e os aprovados', () => {
     const lista = [linha(1), linha(2, { excecao: true, aprovada_em: 'x' }), aprovada(3), linha(4, { cancelada_em: 'x' }), aprovada(5, { cancelada_em: 'x', excecao: true })];
     assert.deepEqual(resumoDasSolicitacoes(lista), { registradas: 3, aguardando: 1, aprovadas: 2 });
@@ -307,11 +343,38 @@ describe('Os pedidos e a aprovação (D2)', () => {
     assert.equal(pedidoVoaNoDia({ stu: [comRegistro(1001)] }, 1), false);
   });
 
-  it('a contagem do trilho: os que aguardam e os aprovados de cada dia, sem domingo', () => {
+  // Os pedidos de cada dia e, deles, os que aguardam a aprovação: o calendário marca o dia que aguarda (o pedido registrado
+  // sem aprovar para outra data que não a aberta não ficava visível em lugar nenhum)
+  it('a contagem do trilho: os pedidos de cada dia e os que aguardam, sem domingo', () => {
     assert.deepEqual(contagemPorDia({ '2026-11-11': { aguardando: 2, aprovadas: 3 }, '2026-11-15': { aguardando: 1, aprovadas: 0 }, '2026-11-12': { aguardando: 0, aprovadas: 1 } }),
-      { '2026-11-11': 5, '2026-11-12': 1 });
+      { '2026-11-11': { pedidos: 5, aguardando: 2 }, '2026-11-12': { pedidos: 1, aguardando: 0 } });
     assert.deepEqual(contagemPorDia({}), {});
     assert.deepEqual(contagemPorDia(null), {});
+  });
+
+  it('contagemDaLista: a da data aberta pelos pedidos dela, sem os cancelados; os que aguardam (também o de aprovação retirada)', () => {
+    const lista = [
+      { id: 1, aprovada_em: null, cancelada_em: null }, { id: 2, aprovada_em: '2026-11-10T15:00:00Z', cancelada_em: null },
+      { id: 3, aprovada_em: null, cancelada_em: '2026-11-10T15:00:00Z' }, { id: 4, aprovada_em: null, aprovacao_retirada_em: '2026-11-10T15:00:00Z', cancelada_em: null }
+    ];
+    assert.deepEqual(contagemDaLista(lista), { pedidos: 3, aguardando: 2 });
+    assert.deepEqual(contagemDaLista([]), { pedidos: 0, aguardando: 0 });
+    assert.deepEqual(contagemDaLista(null), { pedidos: 0, aguardando: 0 });
+  });
+
+  // O pedido registrado sem aprovar para uma data que não é a aberta ("Data do pedido" depois do prazo da aberta: o
+  // sábado depois das 10:00, o dia de semana depois das 13:00): Pedidos diz em que datas há pedidos aguardando aprovação
+  it('aguardandoNasOutrasDatas: de hoje em diante, sem a data aberta e sem os dias sem nenhum aguardando, em ordem', () => {
+    const contagem = {
+      '2026-11-27': { pedidos: 2, aguardando: 2 }, '2026-12-02': { pedidos: 1, aguardando: 1 }, '2026-11-30': { pedidos: 3, aguardando: 1 },
+      '2026-12-01': { pedidos: 4, aguardando: 2 }, '2026-12-03': { pedidos: 2, aguardando: 0 }
+    };
+    assert.deepEqual(aguardandoNasOutrasDatas(contagem, { hoje: '2026-11-28', aberta: '2026-11-30' }),
+      [{ data: '2026-12-01', aguardando: 2 }, { data: '2026-12-02', aguardando: 1 }]);
+    assert.deepEqual(aguardandoNasOutrasDatas(contagem, { hoje: '2026-11-28', aberta: '2026-12-05' }),
+      [{ data: '2026-11-30', aguardando: 1 }, { data: '2026-12-01', aguardando: 2 }, { data: '2026-12-02', aguardando: 1 }]);
+    assert.deepEqual(aguardandoNasOutrasDatas({}, { hoje: '2026-11-28', aberta: '2026-11-30' }), []);
+    assert.deepEqual(aguardandoNasOutrasDatas(null, { hoje: '2026-11-28', aberta: '2026-11-30' }), []);
   });
 
   it('a entrada na hora: só a data aberta, lida e já gravada, com os resultados e os cursos lidos, sem mudança em outro computador', () => {

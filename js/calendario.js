@@ -64,14 +64,15 @@ export function paradaDoTab(semanas, { aberta, hoje }) {
 const dataPorExtenso = iso => `${+iso.slice(8, 10)} de ${MESES[+iso.slice(5, 7) - 1]}`;
 
 // O nome do dia para o leitor de tela: a data completa, depois hoje, amanhã, domingo, data aberta ou abrindo, e os pedidos
-export function descricaoDoDia(dia, { hoje, aberta, qtd = 0, abrindo = null }) {
+// (com os que aguardam a aprovação, quando há)
+export function descricaoDoDia(dia, { hoje, aberta, qtd = 0, aguardando = 0, abrindo = null }) {
   const partes = [`${DIAS[diaDaSemana(dia)]}, ${dataPorExtenso(dia)} de ${dia.slice(0, 4)}`];
   if (dia === hoje) partes.push('hoje');
   if (dia === somarDias(hoje, 1)) partes.push('amanhã');
   if (diaDaSemana(dia) === 0) partes.push('domingo: o aeroclube não opera');
   if (dia === abrindo) partes.push('abrindo');
   else if (dia === aberta) partes.push('data aberta');
-  const pedidos = qtd ? `: ${qtd} ${qtd === 1 ? 'pedido' : 'pedidos'}` : '';
+  const pedidos = qtd ? `: ${qtd} ${qtd === 1 ? 'pedido' : 'pedidos'}${aguardando ? `, ${aguardando} aguardando aprovação` : ''}` : '';
   return partes.join(', ') + pedidos;
 }
 

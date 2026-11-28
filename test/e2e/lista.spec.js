@@ -2,7 +2,7 @@
 // seguintes usam: os fixos, os grupos, o cabeçalho que se escolhe, a chave desta data, a ação, o bloco, o apagado, o
 // inativo, o lendo e o falhou, o vazio fixo, as duas vistas juntas no celular) e Alunos, a primeira tela que o usa: o clique
 // que não se perde depois de digitar, as teclas, o endereço, o celular e quem só consulta
-import { test, expect, abrir, irPara, abrirHistorico, appPronto, diaSeguinte, dataAberta, alvosPequenos, larguraDaPagina, semNome, abrirAluno, campoDoAberto, linhaDoAluno, linhaNaLista, detalheDa, abrirNaLista, nomesNaLista } from './fixtures.js';
+import { test, expect, abrir, irPara, abrirHistorico, appPronto, diaSeguinte, dataAberta, alvosPequenos, larguraDaPagina, semNome, abrirAluno, campoDoAberto, linhaDoAluno, linhaNaLista, detalheDa, abrirNaLista, nomesNaLista, caixaDe } from './fixtures.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 
 // A bancada: uma seção da página com a barra, a lista e o detalhe, mostrada no lugar da tela aberta. Os ouvintes da
@@ -605,7 +605,7 @@ test.describe('Alunos no componente: o clique, as teclas e o endereço', () => {
     await abrir(page, { estado: longo });
     await irPara(page, 'alu');
     await abrirAluno(page, 1000);
-    const [titulo, acoes] = await Promise.all(['#det-alu-titulo', '#det-alu .det-acoes'].map(s => page.locator(s).boundingBox()));
+    const [titulo, acoes] = await Promise.all(['#det-alu-titulo', '#det-alu .det-acoes'].map(s => caixaDe(page.locator(s))));
     expect(acoes.y).toBeGreaterThanOrEqual(titulo.y + titulo.height - 1);
     expect(titulo.width).toBeGreaterThanOrEqual(180);
     // Nenhuma palavra partida: cada palavra numa linha só

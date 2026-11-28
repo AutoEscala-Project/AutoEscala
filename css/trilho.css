@@ -103,6 +103,8 @@
   font: 700 10px/16px 'Barlow', sans-serif; background: var(--ac); color: var(--acT);
 }
 #cal .cal-dia.hoje .cal-qtd { background: var(--pn); color: var(--ac); }
+/* O dia com pedidos aguardando aprovação: o número na cor de atenção (a mesma do cartão que pede atenção) */
+#cal .cal-dia.aguarda .cal-qtd, #cal .cal-dia.hoje.aguarda .cal-qtd { background: var(--wa); color: var(--waT); }
 
 /* A linha da data aberta e os avisos dela: o horário (ou "—"), a barra da gravidade, o que é e o porquê */
 #trilho .trilho-avisos { border-top: 1px solid var(--ln); margin-top: 10px; padding-top: 6px; min-width: 0; }

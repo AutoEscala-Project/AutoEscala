@@ -5,7 +5,7 @@
 import {
   test, expect, abrir, abrirComExemplo, abrirOTrilho, mostrarAvisos, entrar, preencherLogin, irPara, abrirHistorico, AMANHA, URL_APP, REGIOES, dataAberta, botaoDoTrilho,
   corpoDoTrilho, botaoDosAvisos, corpoDosAvisos, contagemNosAvisos, relativoDaData, rotuloDaData, trilho, diaDoCalendario, diasDoCalendario, contagemDoDia, paradasDoCalendario, escolherNoCalendario, mudarData, alvosPequenos,
-  larguraDaPagina, semNome, prepararContexto, vigiarErros, avisosDaData, contagemDosAvisos, abrirEscala, aprovar, alternarDisponivel, botaoDaAba, abrirMenuDaConta, linhasDosPedidos
+  larguraDaPagina, semNome, prepararContexto, vigiarErros, avisosDaData, contagemDosAvisos, abrirEscala, aprovar, alternarDisponivel, botaoDaAba, abrirMenuDaConta, linhasDosPedidos, caixaDe
 } from './fixtures.js';
 import { instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { estadoSintetico } from '../helpers/estado.js';
@@ -239,7 +239,7 @@ test.describe('O trilho ao lado', () => {
       await abrirComExemplo(page);
       await expect(page.locator('body')).toHaveAttribute('data-trilho', 'aberto');
       await abrirHistorico(page);
-      const [gaveta, tela] = await Promise.all([page.locator('#historico').boundingBox(), page.locator('main#conteudo').boundingBox()]);
+      const [gaveta, tela] = await Promise.all([caixaDe(page.locator('#historico')), page.locator('main#conteudo').boundingBox()]);
       expect(Math.abs(gaveta.x + gaveta.width - largura), `${largura} px`).toBeLessThanOrEqual(1);
       // A tela fica à vista à esquerda da gaveta em pelo menos metade da largura dela
       expect(gaveta.x - tela.x, `${largura} px`).toBeGreaterThanOrEqual(tela.width / 2);
@@ -251,7 +251,7 @@ test.describe('O trilho ao lado', () => {
       await page.setViewportSize({ width: largura, height: 800 });
       await abrirComExemplo(page);
       await abrirHistorico(page);
-      const [gaveta, lado] = await Promise.all([page.locator('#historico').boundingBox(), trilho(page).boundingBox()]);
+      const [gaveta, lado] = await Promise.all([caixaDe(page.locator('#historico')), trilho(page).boundingBox()]);
       expect(Math.abs(gaveta.x + gaveta.width - (lado.x - 12)), `${largura} px`).toBeLessThanOrEqual(1);
       await diaDoCalendario(page, '2026-11-12').click();
       await expect(dataAberta(page)).toHaveAttribute('data-data', '2026-11-12');
@@ -677,17 +677,26 @@ test.describe('O trilho no celular', () => {
 });
 
 test.describe('Os pedidos de cada dia', () => {
-  test('o número de pedidos de cada dia (sem os cancelados); acima de 99, "99+"', async ({ page, context }) => {
+  // Os que aguardam a aprovação (linha-fix-pedido-sem-aprovar): o dia marcado (aguarda) e dito ao leitor de tela; o dia só
+  // com aprovados, não
+  test('o número de pedidos de cada dia (sem os cancelados), com os que aguardam a aprovação; acima de 99, "99+"', async ({ page, context }) => {
     const servidor = await instalarSupabaseFalso(context, comAluno());
-    servidor.solicitacoes.push(pedido(1, AMANHA), pedido(2, AMANHA), pedido(3, '2026-11-13'), pedido(4, '2026-11-13', { cancelada_em: '2026-11-10T15:00:00.000Z' }),
-      ...Array.from({ length: 100 }, (_, i) => pedido(100 + i, '2026-11-20')));
+    const aprovado = { aprovada_em: '2026-11-10T14:30:00.000Z', aprovada_por: 'Operador de Teste' };
+    servidor.solicitacoes.push(pedido(1, AMANHA), pedido(2, AMANHA, aprovado), pedido(3, '2026-11-13', aprovado), pedido(4, '2026-11-13', { cancelada_em: '2026-11-10T15:00:00.000Z' }),
+      ...Array.from({ length: 100 }, (_, i) => pedido(100 + i, '2026-11-20')), pedido(5, '2026-11-09'));
     await entrar(page, CONTAS.operador);
     await expect(contagemDoDia(page, AMANHA)).toHaveText('2');
+    // Numa data que já passou, o que aguarda não pede mais nada: o dia não é marcado
+    await expect(diaDoCalendario(page, '2026-11-09')).toHaveAccessibleName('segunda-feira, 9 de novembro de 2026: 1 pedido');
+    await expect(diaDoCalendario(page, '2026-11-09')).not.toHaveClass(/\baguarda\b/);
     await expect(contagemDoDia(page, '2026-11-13')).toHaveText('1');
     await expect(contagemDoDia(page, '2026-11-12')).toHaveCount(0);
     await expect(contagemDoDia(page, '2026-11-20')).toHaveText('99+');
-    await expect(diaDoCalendario(page, AMANHA)).toHaveAccessibleName('quarta-feira, 11 de novembro de 2026, amanhã, data aberta: 2 pedidos');
-    await expect(diaDoCalendario(page, '2026-11-20')).toHaveAccessibleName('sexta-feira, 20 de novembro de 2026: 100 pedidos');
+    await expect(diaDoCalendario(page, AMANHA)).toHaveAccessibleName('quarta-feira, 11 de novembro de 2026, amanhã, data aberta: 2 pedidos, 1 aguardando aprovação');
+    await expect(diaDoCalendario(page, AMANHA)).toHaveClass(/\baguarda\b/);
+    await expect(diaDoCalendario(page, '2026-11-13')).toHaveAccessibleName('sexta-feira, 13 de novembro de 2026: 1 pedido');
+    await expect(diaDoCalendario(page, '2026-11-13')).not.toHaveClass(/\baguarda\b/);
+    await expect(diaDoCalendario(page, '2026-11-20')).toHaveAccessibleName('sexta-feira, 20 de novembro de 2026: 100 pedidos, 100 aguardando aprovação');
   });
 
   for (const perfil of ['gestor', 'secretaria']) {

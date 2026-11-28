@@ -132,7 +132,7 @@ describe('Os pedidos por dia e a escala que mudou (ApiClient)', () => {
     const pedidos = [];
     backend.solicitacoesPorDia = async (de, ate) => { pedidos.push([de, ate]); return { '2026-11-11': { aguardando: 1, aprovadas: 2 }, '2026-11-15': { aguardando: 1, aprovadas: 0 } }; };
     backend.listarSolicitacoes = async () => { throw new Error('a lista não é lida'); };
-    assert.deepEqual(await ApiClient.contagemDaAgenda('2026-11-01', '2026-11-30'), { '2026-11-11': 3 });
+    assert.deepEqual(await ApiClient.contagemDaAgenda('2026-11-01', '2026-11-30'), { '2026-11-11': { pedidos: 3, aguardando: 1 } });
     assert.deepEqual(pedidos, [['2026-11-01', '2026-11-30']]);
   });
 

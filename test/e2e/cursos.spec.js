@@ -2,7 +2,7 @@
 // acpm4_cursos). O Administrador inclui, muda, reordena e tira missões; os outros perfis só consultam. Cada alteração
 // grava o curso inteiro (não o cadastro nem o dia) e não entra no histórico da data. Cada aluno tem o curso dele, em
 // Alunos.
-import { test, comProgresso, expect, abrir, irPara, confirmar, abrirEscala, prepararContexto, vigiarErros, preencherLogin, AMANHA, URL_APP, entrar as entrarNoApp, abrirHistorico, appPronto, diaSeguinte, rotuloDaData, alvosPequenos, larguraDaPagina, semNome, campoDoAluno, textoDoProgresso, progressoNaLinha, abrirInstrutor, habilitacaoDoInstrutor } from './fixtures.js';
+import { test, comProgresso, expect, abrir, irPara, confirmar, abrirEscala, prepararContexto, vigiarErros, preencherLogin, AMANHA, URL_APP, entrar as entrarNoApp, abrirHistorico, appPronto, diaSeguinte, rotuloDaData, alvosPequenos, larguraDaPagina, semNome, campoDoAluno, textoDoProgresso, progressoNaLinha, abrirInstrutor, habilitacaoDoInstrutor, caixaDe } from './fixtures.js';
 import { criarSupabaseFalso, documentosAtuais, documentosFase3, CONTAS } from './supabase-falso.js';
 import { aluno, cenario, instrutor, missaoExtra } from '../helpers/montar.js';
 import { IDS } from '../helpers/casos-do-programa.js';
@@ -1229,7 +1229,7 @@ test.describe('Cursos: fases, módulos e quando voar', () => {
     // O nome de uma missão, e um clique no fim do nome de outra: o foco e o cursor ficam onde o clique os pôs
     await pp.locator(`tr[data-missao="${CT01}"] [data-cf="nome"]`).fill('Controle');
     const nomeDaIN01 = pp.locator(`tr[data-missao="${IN01}"] [data-cf="nome"]`);
-    const caixa = await nomeDaIN01.boundingBox();
+    const caixa = await caixaDe(nomeDaIN01);
     await page.mouse.click(caixa.x + caixa.width - 4, caixa.y + caixa.height / 2);
     await expect(nomeDaIN01).toBeFocused();
     await page.keyboard.type(' (revisão)');
