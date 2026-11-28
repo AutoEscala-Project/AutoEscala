@@ -22,6 +22,11 @@ header.topo {
   overflow-x: auto; scrollbar-width: none;
 }
 .topo-nav-lista::-webkit-scrollbar { display: none; }
+/* Na faixa que rola (abaixo de 1240 px), a ponta com mais links escondidos esmaece, para mostrar que há mais
+   (js/views/telas.js: data-mais-antes, data-mais-depois) */
+.topo-nav-lista[data-mais-depois] { mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+.topo-nav-lista[data-mais-antes] { mask-image: linear-gradient(to left, #000 calc(100% - 32px), transparent); }
+.topo-nav-lista[data-mais-antes][data-mais-depois] { mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
 .topo-nav-lista > li { display: flex; flex: none; }
 .topo-nav a {
   position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 3px 10px 0;

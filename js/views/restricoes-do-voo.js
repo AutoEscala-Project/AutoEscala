@@ -175,11 +175,12 @@ function porNoLugar(painel, naTela) {
   }
 }
 // As restrições na tela do Processamento são do pedido escolhido nela: com outro escolhido (o detalhe sem o "Restrições"
-// deste pedido), ou com outra tela aberta, elas fecham
+// deste pedido), com o detalhe fora da vista (no celular, uma vista só: "‹ Processamento" e Voltar levam à lista) ou com
+// outra tela aberta, elas fecham
 export function seguirOPedidoEscolhido() {
   if (!aberta || aberta.daEscala) return;
-  const doPedido = `#det-proc .det [data-act="restricoes"][data-id="${aberta.stuId}"][data-mid="${aberta.mid}"]`;
-  if (telaAbertaAgora() !== 'proc' || !document.querySelector(doPedido)) fecharRestricoes({ devolverFoco: false });
+  const doPedido = document.querySelector(`#det-proc .det [data-act="restricoes"][data-id="${aberta.stuId}"][data-mid="${aberta.mid}"]`);
+  if (telaAbertaAgora() !== 'proc' || !doPedido || !visivel(doPedido)) fecharRestricoes({ devolverFoco: false });
 }
 
 // Abre as restrições do pedido (o aluno e a missão), com o foco no primeiro controle (as dicas "?" não contam): pelo

@@ -40,7 +40,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/5.0.9/jspdf.plugin.autotable.min.js" integrity="sha512-p73fJ+Q5sCDFsEa54+EWEEWYipUV2Dc7L+E+yp6jSud5Ht1zbEqiI3OuatH5EDdDLxnOW/UN+FwBu8l+4klwLQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
-<body data-role="operador">
+<body data-role="operador" data-area="escala">
 <a class="pular" href="#conteudo">Pular para o conteúdo</a>
 
 <!-- Ícones de traço (no lugar de emojis): <svg class="ico"><use href="#i-nome"/></svg> -->
@@ -83,7 +83,7 @@
 <header class="topo" data-regiao="topo">
   <h1 class="topo-marca"><img class="topo-logo" src="img/acpm-aguia.png" alt="" width="64" height="24"><span class="topo-titulo">AutoEscala</span></h1>
   <!-- A navegação das telas (linha-fix-polimento-da-tela): a Escala (a linha de produção, com as etapas do dia embaixo do
-       topo: #/ abre a última etapa aberta), os cadastros, o Rodízio e a Análise. A tela aberta tem o destaque dourado e o
+       topo: #/ abre os Pedidos), os cadastros, o Rodízio e a Análise. A tela aberta tem o destaque dourado e o
        sublinhado; quem cada perfil vê, e o selo de Recursos, vêm de js/views/linha.js -->
   <nav class="topo-nav" id="navegacao" aria-label="Telas">
     <ul class="topo-nav-lista">
@@ -339,7 +339,7 @@
       <p class="h" id="agenda-data"></p>
       <div class="bar lista-barra">
         <span class="lista-busca"><svg class="ico" aria-hidden="true"><use href="#i-busca"/></svg><input type="search" class="flt-ctrl" data-flt="age" placeholder="Buscar aluno…" aria-label="Buscar pedido pelo aluno ou pela missão"></span>
-        <button type="button" class="btn sec lista-novo agenda-acao" id="agenda-novo">+ Novo pedido</button>
+        <button type="button" class="btn lista-novo agenda-acao" id="agenda-novo">+ Novo pedido</button>
         <div class="lista-filtros">
           <button type="button" class="btn edit-only" id="agenda-aprovar-todos" data-act="aprovar-todos" hidden></button>
         </div>
@@ -393,6 +393,13 @@
       <h2>Processamento</h2>
       <div class="bar lista-barra">
         <span class="lista-busca"><svg class="ico" aria-hidden="true"><use href="#i-busca"/></svg><input type="search" class="flt-ctrl" id="flt-proc" data-flt="proc" placeholder="Buscar aluno…" aria-label="Buscar pedido pelo aluno ou pela missão"></span>
+        <div class="menu-mais edit-only">
+          <button class="btn quiet" type="button" id="btn-mais-proc" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-mais-proc">Mais<svg class="ico" aria-hidden="true"><use href="#i-baixo"/></svg></button>
+          <div class="menu-itens" id="menu-mais-proc" role="menu" hidden>
+            <button type="button" role="menuitem" id="proc-recomecar" data-act="recomecar" aria-describedby="proc-recomecar-frase">Recomeçar pelos pedidos</button>
+            <p class="h" id="proc-recomecar-frase" aria-live="polite"></p>
+          </div>
+        </div>
         <!-- Os filtros de vários valores (js/views/filtro-multiplo.js): o painel de cada um abre embaixo dos filtros -->
         <div class="lista-filtros">
           <button type="button" class="btn sec filtro-botao flt-ctrl" id="flt-proc-sit" aria-expanded="false" aria-controls="flt-proc-sit-painel"><svg class="ico" aria-hidden="true"><use href="#i-filtro"/></svg><span class="filtro-resumo">Situação: todas menos canceladas</span><svg class="ico seta" aria-hidden="true"><use href="#i-baixo"/></svg></button>
@@ -401,13 +408,6 @@
           <div class="filtro-painel" id="flt-proc-cur-painel" role="group" aria-label="Filtrar por curso" hidden></div>
           <button type="button" class="btn sec filtro-botao flt-ctrl" id="flt-proc-mis" aria-expanded="false" aria-controls="flt-proc-mis-painel"><span class="filtro-resumo">Todas as missões</span><svg class="ico seta" aria-hidden="true"><use href="#i-baixo"/></svg></button>
           <div class="filtro-painel" id="flt-proc-mis-painel" role="group" aria-label="Filtrar por missão" hidden></div>
-          <div class="menu-mais edit-only">
-            <button class="btn quiet" type="button" id="btn-mais-proc" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-mais-proc">Mais<svg class="ico" aria-hidden="true"><use href="#i-baixo"/></svg></button>
-            <div class="menu-itens" id="menu-mais-proc" role="menu" hidden>
-              <button type="button" role="menuitem" id="proc-recomecar" data-act="recomecar" aria-describedby="proc-recomecar-frase">Recomeçar pelos pedidos</button>
-              <p class="h" id="proc-recomecar-frase" aria-live="polite"></p>
-            </div>
-          </div>
         </div>
         <span class="contagem" id="proc-contagem" role="status"></span>
       </div>
@@ -593,7 +593,7 @@
       Ela passa a contar (na Análise, nas horas dos aviões e no rodízio da data seguinte) quando você altera alguma coisa nela ou baixa o CSV, o PDF ou o Excel.</p>
       <p>A linha, no alto, avisa o que pede atenção: cada cartão tem um número e um estado (feito, pendente, precisa de atenção ou falhou, cada um com o seu símbolo).
       Aberta (o botão no fim dela), ela mostra as tarefas de cada etapa, e cada tarefa leva à tela onde ela se resolve: em Pedidos, os que aguardam aprovação; no Processamento, os aprovados fora da escala; na Escala, as missões que não entraram e os conflitos e avisos.
-      O link de Recursos, no topo, mostra os aviões parados ou perto da revisão de 50 horas (em Recursos, a etiqueta amarela ao lado da matrícula de cada um).</p>
+      O número no link Recursos, no topo, é o de recursos com a etiqueta amarela ao lado da matrícula, em Recursos: os aviões parados ou perto da revisão de 50 horas e os recursos em manutenção ou indisponíveis.</p>
       <p>Embaixo do calendário ficam os avisos da data, primeiro os erros: as missões que não entraram, os conflitos e os outros avisos da escala, os aviões parados ou perto da revisão de 50 horas, os pedidos que aguardam aprovação, os aprovados fora da escala, as últimas novidades dos pedidos (o aviso que some, para ser lido de novo) e o que não foi lido.
       No alto deles, os grupos da escala com dois itens ou mais têm um resumo: quantas missões não entraram (com os nomes), quantos voos estão em conflito e os avisos contados pelo tipo (por exemplo, <i>2 avisos: 1 aluno sem peso · 1 instrutor sem peso</i>; os instrutores sem almoço, <i>1 INVA sem almoço</i>, têm a explicação do glossário).
       O aviso leva à tela onde se resolve, quando você a vê; as horas, os resultados e os cursos que não foram lidos são lidos em <i>Tentar de novo</i>, no alto da página.
@@ -626,7 +626,7 @@
       <h3>As telas</h3>
       <p>A navegação fica no topo, na barra azul com o nome do app: Escala, Alunos, INVAs, Recursos, Cursos, Rodízio e Análise; a tela aberta fica em dourado, sublinhada (no celular, a navegação ocupa uma fileira embaixo da marca e rola para o lado).
       Na Escala, embaixo do topo, a linha segue as etapas do dia, cada uma num cartão: Pedidos, Processamento, Escala e Aprovar; <i>Tarefas</i>, no fim da fileira dos cartões, mostra e esconde as tarefas de cada etapa.
-      O link Escala volta para a última etapa aberta.</p>
+      O link Escala abre os Pedidos, com os que aguardam aprovação.</p>
       <h4>Pedidos</h4>
       <p>Os pedidos de voo da secretaria e dos operadores: a lista dos pedidos da data aberta fica à esquerda, e à direita o pedido escolhido ou, com nada escolhido, o formulário do pedido novo (<i>+ Novo pedido</i> o traz de volta; no celular, ele abre no lugar da lista).
       A lista separa os pedidos por estado: <i>Aguardando aprovação</i>, <i>Aprovados</i> e <i>Cancelados</i> (esmaecidos; o cabeçalho de cada grupo recolhe e abre).

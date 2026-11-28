@@ -40,9 +40,13 @@ section.tela[data-forma="lista-detalhe"] { --lista: clamp(300px, 38%, 480px); }
 /* Sem nada à vista (Recursos, sem inativos; quem só consulta, sem "Aprovar todos"), a fileira não ocupa lugar */
 .lista-filtros:not(:has(> :not([hidden], .filtro-painel))),
 body[data-role="gestor"] .lista-filtros:not(:has(> :not([hidden], .filtro-painel, .edit-only))) { display: none; }
-.lista-filtros > .filtro-botao { flex: 1 1 auto; }
+/* O filtro vai até a borda da fileira (sem o máximo de 24em do filtro das outras barras) */
+.lista-filtros > .filtro-botao { flex: 1 1 auto; max-width: none; }
 .lista-filtros > .filtro-botao .filtro-resumo { flex: 1; text-align: left; }
-.lista-filtros > .menu-mais, .lista-filtros > .lista-inativos { flex: none; }
+.lista-filtros > .menu-mais, .lista-filtros > .lista-inativos, .lista-barra > .menu-mais { flex: none; }
+/* No Processamento, os três filtros com a mesma base: cada um numa fileira na coluna da lista (e no celular), lado a lado
+   e da mesma largura quando a coluna é larga (o "Mais" fica ao lado da busca) */
+#s-proc .lista-filtros > .filtro-botao { flex: 1 1 14em; }
 .lista-barra .contagem { flex: 1 0 100%; }
 /* O painel do filtro aberto, na coluna da lista: rola dentro de si, para a lista continuar à vista embaixo dele */
 /* Os grupos do painel na coluna da lista: colunas do mesmo tamanho, o rótulo inteiro (o texto quebra) */

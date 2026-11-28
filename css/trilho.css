@@ -33,14 +33,17 @@ body:not([data-trilho="recolhido"]) #trilho .trilho-topo { display: none; }
    o botão fica (o mês e as setas saem com a grade) */
 #trilho .trilho-cab { display: flex; align-items: center; gap: 2px; margin-bottom: 6px; }
 #trilho .trilho-mes { flex: 1; min-width: 0; margin: 0; font: 600 16px 'Barlow Semi Condensed', sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#trilho .trilho-cab .x { min-width: 32px; min-height: 32px; display: inline-grid; place-items: center; }
-@media (max-width: 1023px) { #trilho .trilho-cab .x { min-width: 44px; min-height: 44px; } }
-#btn-recolher-trilho { flex: none; margin-left: 4px; }
-@media (min-width: 1024px) { body[data-trilho="recolhido"] #trilho .trilho-cab .x { min-width: 36px; min-height: 36px; } }
+/* As setas e o botão do tamanho dos controles do app (36 px; 44 abaixo de 1024 px), aberto e recolhido */
+#trilho .trilho-cab .x { flex: none; width: 36px; min-height: 36px; padding: 0; display: inline-grid; place-items: center; }
+@media (max-width: 1023px) { #trilho .trilho-cab .x { width: 44px; min-height: 44px; } }
+#btn-recolher-trilho { margin-left: 4px; }
 body[data-trilho="recolhido"] #trilho :is(#cal-mes, #cal-mes-ant, #cal-mes-prox) { display: none; }
 body[data-trilho="recolhido"] #trilho .trilho-cab { margin: 0; }
 body[data-trilho="recolhido"] #btn-recolher-trilho { margin: 0; color: var(--ac); border-color: var(--ac); }
 #trilho .trilho-avisos .trilho-data { margin: 0 0 4px; }
+/* A seta dos avisos vira aos poucos (fora com o movimento reduzido) */
+#btn-avisos .ico { transition: transform .15s; }
+@media (prefers-reduced-motion: reduce) { #btn-avisos .ico { transition: none; } }
 
 /* Recolhido em cima da tela (abaixo de 1024 px): uma linha, a data e os avisos à esquerda e o botão no lugar dele, à direita */
 body[data-trilho="recolhido"] #trilho { display: flex; align-items: center; gap: 8px; }

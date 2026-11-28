@@ -58,7 +58,8 @@ body:not([data-area="escala"]) #linha { display: none; }
 #linha a.tarefa:hover { background: var(--pn2); }
 #linha .tarefa .estado { width: 16px; height: 16px; }
 #linha .tarefa .estado .ico { width: 11px; height: 11px; }
-#linha .tarefa-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* O nome da tarefa quebra em vez de ser cortado (o cartão estreito, no tablet: "aprovados fora da escala" inteiro) */
+#linha .tarefa-nome { min-width: 0; overflow-wrap: break-word; line-height: 1.25; padding-block: 2px; }
 #linha .tarefa-valor { margin-left: auto; font-weight: 600; color: var(--mu); white-space: nowrap; }
 #linha a.tarefa:focus-visible { outline-offset: -2px; }
 
@@ -68,12 +69,23 @@ body:not([data-area="escala"]) #linha { display: none; }
 #linha .linha-alternar .seta { transition: transform .15s; }
 #linha .linha-alternar[aria-expanded="true"] .seta { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { #linha .linha-alternar .seta { transition: none; } }
+/* De 700 a 899 px de linha (o tablet, a janela estreita), o botão desce para uma fileira dele, embaixo dos cartões e à
+   direita: na fileira deles, ele tiraria uns 35 px de cada cartão, e o nome e as tarefas seriam cortados */
+@container linha (min-width: 700px) and (max-width: 899px) {
+  #linha .linha-corpo { flex-wrap: wrap; row-gap: 8px; }
+  #linha .linha-estagios { flex-basis: 100%; }
+  #linha .linha-alternar { margin-left: auto; }
+}
 
 /* Abaixo de 700 px de linha: uma faixa que rola para o lado, com as etapas (o estado e o nome); sem as tarefas, os pontos
    e o botão. Alvos de 44 px */
 @container linha (max-width: 699px) {
   #linha .linha-corpo { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 4px; }
   #linha .linha-corpo::-webkit-scrollbar { display: none; }
+  /* A ponta com mais etapas escondidas esmaece (js/views/telas.js: data-mais-antes, data-mais-depois) */
+  #linha .linha-corpo[data-mais-depois] { mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+  #linha .linha-corpo[data-mais-antes] { mask-image: linear-gradient(to left, #000 calc(100% - 32px), transparent); }
+  #linha .linha-corpo[data-mais-antes][data-mais-depois] { mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
   #linha .linha-estagios { display: flex; flex: none; gap: 4px; background: none; }
   #linha .estagio { border: 0; background: transparent; container-type: normal; }
   #linha .estagio:has(> .estagio-titulo[aria-current="page"]) { border: 0; }

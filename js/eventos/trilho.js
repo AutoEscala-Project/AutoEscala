@@ -95,13 +95,20 @@ $('#cal-mes-ant').onclick = () => mudarMes(-1);
 $('#cal-mes-prox').onclick = () => mudarMes(1);
 
 // A coluna do trilho muda de largura aos poucos (css/casca.css) só depois de um clique no botão: body[data-trilho-animando]
-// até a mudança terminar (a abertura da página e a largura da janela não animam)
+// até a mudança terminar (a abertura da página e a largura da janela não animam). Termina com o fim da transição da própria
+// coluna (o transitionend de um botão ou de uma seta dentro da casca sobe até ela e não conta), ou depois de 400 ms (com o
+// movimento reduzido, nenhuma transição termina)
 let animacao = 0;
 function animarOTrilho() {
   const vez = ++animacao;
+  const casca = $('.casca');
   document.body.dataset.trilhoAnimando = '';
-  const terminar = () => { if (vez === animacao) delete document.body.dataset.trilhoAnimando; };
-  $('.casca').addEventListener('transitionend', terminar, { once: true });
+  const terminar = () => {
+    casca.removeEventListener('transitionend', aoTerminar);
+    if (vez === animacao) delete document.body.dataset.trilhoAnimando;
+  };
+  const aoTerminar = e => { if (e.target === casca && e.propertyName === 'grid-template-columns') terminar(); };
+  casca.addEventListener('transitionend', aoTerminar);
   setTimeout(terminar, 400);
 }
 

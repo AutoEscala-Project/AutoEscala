@@ -49,6 +49,8 @@ $('#painel-restricoes').addEventListener('click', e => {
 // Abertas pelo Processamento, as restrições ficam na tela, embaixo do pedido escolhido: outro pedido escolhido, ou outra
 // tela aberta, as fecha (linha-fix-polimento-da-tela)
 new MutationObserver(seguirOPedidoEscolhido).observe($('#det-proc'), { childList: true, subtree: true });
+// No celular (uma vista só), a lista no lugar do detalhe ("‹ Processamento", Voltar) também as fecha
+new MutationObserver(seguirOPedidoEscolhido).observe($('#s-proc'), { attributes: true, attributeFilter: ['data-vendo'] });
 document.addEventListener('tela-aberta', seguirOPedidoEscolhido);
 // O Esc fecha a gaveta quando ela é a de cima ou tem o foco (js/dom.js); com um diálogo aberto por cima, só o diálogo
 document.addEventListener('keydown', e => {
