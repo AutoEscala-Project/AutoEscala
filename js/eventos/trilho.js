@@ -91,6 +91,12 @@ $('#trilho').addEventListener('click', e => {
   const botao = e.target.closest('.cal-dia');
   if (botao) escolherData(botao.dataset.dia);
 });
+// Um botão fora do calendário que abre uma data ([data-abrir-data]: o aviso de Pedidos das outras datas com pedidos
+// aguardando aprovação) a abre como o dia do calendário: o trilho continua o único que troca a data
+document.addEventListener('click', e => {
+  const botao = e.target instanceof Element && e.target.closest('[data-abrir-data]');
+  if (botao) escolherData(botao.dataset.abrirData);
+});
 $('#cal-mes-ant').onclick = () => mudarMes(-1);
 $('#cal-mes-prox').onclick = () => mudarMes(1);
 
