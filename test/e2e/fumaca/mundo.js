@@ -195,3 +195,23 @@ export async function violacoes(page, fonte, { data = DIA } = {}) {
 export async function conferirInvariantes(page, fonte, opcoes) {
   expect(await violacoes(page, fonte, opcoes), 'as invariantes da escala').toEqual([]);
 }
+
+// ———————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
+// O Operador num dos dois modos, com o mesmo jeito de ler: { o: a página, fonte, pedidos(): os pedidos guardados (no
+// servidor, ou na agenda deste navegador), fechar() }. No compartilhado, servidor também
+
+export const MODOS = ['local', 'compartilhado'];
+export async function abrirOperador({ modo, browser, page, estado = mundo(), pedidos = [], outrosDias = {} }) {
+  if (modo === 'local') {
+    await abrirLocal(page, { estado, agenda: pedidos, outrosDias });
+    return {
+      o: page, fonte: fonteLocal(page), fechar: async () => {},
+      pedidos: () => page.evaluate(() => JSON.parse(localStorage.getItem('acpm4_agenda') || '[]'))
+    };
+  }
+  const servidor = servidorDoMundo({ estado, solicitacoes: pedidos, outrosDias });
+  const conta = await abrirConta(browser, servidor, CONTAS.operador);
+  return { o: conta.page, servidor, fonte: fonteDoServidor(servidor), fechar: () => fecharContas(conta), pedidos: async () => servidor.solicitacoes };
+}
+// O id do pedido (não cancelado) do aluno
+export const idDoPedido = async (operador, alunoId) => (await operador.pedidos()).find(p => p.aluno === alunoId && !p.cancelada_em).id;

@@ -96,3 +96,16 @@ export const contagemDoHistorico = page => page.locator('#log-cnt');
 // As tarefas do cartão de uma etapa na linha ('registrados', 'aguardando', 'aprovados', 'fora-da-escala'): o estado delas
 // ('nenhum', 'atencao', 'feito') e o número
 export const tarefaDaLinha = (page, tarefa) => page.locator(`#linha .tarefa[data-tarefa="${tarefa}"]`);
+
+// As Sugestões do voo (o cancelado, o do conflito): o botão na linha da Lista, a gaveta e "Dar a vaga" ao 1º da lista de
+// espera do horário (N14)
+export const gavetaDasSugestoes = page => page.locator('#painel-reparo');
+export const vagaDaListaDeEspera = page => gavetaDasSugestoes(page).locator('.opcoes-reparo li.espera');
+export async function abrirSugestoes(page, aluno) {
+  await linhaDoVoo(page, aluno).getByRole('button', { name: 'Sugestões' }).click();
+  await expect(gavetaDasSugestoes(page)).toBeVisible();
+}
+export async function darAVaga(page) {
+  await vagaDaListaDeEspera(page).getByRole('button', { name: 'Dar a vaga' }).click();
+  await expect(gavetaDasSugestoes(page)).toBeHidden();
+}

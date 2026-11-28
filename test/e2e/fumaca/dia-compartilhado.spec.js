@@ -8,7 +8,7 @@ import {
   atualizarAEscala, situacaoNoProcessamento, contagemDoProcessamento, abrirEscala, aprovar, botaoReabrir, exportar, abrirHistorico, entradasDoHistorico, confirmar
 } from '../fixtures.js';
 import { avisosDoApp, lerVoos } from '../telas/operacao.js';
-import { DIA, CONTAS, mundo, pedido, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, comHistorico, conferirInvariantes } from './mundo.js';
+import { CONTAS, mundo, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, comHistorico, conferirInvariantes } from './mundo.js';
 
 test.describe('Fumaça: o dia no modo compartilhado', () => {
   test('(1) o dia do zero: a Secretaria registra, o Operador aprova, cancela, atualiza a escala, aprova a data e exporta', async ({ browser }) => {
@@ -106,4 +106,3 @@ test.describe('Fumaça: o dia no modo compartilhado', () => {
   });
 });
 
-export { pedido };
