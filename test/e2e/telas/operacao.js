@@ -4,10 +4,15 @@
 // diálogo do Cancelado e do Atrasado), os campos do editor do voo e do "+ Agendar voo"
 import { expect } from '@playwright/test';
 import { abrirEscala } from './escala.js';
+import { irPara, mostrarAvisos } from './casca.js';
+import { linhasDoProcessamento } from './processamento.js';
+import { campoDaAgenda, botaoDoFormulario, escolherPedido, acaoDoPedido } from './pedidos.js';
 
 // Os voos da Lista (a vista Lista da Escala aberta), um por aluno: a turma de Ground repete o horário, a missão, o recurso e
-// o INVA da primeira linha dela. { fKey, a, b, inicio, fim, aluno, missao, recurso, tipo, instrutor, status, conflito,
-// fixo, cancelado }. Os minutos a e b saem do texto da linha ("08:20–09:20"). A Escala abre na Lista antes, se preciso
+// o INVA da primeira linha dela. { fKey, a, b, inicio, fim, aluno, missao, recurso, tipo, instrutor, status, detalhe,
+// ea, eb, conflito, fixo, cancelado }. Os minutos a e b saem do texto da linha ("08:20–09:20"), o horário da escala; ea e eb,
+// o intervalo efetivo: o do atraso (o detalhe "nova decolagem 10:40" do Atrasado, que fica no Em Voo e no Pousou), com a
+// mesma duração; sem ele, a e b. A Escala abre na Lista antes, se preciso
 export async function lerVoos(page) {
   if (!await page.locator('#out .tabela-escala').isVisible()) await abrirEscala(page);
   return page.locator('#out').evaluate(out => {
@@ -25,10 +30,16 @@ export async function lerVoos(page) {
         aluno: texto(tr.querySelector('.c-aluno b')),
         status: status ? status.value : texto(tr.querySelector('.c-status')),
         fKey: ins ? ins.dataset.fkey : tirar ? `${tirar.dataset.id}_${tirar.dataset.mid}_1` : null,
-        cancelado: tr.classList.contains('st-Cancelado')
+        cancelado: tr.classList.contains('st-Cancelado'),
+        detalhe: texto(tr.querySelector('.st-detalhe'))
+      };
+      const efetivo = v => {
+        const [, nova] = ['Atrasado', 'Em Voo', 'Pousou'].includes(v.status) && v.detalhe.match(/nova decolagem (\d\d:\d\d)/) || [];
+        return nova ? { ea: minutos(nova), eb: minutos(nova) + (v.b - v.a) } : { ea: v.a, eb: v.b };
       };
       if (tr.classList.contains('membro') && grupo) {
-        voos.push({ ...grupo, ...base });
+        const v = { ...grupo, ...base };
+        voos.push({ ...v, ...efetivo(v) });
         continue;
       }
       const hr = tr.querySelector('.c-hr');
@@ -46,7 +57,8 @@ export async function lerVoos(page) {
         fixo: Boolean(hr.querySelector('.fixo'))
       };
       if (grupo.b < grupo.a) grupo.b += 1440;
-      voos.push({ ...grupo, ...base });
+      const v = { ...grupo, ...base };
+      voos.push({ ...v, ...efetivo(v) });
     }
     return voos;
   });
@@ -131,4 +143,101 @@ export const textoDoConflito = page => page.locator('#aviso-sync-texto');
 export async function fecharHistorico(page) {
   await page.locator('#btn-fechar-historico').click();
   await expect(page.locator('#historico')).toBeHidden();
+}
+
+// ———————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
+// As outras leituras da operação: o mapa da Escala, o Processamento e os avisos da data no trilho, como dados
+
+// O mapa da Escala numa vista ('eq', Por recurso, ou 'ins', Por instrutor): uma linha por recurso (chave: a matrícula; a
+// Sala Ground, SALA-GROUND) ou por INVA (chave: o id), com o rótulo, se está em manutenção, e as barras dos voos: { chave
+// (a do voo: o fKey, ou a da turma), a, b, inicio, fim, t1, t2 (as duas linhas da barra), status (a classe: Pendente,
+// Cancelado, Atrasado, EmVoo, Pousou…) }. A Escala fica na vista pedida (quem chama volta à Lista, se precisar)
+export async function lerMapa(page, vista) {
+  await abrirEscala(page, { vista });
+  return page.locator('#out').evaluate(out => {
+    const minutos = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+    const texto = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+    return [...out.querySelectorAll('.tl-row')].map(row => ({
+      chave: row.dataset.r ?? row.dataset.ins ?? null,
+      rotulo: texto(row.querySelector('.tl-lbl span')),
+      manutencao: row.classList.contains('tl-manutencao'),
+      barras: [...row.querySelectorAll('.tl-bar')].map(barra => {
+        const t1 = texto(barra.querySelector('.tl-bar-t1')), t2 = texto(barra.querySelector('.tl-bar-t2'));
+        const [, de, ate] = t1.match(/(\d\d:\d\d)–(\d\d:\d\d)/) || [];
+        const a = de ? minutos(de) : null;
+        let b = ate ? minutos(ate) : null;
+        if (b !== null && b < a) b += 1440;
+        return { chave: barra.dataset.pop, a, b, inicio: de, fim: ate, t1, t2, status: ((barra.className.match(/\btl-st-(\S+)/) || [])[1]) || '' };
+      })
+    }));
+  });
+}
+
+// O Processamento como dados (a tela abre antes): uma linha por pedido da data e por voo sem pedido, { chave (o fKey do
+// voo, ou "p:<id>" do pedido sem voo), nome, situacao (a terceira linha: "Na escala 08:20–09:20 · PP-LJV · Instrutor 01",
+// "Em espera às 08:20 · 1º", "Não coube na escala: …", "Aguardando aprovação", "Cancelado por …"), apagado }
+export async function lerProcessamento(page) {
+  await irPara(page, 'proc');
+  await expect(linhasDoProcessamento(page).first()).toBeAttached();
+  return linhasDoProcessamento(page).evaluateAll(lis => lis.map(li => ({
+    chave: li.dataset.proc,
+    nome: (li.querySelector('.lista-titulo') || {}).textContent || '',
+    situacao: ((li.querySelector('.lista-l3') || {}).textContent || '').replace(/\s+/g, ' ').trim(),
+    apagado: li.classList.contains('apagado')
+  })));
+}
+
+// Os avisos da data no trilho como dados (também com o trilho recolhido): { grupo (os da escala: 'erros', 'conflitos',
+// 'avisos'…; os outros, ''), gravidade, texto (o nome e o porquê), reparo (o fKey do "Sugestões" do item, ou null) }
+export const lerAvisos = page => page.locator('#avisos-da-data > li').evaluateAll(lis => lis.map(li => ({
+  grupo: li.dataset.grupo || '',
+  gravidade: li.dataset.gravidade || '',
+  texto: ((li.querySelector('.aviso-corpo') || {}).textContent || '').replace(/\s+/g, ' ').trim(),
+  reparo: (li.querySelector('[data-reparo]') || { dataset: {} }).dataset.reparo || null
+})));
+
+// As Sugestões do conflito de um voo (pelo fKey), pelo "Sugestões" do item dele nos avisos da data; as opções da gaveta
+// (o texto de cada uma); aplicar a que tem o texto dado (a que pede a confirmação: o primeiro clique arma, o segundo aplica)
+export async function abrirSugestoesDoConflito(page, fKey) {
+  await mostrarAvisos(page);
+  await page.locator(`#avisos-da-data [data-reparo="${fKey}"]`).click();
+  await expect(gavetaDasSugestoes(page)).toBeVisible();
+}
+export const opcoesDasSugestoes = page => gavetaDasSugestoes(page).locator('.opcoes-reparo li');
+export async function aplicarSugestao(page, texto) {
+  const opcao = opcoesDasSugestoes(page).filter({ hasText: texto }).first();
+  const botao = opcao.getByRole('button', { name: /^(Aplicar|Aplicar mesmo assim|Confirmei com o aluno)$/ });
+  await botao.click();
+  if (await gavetaDasSugestoes(page).isVisible() && await botao.isVisible()) await botao.click();
+  await expect(gavetaDasSugestoes(page)).toBeHidden();
+}
+// "Cancelar o voo" nas Sugestões: o diálogo do status, já com o motivo do conflito marcado; motivo: outro, para marcar
+export async function cancelarPelasSugestoes(page, { motivo = null } = {}) {
+  await opcoesDasSugestoes(page).last().getByRole('button', { name: 'Cancelar o voo' }).click();
+  await expect(gavetaDasSugestoes(page)).toBeHidden();
+  const dialogo = dialogoDoStatus(page);
+  await expect(dialogo).toBeVisible();
+  if (motivo) await dialogo.getByLabel(motivo, { exact: true }).check();
+  const marcado = await dialogo.locator('input[name="motivo"]:checked').evaluate(r => r.value);
+  await dialogo.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(dialogo).toBeHidden();
+  return marcado;
+}
+
+// O prazo da data escolhida no formulário dos pedidos ("Pedidos para … até … às 13:00", "Prazo encerrado para …") e as
+// datas que o campo "Data do pedido" oferece (as ISO)
+export const prazoDaAgenda = page => page.locator('#agenda-prazo');
+export const datasDoFormulario = page => campoDaAgenda(page, 'data').locator('option').evaluateAll(os => os.map(o => o.value));
+
+// "Registrar de novo…" do pedido escolhido em outra data: o formulário vem preenchido com o pedido; a data muda, o "Por"
+// é o dado, e botao registra ('aprovar': "Registrar e aprovar"; 'sem-aprovar'; 'excecao')
+export async function registrarDeNovo(page, pedidoId, data, { por = 'Coordenação', botao = 'aprovar' } = {}) {
+  await escolherPedido(page, pedidoId);
+  await acaoDoPedido(page, 'repetir').click();
+  await expect(campoDaAgenda(page, 'aluno')).toBeFocused();
+  const horario = await campoDaAgenda(page, 'horario').inputValue();
+  await campoDaAgenda(page, 'data').selectOption(data);
+  if (await campoDaAgenda(page, 'horario').inputValue() !== horario) await campoDaAgenda(page, 'horario').selectOption(horario);
+  await campoDaAgenda(page, 'por').fill(por);
+  await botaoDoFormulario(page, botao).click();
 }

@@ -1,8 +1,12 @@
 // O mundo dos testes de fumaça: um dia de operação de tamanho real (dezenas de alunos, a frota inteira, 40 INVAs, o PP
 // com o programa), aberto no modo local (o localStorage deste navegador) ou no compartilhado (o servidor Supabase falso,
 // com duas contas: a Secretaria que registra e o Operador que aprova), e as invariantes que valem depois de cada passo:
-// nenhum aluno em dois voos ao mesmo tempo, nenhum recurso ou INVA em dois voos ao mesmo tempo, nenhum voo fora das faixas
-// do INVA ou tocando uma pausa, os pinos no lugar, e o Histórico com uma entrada a mais para cada gravação.
+// nenhum aluno em dois voos ao mesmo tempo, nenhum recurso ou INVA em dois voos ao mesmo tempo (no horário da escala, e
+// no efetivo do atraso só com o aviso "Atraso: …"), nenhum voo fora das faixas do INVA ou tocando uma pausa (conferido nos
+// dados gravados da data, sem a regra do app), os pinos no lugar, o mapa (Por recurso e Por instrutor) igual à Lista, cada
+// conflito uma vez nos avisos e nenhum num voo cancelado, cada pedido aprovado voando, esperando ou fora com o porquê (e
+// nenhum que aguarda ou foi cancelado voando), e cada gravação do dia com a entrada dela no Histórico (contadas uma a uma:
+// as gravações que o servidor falso recebe, ou as do localStorage)
 // O relógio das páginas é o de test/e2e/fixtures.js: ter 10/11/2026 12:00; a data aberta é amanhã, qua 11/11
 import { expect } from '@playwright/test';
 import { AMANHA, prepararContexto, vigiarErros, entrar, appPronto, abrirEscala } from '../fixtures.js';
@@ -11,8 +15,7 @@ import { estadoSintetico } from '../../helpers/estado.js';
 import { aluno } from '../../helpers/montar.js';
 import { cursosIniciais, novoCurso } from '../../../js/programa.js';
 import { MODELOS } from '../../../js/modelos-de-curso.js';
-import { faixasDe, disponivelPara } from '../../../js/disponibilidade.js';
-import { lerVoos } from '../telas/operacao.js';
+import { lerVoos, lerMapa, lerProcessamento, lerAvisos } from '../telas/operacao.js';
 
 export { CONTAS };
 export const DIA = AMANHA;
@@ -86,17 +89,43 @@ export async function abrirLocal(page, { estado = mundo(), agenda = [], outrosDi
     if (localStorage.getItem('acpm4_cadastro')) return;
     for (const [chave, valor] of Object.entries(JSON.parse(json))) localStorage.setItem(chave, typeof valor === 'string' ? valor : JSON.stringify(valor));
   }, JSON.stringify(docs));
+  await page.addInitScript(registrarEscritasLocais);
   await page.goto(url);
   await appPronto(page);
+}
+
+// As gravações deste navegador contadas desde o primeiro carregamento (o teste que abre o app sem abrirLocal chama antes)
+export const contarGravacoesLocais = page => page.addInitScript(registrarEscritasLocais);
+
+// As gravações deste navegador, na ordem (window.__escritas, desde o carregamento da página): { tipo: 'dia', data } (o dia
+// de uma data), { tipo: 'historico', data } (uma entrada do Histórico, a data dela) e { tipo: <a chave sem acpm4_> } (o
+// cadastro, a agenda, os cursos…). Só as que o armazenamento aceitou
+function registrarEscritasLocais() {
+  if (window.__escritas) return;
+  const escritas = [];
+  Object.defineProperty(window, '__escritas', { value: escritas });
+  const original = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (chave, valor) {
+    original.call(this, chave, valor);
+    if (this !== window.localStorage) return;
+    const dia = /^acpm4_dia_(\d{4}-\d{2}-\d{2})$/.exec(chave);
+    if (dia) escritas.push({ tipo: 'dia', data: dia[1] });
+    else if (chave === 'acpm4_historico') {
+      let data;
+      try { data = JSON.parse(valor).at(-1).data; } catch { data = null; }
+      escritas.push({ tipo: 'historico', data });
+    } else if (chave.startsWith('acpm4_')) escritas.push({ tipo: chave.slice('acpm4_'.length) });
+  };
 }
 
 // ———————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
 // O modo compartilhado: um servidor, um navegador (contexto) por conta
 
-export function servidorDoMundo({ estado = mundo(), solicitacoes = [], outrosDias = {} } = {}) {
+// agora: o relógio do servidor (o prazo da agenda; o padrão, o das páginas); servidor.acertarRelogio o muda depois
+export function servidorDoMundo({ estado = mundo(), solicitacoes = [], outrosDias = {}, agora } = {}) {
   const docs = documentosAtuais(estado, DIA);
   for (const [data, outro] of Object.entries(outrosDias)) docs.dias[data] = documentosAtuais(outro, data).dias[data];
-  const servidor = criarSupabaseFalso({ ...docs, cursos: cursosDoMundo() });
+  const servidor = criarSupabaseFalso({ ...docs, cursos: cursosDoMundo(), ...(agora ? { agora: new Date(agora) } : {}) });
   servidor.solicitacoes.push(...solicitacoes);
   return servidor;
 }
@@ -120,43 +149,123 @@ export async function fecharContas(...contas) {
 }
 
 // ———————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
-// O que está gravado: o dia e o cadastro (no localStorage deste navegador, ou no servidor) e o tamanho do Histórico
+// O que está gravado: o dia e o cadastro (no localStorage deste navegador, ou no servidor), os pedidos, o tamanho do
+// Histórico e as gravações, na ordem (registro: { tipo: 'dia' | 'historico' | …, data }; no servidor, as chamadas que ele
+// atendeu: 2xx)
 
 export const fonteLocal = page => ({
   dia: (data = DIA) => page.evaluate(d => JSON.parse(localStorage.getItem(`acpm4_dia_${d}`) || 'null'), data),
   cadastro: () => page.evaluate(() => JSON.parse(localStorage.getItem('acpm4_cadastro'))),
-  historico: () => page.evaluate(() => JSON.parse(localStorage.getItem('acpm4_historico') || '[]').length)
+  historico: () => page.evaluate(() => JSON.parse(localStorage.getItem('acpm4_historico') || '[]').length),
+  pedidos: () => page.evaluate(() => JSON.parse(localStorage.getItem('acpm4_agenda') || '[]')),
+  registro: () => page.evaluate(() => (window.__escritas || []).slice())
 });
+// As funções do servidor que gravam alguma coisa (a vigia, as leituras, a contagem do calendário e o painel não)
+export const FUNCOES_QUE_GRAVAM = ['salvar_dia', 'salvar_documento', 'registrar_historico', 'importar_historico', 'registrar_solicitacao', 'cancelar_solicitacao',
+  'aprovar_solicitacoes', 'retirar_aprovacao_da_solicitacao', 'registrar_resultado', 'salvar_curso', 'importar_cursos', 'salvar_dados_pessoais', 'criar_conta', 'excluir_conta'];
+const TIPO_NO_REGISTRO = { salvar_dia: 'dia', registrar_historico: 'historico', salvar_documento: 'cadastro' };
 export const fonteDoServidor = servidor => ({
   dia: async (data = DIA) => (servidor.dias.get(data) || { conteudo: null }).conteudo,
   cadastro: async () => servidor.banco.get('cadastro').conteudo,
-  historico: async () => servidor.historico.length
+  historico: async () => servidor.historico.length,
+  pedidos: async () => servidor.solicitacoes,
+  registro: async () => servidor.requisicoes.filter(r => FUNCOES_QUE_GRAVAM.includes(r.funcao) && r.status >= 200 && r.status < 300)
+    .map(r => ({ tipo: TIPO_NO_REGISTRO[r.funcao] || r.funcao, data: r.data }))
 });
 
-// Uma gravação: o passo (acao) e o Histórico com pelo menos uma entrada a mais depois dele
-export async function comHistorico(fonte, acao) {
+// Cada gravação do dia nas gravações dadas tem a entrada dela no Histórico, da mesma data, depois dela (cada entrada conta
+// para uma gravação só, a primeira que ainda não tem a sua): vazia, todas têm; senão, a frase do que falta
+function gravacoesSemHistorico(eventos) {
+  const usadas = new Set();
+  const faltam = [];
+  eventos.forEach((e, i) => {
+    if (e.tipo !== 'dia') return;
+    const j = eventos.findIndex((h, k) => k > i && !usadas.has(k) && h.tipo === 'historico' && h.data === e.data);
+    if (j < 0) faltam.push(`a gravação nº ${i + 1} (o dia ${e.data}) sem a entrada no Histórico`);
+    else usadas.add(j);
+  });
+  return faltam;
+}
+
+// Uma alteração do operador (acao): ela grava o dia ao menos uma vez, e cada gravação do dia deixa a entrada dela no
+// Histórico (contadas uma a uma, nas gravações que o servidor recebeu ou o localStorage aceitou). entradas: quantas
+// entradas a mais, exatamente (sem ela, ao menos uma por gravação)
+export async function comHistorico(fonte, acao, { entradas = null } = {}) {
+  const inicio = (await fonte.registro()).length;
   const antes = await fonte.historico();
   await acao();
-  await expect.poll(() => fonte.historico(), { message: 'a gravação deve deixar uma entrada no Histórico' }).toBeGreaterThan(antes);
+  await expect.poll(async () => {
+    const eventos = (await fonte.registro()).slice(inicio);
+    if (!eventos.some(e => e.tipo === 'dia')) return ['nenhuma gravação do dia'];
+    return gravacoesSemHistorico(eventos);
+  }, { message: 'cada gravação do dia deve deixar a sua entrada no Histórico' }).toEqual([]);
+  if (entradas !== null) await expect.poll(() => fonte.historico(), { message: `${entradas} entradas a mais no Histórico` }).toBe(antes + entradas);
+}
+
+// Uma gravação só no pedido (registrar sem aprovar, cancelar o pedido que ainda não estava no dia): o pedido é gravado (no
+// servidor, uma chamada da função dada que deu certo; neste navegador, a agenda), e o dia, não; nem o Histórico (o pedido
+// guarda quem fez e quando: aprovada_por, cancelada_por)
+export async function soNoPedido(fonte, acao, funcao) {
+  const inicio = (await fonte.registro()).length;
+  const antes = await fonte.historico();
+  await acao();
+  await expect.poll(async () => (await fonte.registro()).slice(inicio).some(e => e.tipo === funcao || e.tipo === 'agenda'), { message: `o pedido gravado (${funcao})` }).toBe(true);
+  expect((await fonte.registro()).slice(inicio).filter(e => e.tipo === 'dia' || e.tipo === 'historico'), 'o dia e o Histórico não mudam').toEqual([]);
+  expect(await fonte.historico()).toBe(antes);
+}
+
+// Um passo que só lê (a vigia, a consulta do Gestor ou da TV, as exportações): nenhuma gravação, nenhuma entrada a mais no
+// Histórico. A conferência roda no fim do passo e de novo depois de o app ter tido a chance de gravar (o próximo pedido
+// que a página faz ao servidor, ou ao localStorage, já teria aparecido)
+export async function semGravacoes(fonte, acao) {
+  const inicio = (await fonte.registro()).length;
+  const antes = await fonte.historico();
+  await acao();
+  expect((await fonte.registro()).slice(inicio), 'um passo que só lê não grava nada').toEqual([]);
+  expect(await fonte.historico(), 'nem deixa entradas no Histórico').toBe(antes);
 }
 
 // ———————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
-// As invariantes da escala à vista (a Lista da Escala) contra o que está gravado
+// As invariantes da escala à vista (a Lista e o mapa da Escala, os avisos da data) contra o que está gravado
 
 const sobrepoe = (x, y) => x.a < y.b && y.a < x.b;
 const minutos = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const INICIO_DAS_FAIXAS = 6 * 60 + 30;
 
-// As violações (uma frase cada; vazia: tudo certo). A escala é lida da Lista (abre a Escala na Lista). Os voos cancelados
-// não ocupam ninguém; o voo que o app marca "em conflito" é mostrado como tal ao operador e fica fora das conferências de
-// sobreposição e das faixas (ele já avisa). A volta do Noturno de ontem ocupa o aluno, o avião e o INVA até "livres às"
-export async function violacoes(page, fonte, { data = DIA } = {}) {
+// Por que o INVA (o que está gravado na data para ele: { on, faixas, pausas, aw }) não pode dar o voo [a, b): null, pode.
+// A regra do C conferida nos dados, sem o código do app: ele vem; o voo começa numa faixa [de, ate) (o que começa antes das
+// 06:30 começa às 06:30; o que termina até lá não pede faixa) e não toca nenhuma pausa. Sem as faixas gravadas, só o aw
+// todo marcado (ou nenhum) vale o dia inteiro
+function foraDasFaixas(gravado, a, b) {
+  if (!gravado) return null;
+  if (gravado.on === false) return 'o INVA não vem na data';
+  const inicio = Math.max(a, INICIO_DAS_FAIXAS);
+  if (b <= inicio) return null;
+  let faixas = gravado.faixas;
+  if (!Array.isArray(faixas)) {
+    if (Array.isArray(gravado.aw) && !gravado.aw.every(v => v === true)) return 'a data não tem as faixas do INVA (só o aw)';
+    faixas = [{ de: INICIO_DAS_FAIXAS, ate: 24 * 60 }];
+  }
+  const texto = l => l.map(f => `${hm(f.de)}–${hm(f.ate)}`).join(', ');
+  if (!faixas.some(f => f.de <= inicio && inicio < f.ate)) return `começa fora das faixas (${texto(faixas)})`;
+  const pausa = (gravado.pausas || []).find(p => a < p.ate && p.de < b);
+  return pausa ? `toca a pausa ${texto([pausa])}` : null;
+}
+
+// As violações (uma frase cada; vazia: tudo certo). A escala é lida da Lista (abre a Escala na Lista) e do mapa (as duas
+// vistas, de volta à Lista no fim; mapa: false não lê o mapa). Os voos cancelados não ocupam ninguém; o voo que o app marca
+// "em conflito" é mostrado como tal ao operador e fica fora das conferências de sobreposição e das faixas (ele já avisa: o
+// aviso dele é conferido). A volta do Noturno de ontem ocupa o aluno, o avião e o INVA até "livres às"
+export async function violacoes(page, fonte, { data = DIA, mapa = true } = {}) {
   await abrirEscala(page);
   const voos = await lerVoos(page);
+  const avisos = await lerAvisos(page);
   const [dia, cadastro] = [await fonte.dia(data), await fonte.cadastro()];
   const insPorNome = new Map(cadastro.ins.map(x => [x.nm, x]));
   const ativos = voos.filter(v => !v.cancelado).map(v => {
     const volta = v.missao.match(/volta de BH · livres às (\d\d:\d\d)/);
-    return volta ? { ...v, b: minutos(volta[1]), volta: true } : v;
+    return volta ? { ...v, b: minutos(volta[1]), eb: minutos(volta[1]), volta: true } : v;
   });
   const limpos = ativos.filter(v => !v.conflito);
   const erros = [];
@@ -174,13 +283,25 @@ export async function violacoes(page, fonte, { data = DIA } = {}) {
   pares(limpos, v => v.aluno, 'aluno');
   pares(unicos.filter(v => v.recurso !== 'Sala Ground'), v => v.recurso, 'recurso');
   pares(unicos, v => v.instrutor, 'INVA');
-  // As faixas e as pausas do INVA na data (C): o voo começa numa faixa e não toca nenhuma pausa
+  // O atraso (o intervalo efetivo) que invade outro voo do mesmo aluno, recurso ou INVA tem o aviso dele ("Atraso: a nova
+  // decolagem às 10:40 (pouso às 11:40) se sobrepõe ao voo das 11:30 de Aluno 1001: …")
+  const efetivo = v => ({ a: v.ea, b: v.eb });
+  for (let i = 0; i < limpos.length; i++) {
+    for (let j = i + 1; j < limpos.length; j++) {
+      const [x, y] = [limpos[i], limpos[j]];
+      const mesmo = x.aluno === y.aluno || (x.recurso === y.recurso && x.recurso !== 'Sala Ground') || x.instrutor === y.instrutor;
+      if (!mesmo || sobrepoe(x, y) || !sobrepoe(efetivo(x), efetivo(y))) continue;
+      const avisado = [[x, y], [y, x]].some(([atrasado, outro]) => atrasado.ea !== atrasado.a
+        && avisos.some(av => av.texto.includes(`Atraso: a nova decolagem às ${hm(atrasado.ea)}`) && av.texto.includes(`de ${outro.aluno}`)));
+      if (!avisado) erros.push(`o atraso põe dois voos juntos sem o aviso: ${nome(x)} (efetivo ${hm(x.ea)}–${hm(x.eb)}) e ${nome(y)} (efetivo ${hm(y.ea)}–${hm(y.eb)})`);
+    }
+  }
+  // As faixas e as pausas do INVA gravadas na data (C), conferidas nos dados
   for (const v of unicos.filter(x => !x.volta)) {
     const x = insPorNome.get(v.instrutor);
     if (!x) { erros.push(`INVA fora do cadastro: ${nome(v)}`); continue; }
-    const d = (dia.ins || {})[x.id];
-    const disponibilidade = { on: d ? d.on !== false : true, ...faixasDe(d) };
-    if (!disponivelPara(disponibilidade, v.a, v.b)) erros.push(`voo fora das faixas ou numa pausa de ${x.nm}: ${nome(v)}`);
+    const motivo = foraDasFaixas((dia.ins || {})[x.id], v.a, v.b);
+    if (motivo) erros.push(`voo fora das faixas ou numa pausa de ${x.nm} (${motivo}): ${nome(v)}`);
   }
   // Os pinos (os voos fixos) no lugar: o horário, o recurso (menos a sala de Ground) e o INVA do pino
   const porChave = new Map(voos.map(v => [v.fKey, v]));
@@ -190,10 +311,101 @@ export async function violacoes(page, fonte, { data = DIA } = {}) {
     const x = insPorNome.get(v.instrutor);
     if (v.a !== p.a || (p.r !== 'SALA-GROUND' && v.recurso !== p.r) || (x && x.id !== p.insId)) erros.push(`o voo fixo ${fKey} saiu do pino (${p.a}, ${p.r}, ${p.insId}): ${nome(v)}`);
   }
+  // Os conflitos nos avisos da data: cada voo em conflito uma vez (o item com as Sugestões dele), nenhum num voo cancelado
+  // ou num que a Lista não marca
+  const deConflito = avisos.filter(av => av.grupo === 'conflitos');
+  for (const v of ativos.filter(x => x.conflito)) {
+    const n = deConflito.filter(av => av.reparo === v.fKey).length;
+    if (n !== 1) erros.push(`o conflito de ${nome(v)} aparece ${n} vezes nos avisos`);
+  }
+  for (const av of deConflito) {
+    const v = porChave.get(av.reparo);
+    if (!v) erros.push(`aviso de conflito sem o voo na escala: ${av.texto}`);
+    else if (v.cancelado) erros.push(`aviso de conflito num voo cancelado: ${av.texto}`);
+    else if (!v.conflito) erros.push(`aviso de conflito num voo que a Lista não marca: ${av.texto}`);
+  }
+  if (mapa) erros.push(...await violacoesDoMapa(page, voos));
   return erros;
 }
-export async function conferirInvariantes(page, fonte, opcoes) {
+
+// O mapa contra a Lista: cada voo que não foi cancelado é uma barra na linha do recurso dele (Por recurso) e na do INVA dele
+// (Por instrutor), no mesmo horário; cada barra é um voo da Lista; e, em cada linha do mapa, nenhuma barra de voo sem
+// conflito cobre outra (lido do mapa, sem a Lista)
+async function violacoesDoMapa(page, voos) {
+  const erros = [];
+  const porRecurso = await lerMapa(page, 'eq');
+  const porInstrutor = await lerMapa(page, 'ins');
+  await abrirEscala(page);
+  const porChave = new Map(voos.map(v => [v.fKey, v]));
+  // A volta do Noturno de ontem: a barra dela tem a chave do voo de ontem
+  const voltas = voos.filter(v => /volta de BH/.test(v.missao));
+  const barraDe = (linhas, linha, v) => linhas.filter(linha).flatMap(l => l.barras).find(b => b.chave === v.fKey);
+  for (const v of voos.filter(x => !x.cancelado && x.fKey && !/volta de BH/.test(x.missao))) {
+    const r = barraDe(porRecurso, l => l.chave === v.recurso || l.rotulo === v.recurso, v);
+    if (!r) erros.push(`o mapa Por recurso não tem ${v.aluno} (${v.fKey}) na linha de ${v.recurso}`);
+    else if (r.a !== v.a || r.b !== v.b) erros.push(`o mapa Por recurso tem ${v.aluno} às ${r.inicio}–${r.fim}, e a Lista, às ${v.inicio}–${v.fim}`);
+    if (!barraDe(porInstrutor, l => l.rotulo === v.instrutor, v)) erros.push(`o mapa Por instrutor não tem ${v.aluno} (${v.fKey}) na linha de ${v.instrutor}`);
+  }
+  for (const [vista, linhas] of [['Por recurso', porRecurso], ['Por instrutor', porInstrutor]]) {
+    for (const l of linhas) {
+      for (const b of l.barras) {
+        if (/^\d+_\d+_\d+$/.test(b.chave) && !porChave.has(b.chave) && !voltas.some(v => `${b.t1} ${b.t2}`.includes(v.aluno))) erros.push(`o mapa ${vista} tem um voo que a Lista não tem: ${b.t1} ${b.t2}`);
+      }
+      const ativas = l.barras.filter(b => b.status !== 'Cancelado' && !(porChave.get(b.chave) || {}).conflito);
+      for (let i = 0; i < ativas.length; i++) {
+        for (let j = i + 1; j < ativas.length; j++) {
+          const [x, y] = [ativas[i], ativas[j]];
+          if (x.a < y.b && y.a < x.b && l.chave !== 'SALA-GROUND') erros.push(`o mapa ${vista} põe dois voos juntos na linha de ${l.rotulo}: ${x.t1} e ${y.t1}`);
+        }
+      }
+    }
+  }
+  return erros;
+}
+
+// Os pedidos da data (os gravados) contra o que o operador vê: cada pedido aprovado e não cancelado voa (uma linha da Lista,
+// também a cancelada pelo status, com o motivo), espera ("Em espera às 08:20 · 1º" no Processamento) ou ficou fora com o
+// porquê ("Não coube na escala: …", ou tirado pelo operador); o "Na escala" do Processamento é o horário da Lista; nenhum
+// pedido que aguarda a aprovação ou foi cancelado voa (fora o voo em andamento, que fica), a não ser que o aluno tenha
+// outro pedido aprovado. Abre o Processamento e volta à Escala
+export async function violacoesDosPedidos(page, fonte, { data = DIA } = {}) {
+  const pedidos = (await fonte.pedidos()).filter(p => p.data === data);
+  await abrirEscala(page);
+  const voos = await lerVoos(page);
+  const linhas = await lerProcessamento(page);
+  await abrirEscala(page);
+  const erros = [];
+  const aprovado = p => Boolean(p.aprovada_em) && !p.cancelada_em;
+  const vale = new Set(pedidos.filter(aprovado).map(p => p.aluno_nome));
+  for (const p of pedidos) {
+    const doAluno = voos.filter(v => v.aluno === p.aluno_nome);
+    const linha = linhas.find(l => l.nome === p.aluno_nome && !l.apagado) || linhas.find(l => l.nome === p.aluno_nome);
+    const situacao = linha ? linha.situacao : '(sem linha no Processamento)';
+    if (!aprovado(p)) {
+      const voa = doAluno.filter(v => !v.cancelado && !['Atrasado', 'Em Voo', 'Pousou'].includes(v.status));
+      if (voa.length && !vale.has(p.aluno_nome)) erros.push(`${p.aluno_nome} (pedido ${p.id}, ${p.cancelada_em ? 'cancelado' : 'aguardando aprovação'}) voa às ${voa[0].inicio}`);
+      continue;
+    }
+    if (doAluno.length) {
+      const [, inicio] = situacao.match(/^Na escala (\d\d:\d\d)/) || [];
+      if (inicio && !doAluno.some(v => v.inicio === inicio)) erros.push(`${p.aluno_nome}: o Processamento diz "${situacao}", e a Lista, ${doAluno.map(v => v.inicio).join(', ')}`);
+      if (doAluno.every(v => v.cancelado) && !doAluno.some(v => v.detalhe)) erros.push(`${p.aluno_nome}: o voo cancelado sem o motivo`);
+      continue;
+    }
+    if (!/^(Em espera às \d\d:\d\d · \d+º|Não coube na escala: .+|Tirado da escala|Tirado desta data)$/.test(situacao)) {
+      erros.push(`${p.aluno_nome} (pedido ${p.id}, aprovado) não voa, não espera e não diz por quê: ${situacao}`);
+    }
+  }
+  return erros;
+}
+
+// As invariantes da escala e, com pedidos (o padrão), as dos pedidos da data
+export async function conferirInvariantes(page, fonte, { pedidos = true, ...opcoes } = {}) {
   expect(await violacoes(page, fonte, opcoes), 'as invariantes da escala').toEqual([]);
+  if (pedidos) expect(await violacoesDosPedidos(page, fonte, opcoes), 'os pedidos da data').toEqual([]);
+}
+export async function conferirPedidos(page, fonte, opcoes) {
+  expect(await violacoesDosPedidos(page, fonte, opcoes), 'os pedidos da data').toEqual([]);
 }
 
 // ———————————————————————————————————————————————————————————————————————————————————————————————————————————————————————

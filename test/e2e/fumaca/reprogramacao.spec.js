@@ -7,7 +7,7 @@ import {
   escolherPedido, confirmar
 } from '../fixtures.js';
 import { avisosDoApp, lerVoos, linhaDoVoo, mudarStatus, detalheDoStatus, campoDoEditor, salvarNoEditor, abrirAgendamento, previaDoAgendamento, fecharHistorico } from '../telas/operacao.js';
-import { MODOS, mundo, pedidosDoDia, abrirOperador, idDoPedido, comHistorico, conferirInvariantes } from './mundo.js';
+import { MODOS, mundo, pedidosDoDia, abrirOperador, idDoPedido, comHistorico, soNoPedido, conferirInvariantes } from './mundo.js';
 
 // Os testes de fumaça percorrem um dia inteiro: o dobro do tempo padrão de cada teste
 test.describe.configure({ timeout: 60_000 });
@@ -73,10 +73,12 @@ for (const modo of MODOS) {
       await conferirInvariantes(o, fonte);
 
       // O voo fixo fica: refeita a escala por outra mudança (Aluno 1003 para as 06:30), o agendado não sai do lugar
-      await editarPelaLista(o, '1003_0_1');
-      await campoDoEditor(o, 'horario').selectOption('390');
-      await salvarNoEditor(o);
-      await refazer(o);
+      await comHistorico(fonte, async () => {
+        await editarPelaLista(o, '1003_0_1');
+        await campoDoEditor(o, 'horario').selectOption('390');
+        await salvarNoEditor(o);
+        await refazer(o);
+      });
       const depois = await vooDe(o, 'Aluno 1030');
       expect([depois.inicio, depois.recurso, depois.instrutor]).toEqual([agendado.inicio, agendado.recurso, agendado.instrutor]);
       await conferirInvariantes(o, fonte);
@@ -125,7 +127,8 @@ for (const modo of MODOS) {
       await irPara(o, 'age');
       if (await campoDaAgenda(o, 'por').isVisible()) await campoDaAgenda(o, 'por').fill('Coordenação');
       await escolherPedido(o, await idDoPedido(op, 1005));
-      await confirmar(o, '#det-age-cancelar');
+      // (a escala não muda: só o pedido é gravado, com quem cancelou)
+      await soNoPedido(fonte, () => confirmar(o, '#det-age-cancelar'), 'cancelar_solicitacao');
       await expect(avisosDoApp(o)).toContainText('Pedido cancelado. O voo fica na escala: em voo ou pousado.');
       const pousado = await vooDe(o, 'Aluno 1005');
       expect([pousado.status, pousado.inicio]).toEqual(['Pousou', antes.find(v => v.aluno === 'Aluno 1005').inicio]);

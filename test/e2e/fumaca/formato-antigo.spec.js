@@ -2,13 +2,13 @@
 // sete janelas, as missões com os nomes de antes, os níveis A01–A09 sem as habilitações, os simuladores com os nomes
 // antigos); no compartilhado, os documentos por data sem a versão do formato (a primeira versão do banco), que o primeiro
 // Operador regrava no formato de agora. Nos dois, a escala sai, as invariantes valem, e o dia de operação segue: um
-// pedido novo entra, e a data é aprovada
+// pedido novo entra (no compartilhado, o da Secretaria, aprovado pelo Operador na tela), e a data é aprovada
 import {
-  test, expect, irPara, abrir, appPronto, abrirEscala, registrarPedido, atualizarAEscala, aprovar, situacaoNoProcessamento
+  test, expect, irPara, abrir, appPronto, abrirEscala, registrarPedido, aprovar, aprovarNaLinha, situacaoNoProcessamento
 } from '../fixtures.js';
 import { avisosDoApp, lerVoos } from '../telas/operacao.js';
 import { criarSupabaseFalso, documentosFase3 } from '../supabase-falso.js';
-import { DIA, CONTAS, mundo, abrirConta, fecharContas, fonteLocal, fonteDoServidor, comHistorico, conferirInvariantes } from './mundo.js';
+import { DIA, CONTAS, mundo, abrirConta, fecharContas, fonteLocal, fonteDoServidor, comHistorico, conferirInvariantes, contarGravacoesLocais } from './mundo.js';
 import { estadoSintetico, FROTA } from '../../helpers/estado.js';
 import { aluno } from '../../helpers/montar.js';
 
@@ -31,6 +31,7 @@ function documentoDaV1() {
 test.describe('Fumaça: os dados de um formato antigo', () => {
   test('(13) local: o documento da v1 (acpm2) abre com a escala dos 24 alunos, e o dia segue (um pedido novo, a aprovação)', async ({ page }) => {
     await page.addInitScript(json => { if (!localStorage.getItem('acpm2') && !localStorage.getItem('acpm4_cadastro')) localStorage.setItem('acpm2', json); }, JSON.stringify(documentoDaV1()));
+    await contarGravacoesLocais(page);
     await abrir(page);
     await abrirEscala(page);
     const fonte = fonteLocal(page);
@@ -73,9 +74,14 @@ test.describe('Fumaça: os dados de um formato antigo', () => {
     const secretaria = await abrirConta(browser, servidor, CONTAS.secretaria);
     await registrarPedido(secretaria.page, { aluno: 'Aluno 1026', horario: '14:30' });
     await expect(avisosDoApp(secretaria.page)).toContainText('Pedido registrado: aguardando aprovação.');
-    servidor.solicitacoes.at(-1).aprovada_em = '2026-11-10T15:00:00.000Z';
-    servidor.solicitacoes.at(-1).aprovada_por = 'Operador de Teste';
-    await atualizarAEscala(o);
+    // O Operador vê o pedido novo em até um minuto (a vigia) e o aprova pela tela: ele entra na escala regravada
+    await irPara(o, 'age');
+    const id = servidor.solicitacoes.at(-1).id;
+    await o.clock.runFor(60_000);
+    await comHistorico(fonte, () => aprovarNaLinha(o, id).click());
+    await expect(avisosDoApp(o)).toContainText(/Pedido aprovado: Aluno 1026 na escala 14:30/);
+    expect(servidor.solicitacoes.at(-1).aprovada_por).toBe('Operador de Teste');
+    await irPara(o, 'proc');
     await expect(situacaoNoProcessamento(o, 'Aluno 1026')).toHaveText(/^Na escala 14:30/);
     await abrirEscala(o);
     await comHistorico(fonte, () => aprovar(o));
