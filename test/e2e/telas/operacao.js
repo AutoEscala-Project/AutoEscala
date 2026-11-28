@@ -4,7 +4,7 @@
 // diálogo do Cancelado e do Atrasado), os campos do editor do voo e do "+ Agendar voo"
 import { expect } from '@playwright/test';
 import { abrirEscala } from './escala.js';
-import { irPara, mostrarAvisos } from './casca.js';
+import { irPara, mostrarAvisos, abrirHistorico, entradasDoHistorico } from './casca.js';
 import { linhasDoProcessamento } from './processamento.js';
 import { campoDaAgenda, botaoDoFormulario, escolherPedido, acaoDoPedido } from './pedidos.js';
 
@@ -135,9 +135,17 @@ export async function salvarNoEditor(page) {
   return avisos;
 }
 
-// O aviso do conflito na gravação (outra pessoa gravou a mesma data antes): a tela fica só para consulta até recarregar
+// O aviso do alto da página: o conflito na gravação (outra pessoa gravou a mesma data antes: a tela fica só para consulta
+// até recarregar), a gravação recusada ou esperando a conexão, a volta do Noturno da data seguinte que ficou de antes
 export const avisoDoConflito = page => page.locator('#aviso-sync');
 export const textoDoConflito = page => page.locator('#aviso-sync-texto');
+
+// "↶ Reverter" da entrada do Histórico com o texto (a mais recente com ele): abre o Histórico e o fecha depois
+export async function reverterNoHistorico(page, texto) {
+  if (!await page.locator('#historico').isVisible()) await abrirHistorico(page);
+  await entradasDoHistorico(page, texto).first().locator('[data-act="rev-log"]').click();
+  await fecharHistorico(page);
+}
 
 // Fecha a gaveta do Histórico (o botão dela)
 export async function fecharHistorico(page) {
