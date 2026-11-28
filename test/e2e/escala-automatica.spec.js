@@ -77,6 +77,32 @@ test.describe('Escala automática', () => {
     expect(servidor.gravacoes.filter(g => g.chave === `dia:${AMANHA}`)).toHaveLength(2);
   });
 
+  // A escala da tela não é refeita por uma exportação: sem "Atualizada às"
+  for (const tipo of ['csv', 'pdf', 'xlsx']) test(`exportar (${tipo}) uma escala só calculada não mostra "Atualizada às"`, async ({ page, context }) => {
+    const servidor = await instalarSupabaseFalso(context, documentosAtuais(comExemplo(estadoSintetico()), AMANHA));
+    await entrar(page, CONTAS.operador);
+    await irPara(page, 'esc');
+    await exportar(page, tipo);
+    await expect.poll(() => Object.keys((servidor.dias.get(AMANHA).conteudo || {}).exportacoes || {})).toEqual([tipo]);
+    await irPara(page, 'esc');
+    await expect(page.locator('#escala-atualizada')).toBeHidden();
+  });
+
+  for (const [caso, aviso] of [['não carregou', 'A biblioteca de PDF não carregou'], ['falha no meio', 'Não foi possível montar o arquivo']]) test(`o PDF com o AutoTable que ${caso}: avisa, não registra, e a escala só calculada fica gravada`, async ({ page, context }) => {
+    const servidor = await instalarSupabaseFalso(context, documentosAtuais(comExemplo(estadoSintetico()), AMANHA));
+    await entrar(page, CONTAS.operador);
+    await irPara(page, 'apr');
+    await page.evaluate(caso => {
+      const { API } = window.jspdf.jsPDF;
+      if (caso === 'não carregou') delete API.autoTable;
+      else API.autoTable = () => { throw new Error('tabela'); };
+    }, caso);
+    await botaoExportar(page, 'pdf').click();
+    await expect(page.locator('#toast-box .toast', { hasText: aviso })).toBeVisible();
+    await expect.poll(() => (servidor.dias.get(AMANHA).conteudo.resultado || { out: [] }).out.length).toBeGreaterThan(20);
+    expect(servidor.dias.get(AMANHA).conteudo.exportacoes || {}).toEqual({});
+  });
+
   test('a data trocada enquanto o Excel é montado: grava a escala da data do clique, e nada na data aberta depois', async ({ page, context }) => {
     const servidor = await instalarSupabaseFalso(context, documentosAtuais(comExemplo(estadoSintetico()), AMANHA));
     await entrar(page, CONTAS.operador);
