@@ -218,8 +218,9 @@ export const solicitacaoAprovada = s => situacaoDaSolicitacao(s) === 'aprovada';
 
 // Quem aprovou, para a tela (Pedidos e o Processamento). O aprovado pela regra (a) da conversão não teve uma aprovação: o
 // aprovada_em dele é a hora em que a conversão rodou (a publicação, para todos os pedidos de antes, também os de datas que
-// já passaram), e a tela diz isso, sem a hora. O outro: o nome (sem ele, "Operador")
-const aprovadaPelaImportacao = s => solicitacaoAprovada(s) && s.aprovada_por === PELA_IMPORTACAO;
+// já passaram), e a tela diz isso, sem a hora; também depois de cancelado (o detalhe do Processamento mostra o cancelado
+// que ainda voa). O outro: o nome (sem ele, "Operador")
+const aprovadaPelaImportacao = s => s.aprovada_por === PELA_IMPORTACAO;
 export const quemAprovou = s => (aprovadaPelaImportacao(s) ? `${PELA_IMPORTACAO} (na publicação)` : s.aprovada_por || 'Operador');
 // "Aprovado por Maria às 11:00" (hora(instante) dá "às 11:00" ou "em 09/11 11:00"); "Aprovado por importação anterior (na
 // publicação)", sem a hora
