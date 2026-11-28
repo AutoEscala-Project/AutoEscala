@@ -20,7 +20,8 @@ import {
   abrirAgenda, rAgenda, podeEditarAgenda, aprovaPedidos, lembrarRegistradoPor, lembradoRegistradoPor, descreverPedido, missaoDoPedido, pedidoDaLista, dataCurta, dataDoFormulario,
   escolherDataDoPedido, pedidosDoFormulario, lerPedidosDaAgenda, marcarInvalidos, focarNoPrimeiroInvalido, apagarErroDaAgenda, desarmarConfirmacaoDaAgenda,
   nomearRegistrar, botaoArmado, missaoEscolhida, rHorariosDoPedido, atualizarRecursoEHorario, esvaziarPedidoRegistrado, escolherNaAgenda, escolherMissaoNaAgenda, emLista,
-  modeloDosPedidos, detalheDoPedido, aprovaveisNaBusca, marcarRecente, mudouADataDaLista, preencherComOPedido, avisarDasNovidades, porQueOVooDoPedidoFica, comoOVooFica
+  modeloDosPedidos, detalheDoPedido, aprovaveisNaBusca, marcarRecente, mudouADataDaLista, preencherComOPedido, avisarDasNovidades, porQueOVooDoPedidoFica, comoOVooFica,
+  lerAguardandoNasOutrasDatas
 } from '../views/agenda.js';
 import { lerSolicitacoesDaData, vigiarSolicitacoesDaData } from '../solicitacoes-da-data.js';
 import { lerContagemDosDias } from '../views/trilho.js';
@@ -64,6 +65,7 @@ registrarTela('age', {
     abrirAgenda();
     lerSolicitacoesDaData();
     lerContagemDosDias();
+    lerAguardandoNasOutrasDatas();
     rAgenda();
     const feito = tela.aoMostrar(item, opcoes);
     // A lista de volta, com nada escolhido: o pedido registrado com ela escondida (o celular) fica à vista, com o foco
@@ -206,7 +208,7 @@ async function conferirERegistrar(qual) {
 // aberta entra na escala (as cinco condições); e o aviso, a linha de estado do formulário e a linha do pedido à vista (N6)
 async function depoisDeRegistrar({ id, dia, aluno, descricao, aprovado, excecao, espera, locais, horario }) {
   if (dia === DATA) marcarRecente(id);
-  await Promise.all([lerPedidosDaAgenda(dia, [id]), lerContagemDosDias()]);
+  await Promise.all([lerPedidosDaAgenda(dia, [id]), lerContagemDosDias(), lerAguardandoNasOutrasDatas()]);
   const entrada = aprovado && dia === DATA ? await aEscalaDepois([id], dia) : null;
   // A lista é a da data aberta: o pedido de outra data diz para qual ele foi
   const para = dia === DATA ? '' : ` para ${dataCurta(dia)}`;
@@ -463,17 +465,18 @@ async function cancelarPedido(b) {
     } catch (err) {
       showToast(err.code === 'PT403' ? 'O pedido aprovado de uma data que já passou não é cancelado.' : err.code === 'P0002'
         ? 'O pedido já tinha sido cancelado em outro computador.' : 'Não foi possível cancelar o pedido. Verifique a conexão e tente de novo.');
-      await Promise.all([lerSolicitacoesDaData({ deste: [+b.dataset.id] }), lerContagemDosDias()]);
+      await Promise.all([lerSolicitacoesDaData({ deste: [+b.dataset.id] }), lerContagemDosDias(), lerAguardandoNasOutrasDatas()]);
       return;
     }
-    await Promise.all([lerSolicitacoesDaData({ deste: [+b.dataset.id] }), lerContagemDosDias()]);
+    await Promise.all([lerSolicitacoesDaData({ deste: [+b.dataset.id] }), lerContagemDosDias(), lerAguardandoNasOutrasDatas()]);
     const voo = data === DATA ? await oVooDepois(pedido, data) : '';
     showToast(`Pedido cancelado.${voo}`, 'ok');
   });
 }
 aoAcionar('cancelar-pedido', cancelarPedido, { confereAPermissao: true });
 
-// "Atualizar" (a escala desta data mudou em outro computador) e "Tentar de novo" (a leitura dos pedidos que falhou)
+// "Atualizar" (a escala desta data mudou em outro computador) e "Tentar de novo" (a leitura dos pedidos que falhou). A data
+// com pedidos aguardando aprovação (o aviso das outras datas, [data-abrir-data]) abre pelo trilho (js/eventos/trilho.js)
 document.addEventListener('click', e => {
   if (!(e.target instanceof Element)) return;
   if (e.target.closest('#agenda-atualizar-data')) carregarData(DATA);

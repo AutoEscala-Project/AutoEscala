@@ -278,15 +278,34 @@ export function textoDasNovidades({ novas, aprovadas, semAprovacao, canceladas }
   return `Pedidos de ${data}: ${partes.join(', ')}.${espera.join('')}`;
 }
 
-// Os pedidos de cada dia do trilho, da contagem do servidor (solicitacoes_por_dia: { data: { aguardando, aprovadas } }): os
-// que aguardam e os aprovados; o domingo não tem número
+// Os pedidos de cada dia do trilho, da contagem do servidor (solicitacoes_por_dia: { data: { aguardando, aprovadas } }):
+// { data: { pedidos, aguardando } }, os pedidos (os que aguardam e os aprovados) e, deles, os que aguardam a aprovação (o
+// calendário marca o dia: o pedido registrado sem aprovar para uma data que não é a aberta não aparecia em lugar nenhum);
+// o domingo não tem número
 export function contagemPorDia(resposta) {
   const contagem = {};
   for (const [data, n] of Object.entries(resposta || {})) {
-    const total = ((n && n.aguardando) || 0) + ((n && n.aprovadas) || 0);
-    if (total && !ehDomingo(data)) contagem[data] = total;
+    const aguardando = (n && n.aguardando) || 0;
+    const pedidos = aguardando + ((n && n.aprovadas) || 0);
+    if (pedidos && !ehDomingo(data)) contagem[data] = { pedidos, aguardando };
   }
   return contagem;
+}
+
+// A contagem de um dia (a de contagemPorDia) pelos pedidos dele já lidos: a da data aberta segue a lista dela
+export function contagemDaLista(lista) {
+  const situacoes = (lista || []).map(situacaoDaSolicitacao);
+  return { pedidos: situacoes.filter(s => s !== 'cancelada').length, aguardando: situacoes.filter(s => s === 'aguardando').length };
+}
+
+// As datas, de hoje em diante e sem a aberta, com pedidos aguardando aprovação (contagem: a de contagemPorDia), em ordem:
+// [{ data, aguardando }]. Pedidos as diz a quem aprova: depois do prazo da data aberta (o dia de semana depois das 13:00,
+// o sábado depois das 10:00), a "Data do pedido" é outra, e o pedido registrado sem aprovar vai para ela
+export function aguardandoNasOutrasDatas(contagem, { hoje, aberta }) {
+  return Object.entries(contagem || {})
+    .filter(([data, n]) => data >= hoje && data !== aberta && n && n.aguardando > 0)
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([data, n]) => ({ data, aguardando: n.aguardando }));
 }
 
 // A ação de Pedidos muda a escala na hora (G2, depoisDeMudarPedidos) só com as cinco condições: a data dela é a aberta; os

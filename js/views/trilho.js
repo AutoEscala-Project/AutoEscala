@@ -7,7 +7,7 @@ import { dadosLidos } from '../actions.js';
 import { esc, fmtH, hm, hojeISO, rotuloDaData } from '../format.js';
 import { avisosDaData, resumosDaEscala } from '../linha-do-dia.js';
 import { semanasDoMes, paradaDoTab, descricaoDoDia, linhaDaData, nomeDoMes } from '../calendario.js';
-import { ehDomingo } from '../agenda.js';
+import { ehDomingo, contagemDaLista } from '../agenda.js';
 import { DATA } from '../state.js';
 import { ApiClient } from '../storage.js';
 import { enderecoDoDestino } from '../telas.js';
@@ -93,13 +93,15 @@ export function rRotuloDaData() {
 }
 
 function botaoDoDia(dia, { mes, hoje, parada }) {
-  const qtd = contagem[dia] || 0;
+  const qtd = (contagem[dia] && contagem[dia].pedidos) || 0;
+  // Os que aguardam a aprovação, de hoje em diante (numa data que já passou, eles não pedem mais nada): o dia fica marcado
+  const aguardando = (dia >= hoje && contagem[dia] && contagem[dia].aguardando) || 0;
   const domingo = ehDomingo(dia);
-  const classes = ['cal-dia', dia === hoje && 'hoje', dia === DATA && 'aberta', dia.slice(0, 7) !== mes && 'fora', domingo && 'domingo', dia === abrindo && 'abrindo'].filter(Boolean);
+  const classes = ['cal-dia', dia === hoje && 'hoje', dia === DATA && 'aberta', dia.slice(0, 7) !== mes && 'fora', domingo && 'domingo', dia === abrindo && 'abrindo', aguardando && 'aguarda'].filter(Boolean);
   const mesCurto = dia.slice(8, 10) === '01' && dia.slice(0, 7) !== mes ? `<small class="cal-mes-curto" aria-hidden="true">${ABREVIADOS[+dia.slice(5, 7) - 1]}</small>` : '';
   const atributos = [
     `data-dia="${dia}"`, `tabindex="${dia === parada ? 0 : -1}"`,
-    `aria-label="${esc(descricaoDoDia(dia, { hoje, aberta: DATA, qtd, abrindo }))}"`,
+    `aria-label="${esc(descricaoDoDia(dia, { hoje, aberta: DATA, qtd, aguardando, abrindo }))}"`,
     dia === DATA ? 'aria-current="date"' : '', domingo ? 'aria-disabled="true"' : '', dia === abrindo ? 'aria-busy="true"' : ''
   ].filter(Boolean).join(' ');
   const numero = qtd ? `<span class="cal-qtd" aria-hidden="true">${qtd > 99 ? '99+' : qtd}</span>` : '';
@@ -136,9 +138,9 @@ export function rTrilho() {
   // O dia em foco continua a parada do Tab num redesenho
   const emFoco = document.activeElement && document.activeElement.closest('#cal .cal-dia');
   const parada = emFoco && semanas.flat().includes(emFoco.dataset.dia) ? emFoco.dataset.dia : paradaDoTab(semanas, { aberta: DATA, hoje });
-  // O número da data aberta segue os pedidos dela já lidos
+  // O número da data aberta (e os que aguardam nela) segue os pedidos dela já lidos
   const { lista, leitura } = solicitacoesDaData();
-  if (leitura === 'lidos') contagem[DATA] = lista.filter(p => !p.cancelada_em).length;
+  if (leitura === 'lidos') contagem[DATA] = contagemDaLista(lista);
   trilho.dataset.mes = mes;
   // O mês é dito quando muda (aria-live): o mesmo texto escrito de novo seria lido a cada redesenho
   if ($('#cal-mes').textContent !== nomeDoMes(mes)) $('#cal-mes').textContent = nomeDoMes(mes);

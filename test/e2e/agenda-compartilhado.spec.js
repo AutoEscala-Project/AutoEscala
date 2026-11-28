@@ -2,8 +2,9 @@
 // Operador usa a exceção da coordenação e o Gestor só consulta. O servidor falso aplica o mesmo prazo do banco.
 import { test, expect, entrar, preencherLogin, irPara, abrirMenuDaConta, AMANHA, URL_APP, botaoDaAba, campoDaAgenda, dataAberta, diaSeguinte, escolherNoCalendario, registrarPedido, contagemDoDia, prepararContexto, vigiarErros, atualizarAEscala, botaoAtualizarAEscala, avisoDoProcessamento, situacaoNoProcessamento, rotuloDaData, rotulosDasAbas,
   missaoDoCursoNaAgenda, enviarDaAgenda, estadoDoFormulario, linhasDosPedidos, linhaDaLista, grupoDosPedidos, aprovarNaLinha, botaoDosPedidos, escolherPedido, campoDoDetalhe,
-  acaoDoPedido, detalheDoPedido, avisoDosPedidos, abrirHistorico } from './fixtures.js';
+  acaoDoPedido, detalheDoPedido, avisoDosPedidos, abrirHistorico, abrirOTrilho, diaDoCalendario, aguardandoEmOutrasDatas } from './fixtures.js';
 import { instalarSupabaseFalso, criarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
+import { semAprovarNaDataAberta, semAprovarEmOutraData, SABADO_AO_MEIO_DIA } from './telas/pedido-sem-aprovar.js';
 import { estadoSintetico } from '../helpers/estado.js';
 import { aluno, apenas } from '../helpers/montar.js';
 import { cursosIniciais, novoCurso } from '../../js/programa.js';
@@ -289,6 +290,42 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
       expect(servidor.solicitacoes.map(s => [s.aluno, s.aprovada_por, s.horario2])).toEqual([[1000, aprovadoPor, '10:10']]);
     });
   }
+
+  // O Pedro, na prévia: "I am making pedidos sem aprovar and they are not shown as requiring approval" (o roteiro, nos dois
+  // modos: test/e2e/telas/pedido-sem-aprovar.js). O servidor guarda o pedido sem a aprovação (p_aprovar false) até o "Aprovar"
+  test('"Registrar sem aprovar" na data aberta: listado aguardando, com "Aprovar"; o cartão e o trilho o contam; "Aprovar" o aprova', async ({ page, context }) => {
+    const servidor = await instalarSupabaseFalso(context, comAlunos());
+    const enviados = [];
+    page.on('request', r => { if (r.url().endsWith('/rpc/registrar_solicitacao')) enviados.push(r.postDataJSON().p_aprovar); });
+    await entrar(page, CONTAS.operador);
+    await semAprovarNaDataAberta(page, { dia: AMANHA });
+    expect(enviados).toEqual([false]);
+    expect(servidor.solicitacoes.map(s => [s.aluno, s.data, s.aprovada_por])).toEqual([[1000, AMANHA, 'Operador de Teste']]);
+  });
+
+  test('"Registrar sem aprovar" depois do prazo da data aberta: o aviso de Pedidos e o calendário dizem a data em que ele aguarda, que abre com ele listado; "Aprovar" o aprova', async ({ page, context }) => {
+    await context.clock.setFixedTime(SABADO_AO_MEIO_DIA);
+    const servidor = await instalarSupabaseFalso(context, documentosAtuais({ ...estadoSintetico(), stu: [aluno(1000), aluno(1001)] }, '2026-11-30'));
+    await entrar(page, CONTAS.operador);
+    await semAprovarEmOutraData(page, { aberta: '2026-11-30', dia: '2026-12-01', rotulo: 'ter 01/12' });
+    expect(servidor.solicitacoes.map(s => [s.aluno, s.data, s.aprovada_por])).toEqual([[1000, '2026-12-01', 'Operador de Teste']]);
+  });
+
+  // A Secretaria não aprova: o aviso das outras datas não é dela; o calendário marca o dia para todos. Ela abre na primeira
+  // data que aceita pedidos (a terça, 01/12, no sábado depois das 10:00): o pedido de outra data é o de uma escolhida
+  test('o pedido da Secretaria em outra data: o calendário marca o dia, sem o aviso das outras datas', async ({ page, context }) => {
+    await context.clock.setFixedTime(SABADO_AO_MEIO_DIA);
+    await instalarSupabaseFalso(context, documentosAtuais({ ...estadoSintetico(), stu: [aluno(1000), aluno(1001)] }, '2026-12-01'));
+    await entrar(page, CONTAS.secretaria);
+    await irPara(page, 'age');
+    await abrirOTrilho(page);
+    await expect(dataAberta(page)).toHaveAttribute('data-data', '2026-12-01');
+    await campoDaAgenda(page, 'data').selectOption('2026-12-02');
+    await registrarPedido(page, { horario: '08:20' });
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado para qua 02/12: aguardando aprovação.');
+    await expect(diaDoCalendario(page, '2026-12-02')).toHaveClass(/\baguarda\b/);
+    await expect(aguardandoEmOutrasDatas(page)).toHaveCount(0);
+  });
 
   // Outra pessoa registra para a data do campo, que não é a aberta: abrir a Agenda de novo lê os pedidos dela
   test('a Agenda aberta de novo lê também os pedidos da data do pedido', async ({ page, context }) => {
