@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { test, expect, prepararContexto, vigiarErros, abrirComExemplo, abrirEscala, irPara, AMANHA, botaoExportar, dataAberta, exportar, escolherNoCalendario } from './fixtures.js';
 import { abrirZip, lerPlanilha, conferirEstrutura, conferirConteudo } from '../helpers/xlsx.js';
+import { linhasEsperadas } from '../helpers/linhas-da-planilha.js';
 import { FROTA_INICIAL } from '../../js/frota.js';
 
 const MODELO = abrirZip(readFileSync(new URL('../../modelos/escala-cavok.xlsx', import.meta.url)));
@@ -34,13 +35,16 @@ const xmlsRecusados = (page, arquivos) => page.evaluate(lista => lista
 async function conferirPlanilha(page, download, csv, data) {
   expect(download.suggestedFilename()).toBe(`escala-acpm-${data}.xlsx`);
   const saida = abrirZip(await readFile(await download.path()));
-  expect(conferirEstrutura(MODELO, saida)).toEqual([]);
+  const voos = voosDoCsv(await readFile(await csv.path(), 'utf8'));
+  expect(voos.length).toBeGreaterThan(20);
+  // As linhas do dia de exemplo: os horários padrão (o 13:40 a mais que o modelo, nas três faixas), sem fechamento
+  const linhas = linhasEsperadas(voos, { frota: FROTA_INICIAL });
+  expect(linhas.inseridas.length).toBe(3);
+  expect(conferirEstrutura(MODELO, saida, { inseridas: linhas.inseridas })).toEqual([]);
   expect(await xmlsRecusados(page, saida)).toEqual([]);
   const lida = lerPlanilha(saida);
   expect(lida.aba).toBe(aba(data));
-  const voos = voosDoCsv(await readFile(await csv.path(), 'utf8'));
-  expect(voos.length).toBeGreaterThan(20);
-  expect(conferirConteudo(lida, voos, { data, frota: FROTA_INICIAL, arquivos: saida })).toEqual([]);
+  expect(conferirConteudo(lida, voos, { data, frota: FROTA_INICIAL, arquivos: saida, linhas })).toEqual([]);
 }
 
 test.describe('Planilha no modelo do aeroclube (Excel)', () => {
