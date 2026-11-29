@@ -1007,7 +1007,8 @@ test.describe('As limitações do aluno', () => {
       await abrir(page, { estado: dia({ limitacoes: { recursos: ['C172'], horarios: [{ de: 780, ate: 1080, dias: [1, 3] }] } }) });
       await irPara(page, 'alu');
       await abrirAluno(page, 1000);
-      await page.locator('#sec-alu-limitacoes').scrollIntoViewIfNeeded();
+      // O detalhe pode ser desenhado de novo logo depois de abrir (a seção é trocada): rola de novo até ela ficar
+      await expect(async () => { await page.locator('#sec-alu-limitacoes').scrollIntoViewIfNeeded({ timeout: 1000 }); }).toPass();
       const fora = await page.locator('#det-alu .det').evaluate((det, l) => [...det.querySelectorAll('button, input, select, label, .tg')]
         .filter(el => el.checkVisibility()).filter(el => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > l + 0.5; })
         .map(el => el.id || el.className), largura);
