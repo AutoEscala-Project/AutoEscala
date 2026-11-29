@@ -194,7 +194,7 @@ describe('As linhas de cada bloco seguem os horários do dia', () => {
     assert.deepEqual([6, 7, 8, 9, 10, 11, 12, 13].map(l => c[`A${l}`]),
       ['06:30 às 07:30', '08:20 às 09:20', '10:10 às 11:10', '11:30 às 12:30', '12:40 às 13:40', '13:40 às 14:40', '14:30 às 15:30', '16:20 às 17:20']);
     assert.deepEqual([c.B11, c.C11, c.B10], ['Ana', 'Bruno', ''], 'na linha dela, sem o horário ao lado');
-    assert.equal(c.B12, 'Ana', 'passa das 14:30: o nome se repete');
+    assert.equal(c.B12, '', 'pousa 10 min depois das 14:30: a linha das 14:30 não repete o voo das 13:40');
     assert.deepEqual([c.A20, c.A25, c.A27, c.B18, c.B25], ['06:30 às 07:30', '13:40 às 14:40', '16:20 às 17:20', 'PP-ABP', 'Bia']);
     assert.equal(c.A28, undefined, 'a linha NOTURNO fica como no modelo (só desce)');
     assert.deepEqual([c.T20, c.T28, c.T29], ['06:30 ás 07:30', '16:00 ás 17:00', ''], 'o PA-34 com os nove do modelo e uma linha vazia no fim');
@@ -212,12 +212,15 @@ describe('As linhas de cada bloco seguem os horários do dia', () => {
     const p = planilhaDaEscala(escala([voo('PP-AJS', 'C172', '17:30', '18:30', { mis: 'Noturno' })]), estado({ fechamentos }), '2026-11-13');
     const c = p.celulas;
     assert.deepEqual(p.inserir, []);
-    assert.deepEqual([6, 7, 8, 9, 10, 11, 12].map(l => c[`A${l}`]), ['06:30 às 07:30', '08:20 às 09:20', '10:10 às 11:10', '11:30 às 12:30', '', '', '']);
+    assert.deepEqual([6, 7, 8, 9, 10, 11, 12].map(l => c[`A${l}`]), ['06:30 às 07:30', '08:20 às 09:20', '10:10 às 11:10', '11:30 às 12:30', 'FECHADO 12:40–17:30', '', ''],
+      'a primeira linha vazia diz o que fechou (não é uma linha para escrever à mão)');
     assert.deepEqual([c.B10, c.C12], ['', ''], 'as linhas vazias ficam limpas');
-    assert.deepEqual([c.A22, c.A23, c.A25, c.D26, c.E26], ['11:30 às 12:30', '', '', 'Ana', 'Bruno']);
+    assert.deepEqual([c.A22, c.A23, c.A24, c.A25, c.D26, c.E26], ['11:30 às 12:30', 'FECHADO 12:40–17:30', '', '', 'Ana', 'Bruno']);
     assert.deepEqual([19, 20, 21, 22, 23, 24, 25, 26, 27].map(l => c[`T${l}`]),
-      ['06:30 ás 07:30', '07:30 ás 08:30', '08:30 ás 09:30', '10:00 ás 11:00', '11:00 ás 12:00', '12:00 ás 13:00', '', '', '']);
-    assert.deepEqual([c.A37, c.A38, c.A40, c.D38, c.E40, c.H40], ['11:30 às 12:30', '', '', '-', '-', ''], 'o simulador que não existe fica com "-" também nas vazias');
+      ['06:30 ás 07:30', '07:30 ás 08:30', '08:30 ás 09:30', '10:00 ás 11:00', '11:00 ás 12:00', '12:00 ás 13:00', 'FECHADO 12:40–17:30', '', '']);
+    assert.deepEqual([c.A37, c.A38, c.A39, c.A40, c.D38, c.E40, c.H40], ['11:30 às 12:30', 'FECHADO 12:40–17:30', '', '', '-', '-', ''], 'o simulador que não existe fica com "-" também nas vazias');
+    assert.deepEqual(p.quebrar, ['A10', 'A23', 'T25', 'A38'], 'o aviso do fechamento quebra a linha na célula (cabe nas 2 linhas do modelo)');
+    assert.deepEqual(p.alturas, {});
     assert.deepEqual([c.V31, c.V34, c.V39], ['NOVEMBRO', '13', '2026']);
   });
 
@@ -226,7 +229,7 @@ describe('As linhas de cada bloco seguem os horários do dia', () => {
     const p = planilhaDaEscala(escala([]), estado({ fechamentos }), '2026-11-13');
     assert.deepEqual(p.inserir, PADRAO.slice(1));
     assert.deepEqual([6, 7, 8, 9, 10, 11, 12].map(l => p.celulas[`A${l}`]),
-      ['10:10 às 11:10', '11:30 às 12:30', '12:40 às 13:40', '13:40 às 14:40', '14:30 às 15:30', '16:20 às 17:20', '']);
+      ['10:10 às 11:10', '11:30 às 12:30', '12:40 às 13:40', '13:40 às 14:40', '14:30 às 15:30', '16:20 às 17:20', 'FECHADO 06:30–10:00']);
     assert.deepEqual([p.celulas.A19, p.celulas.B17, p.celulas.A24, p.celulas.B33, p.celulas.A35], ['06:30 às 07:30', 'PP-ABP', '13:40 às 14:40', 'SIM A - MNTE', '06:30 às 07:30']);
   });
 
@@ -236,10 +239,10 @@ describe('As linhas de cada bloco seguem os horários do dia', () => {
     assert.deepEqual([c.A6, c.A7, c.T19, c.T20, c.A35, c.A36, c.A19], ['FECHADO', '', 'FECHADO', '', 'FECHADO', '', '06:30 às 07:30']);
   });
 
-  it('a lista do C152 de 30 em 30 min (21 horários): 14 linhas a mais, e o voo de 1 h se repete na linha seguinte', () => {
+  it('a lista do C152 de 30 em 30 min (21 horários): 14 linhas a mais, e o voo de 1 h continua na linha seguinte, marcado', () => {
     const p = planilhaDaEscala(escala([voo('PP-LJV', 'C152', '07:00', '08:00')]), estado({ horarios: { ...HORARIOS_INICIAIS, C152: DE_30_EM_30 } }), '2026-11-13');
     assert.deepEqual(p.inserir, [{ antesDe: 12, copiar: 11, n: 14 }, ...PADRAO.slice(1)]);
-    assert.deepEqual([p.celulas.A6, p.celulas.A7, p.celulas.A26, p.celulas.B7, p.celulas.B8, p.celulas.B9], ['06:30 às 07:30', '07:00 às 08:00', '16:30 às 17:30', 'Ana', 'Ana', '']);
+    assert.deepEqual([p.celulas.A6, p.celulas.A7, p.celulas.A26, p.celulas.B7, p.celulas.B8, p.celulas.C8, p.celulas.B9], ['06:30 às 07:30', '07:00 às 08:00', '16:30 às 17:30', 'Ana', 'Ana (cont.)', 'Bruno', '']);
     assert.deepEqual([p.celulas.B31, p.celulas.B47, p.celulas.V46], ['PP-ABP', 'SIM A - MNTE', 'NOVEMBRO']);
   });
 
@@ -294,9 +297,40 @@ describe('As linhas de cada bloco seguem os horários do dia', () => {
     const dez = Array.from({ length: 10 }, (_, i) => h('06:30') + 30 * i);
     assert.deepEqual(horariosDoPa34(modelo, dez), dez, 'sem linha livre, a das 10:30 ganha uma linha (10 linhas)');
     assert.deepEqual(horariosDoPa34([], [h('09:00'), h('07:00')]).map(hm), ['07:00', '09:00'], 'sem horário do modelo aberto, só as decolagens');
-    // Na lista do PA-34 sem as 08:30 e com as 10:00 fechadas, o modelo começa com os outros sete
-    const layout = layoutDoDia([], FROTA_INICIAL, { horarios: { ...HORARIOS_INICIAIS, 'PA-34': DE_30_EM_30.filter(m => m !== h('08:30')) }, fechamentos: [{ de: h('10:00'), ate: h('10:30'), categorias: ['PA-34'] }] });
-    assert.deepEqual(layout.pa34.map(hm), ['06:30', '07:30', '11:00', '12:00', '13:30', '14:30', '16:00']);
+    assert.deepEqual(horariosDoPa34(modelo, [h('07:00'), h('09:30'), h('15:00')], { vagas: 11 }).map(hm),
+      ['06:30', '07:00', '07:30', '08:30', '09:30', '10:00', '11:00', '12:00', '13:30', '15:00', '16:00'], 'duas linhas vazias na faixa: as 07:00 e as 09:30 as usam; as 15:00 tomam as 14:30');
+    assert.deepEqual(horariosDoPa34(modelo, [h('07:00'), h('09:30')], { vagas: 9, trocar: false }).map(hm),
+      ['06:30', '07:00', '07:30', '08:30', '09:30', '10:00', '11:00', '12:00', '13:30', '14:30', '16:00'], 'sem trocar (a lista editada), a decolagem só soma uma linha');
+    // A lista padrão (de 30 em 30 min) com as 10:00 fechadas: os nove do modelo, sem as 10:00
+    const layout = layoutDoDia([], FROTA_INICIAL, { horarios: HORARIOS_INICIAIS, fechamentos: [{ de: h('10:00'), ate: h('10:30'), categorias: ['PA-34'] }] });
+    assert.deepEqual(layout.pa34.map(hm), ['06:30', '07:30', '08:30', '11:00', '12:00', '13:30', '14:30', '16:00']);
+    // A lista editada vale inteira (sem as 08:30, com as 10:00 fechadas): as linhas são os horários dela abertos
+    const editada = layoutDoDia([], FROTA_INICIAL, { horarios: { ...HORARIOS_INICIAIS, 'PA-34': DE_30_EM_30.filter(m => m !== h('08:30') && m < h('12:00')) }, fechamentos: [{ de: h('10:00'), ate: h('10:30'), categorias: ['PA-34'] }] });
+    assert.deepEqual(editada.pa34.map(hm), ['06:30', '07:00', '07:30', '08:00', '09:00', '09:30', '10:30', '11:00', '11:30']);
+  });
+
+  it('PA-34: a lista editada em Recursos › Horários desenha as linhas (sem horário do modelo, de hora em hora, com voo)', () => {
+    const lista = ['07:15', '09:15', '11:15', '14:15'].map(h);
+    const comLista = estado({ horarios: { ...HORARIOS_INICIAIS, 'PA-34': lista } });
+    const semVoo = celulas([], comLista);
+    assert.deepEqual([20, 21, 22, 23, 24].map(l => semVoo[`T${l}`]), ['07:15 ás 08:15', '09:15 ás 10:15', '11:15 ás 12:15', '14:15 ás 15:15', ''], 'nunca "FECHADO" com a lista aberta');
+    const comVoo = celulas([voo('PT-JOB', 'PA-34', '09:15', '10:15')], comLista);
+    assert.deepEqual([20, 21, 22, 23].map(l => comVoo[`T${l}`]), ['07:15 ás 08:15', '09:15 ás 10:15', '11:15 ás 12:15', '14:15 ás 15:15']);
+    assert.deepEqual([comVoo.V21, comVoo.W21], ['Ana', 'Bruno']);
+    const horaCheia = Array.from({ length: 10 }, (_, i) => h('07:00') + 60 * i);
+    const p = planilhaDaEscala(escala([]), estado({ horarios: { ...HORARIOS_INICIAIS, 'PA-34': horaCheia } }), '2026-11-13');
+    assert.deepEqual(p.inserir, PADRAO, 'dez horários: a linha a mais da faixa (a das 13:40 do C172) basta');
+    assert.deepEqual(Array.from({ length: 10 }, (_, i) => p.celulas[`T${20 + i}`]), horaCheia.map(m => `${hm(m)} ás ${hm(m + 60)}`));
+  });
+
+  it('PA-34 na lista padrão: a decolagem fora do modelo usa a linha vazia da faixa antes de tomar a de um horário do modelo', () => {
+    const c = celulas([voo('PT-JOB', 'PA-34', '07:00', '08:00')]);
+    assert.deepEqual(Array.from({ length: 10 }, (_, i) => c[`T${20 + i}`]),
+      ['06:30', '07:00', '07:30', '08:30', '10:00', '11:00', '12:00', '13:30', '14:30', '16:00'].map(t => `${t} ás ${hm(h(t) + 60)}`), 'as 06:30 continuam');
+    assert.equal(c.V21, 'Ana');
+    // Sem linha vazia (a segunda decolagem fora do modelo), toma a mais próxima sem decolagem, como a operadora faz à mão
+    const d = celulas([voo('PT-JOB', 'PA-34', '07:00', '08:00'), voo('PT-KIW', 'PA-34', '16:30', '17:30', { s: 'Bia' })]);
+    assert.deepEqual([d.T20, d.T21, d.T28, d.T29, d.X29], ['06:30 ás 07:30', '07:00 ás 08:00', '14:30 ás 15:30', '16:30 ás 17:30', 'Bia']);
   });
 });
 
@@ -320,10 +354,10 @@ describe('Onde cada voo cai na planilha', () => {
     assert.equal(c.L38, 'Caio (10:10–11:10)');
   });
 
-  it('PA-34: o horário da linha vira o do voo que a tabela não tem (a linha mais próxima sem decolagem), no formato do modelo', () => {
-    const c = celulas([voo('PR-VOM', 'PA-34', '08:00', '09:00'), voo('PT-KIW', 'PA-34', '08:30', '09:30'), voo('PT-JOB', 'PA-34', '06:30', '07:30')]);
-    assert.deepEqual([c.T20, c.T21, c.T22], ['06:30 ás 07:30', '08:00 ás 09:00', '08:30 ás 09:30'], 'a das 07:30 (livre) é a mais próxima das 08:00; a das 08:30 tem voo');
-    assert.deepEqual([c.Z21, c.AA21, c.X22, c.V20], ['Ana', 'Bruno', 'Ana', 'Ana']);
+  it('PA-34 sem linha vazia na faixa: o horário da linha vira o do voo que a tabela não tem (a mais próxima sem decolagem), no formato do modelo', () => {
+    const c = celulas([voo('PR-VOM', 'PA-34', '08:00', '09:00'), voo('PT-KIW', 'PA-34', '08:30', '09:30'), voo('PT-JOB', 'PA-34', '06:30', '07:30')], estado({ horarios: comSete }));
+    assert.deepEqual([c.T19, c.T20, c.T21], ['06:30 ás 07:30', '08:00 ás 09:00', '08:30 ás 09:30'], 'a das 07:30 (livre) é a mais próxima das 08:00; a das 08:30 tem voo');
+    assert.deepEqual([c.Z20, c.AA20, c.X21, c.V19], ['Ana', 'Bruno', 'Ana', 'Ana']);
   });
 
   it('PA-34: só a decolagem da escala desenha as linhas; o atrasado vai na linha anterior, com o horário novo', () => {
@@ -338,11 +372,23 @@ describe('Onde cada voo cai na planilha', () => {
     assert.deepEqual([c.T27, c.Z27, c.Z28, c.Z29], ['10:00 ás 11:00', 'A7 (10:00–10:30)', 'A8 (10:30–11:00)', 'A9 (11:00–11:30)']);
   });
 
-  it('o voo longo repete o aluno e o instrutor nas linhas até o pouso', () => {
+  it('o voo longo continua nas linhas até o pouso, com "(cont.)" no aluno', () => {
     const c = celulas([voo('PR-VOC', 'C152', '10:10', '16:10', { s: 'Yuri', ins: 'Tulio', mis: 'Navegação' })]);
     assert.equal(c.J8, 'Yuri (10:10–16:10)');
-    assert.deepEqual([c.J9, c.J10, c.J11, c.J12, c.K9, c.K12], ['Yuri', 'Yuri', 'Yuri', 'Yuri', 'Tulio', 'Tulio']);
+    assert.deepEqual([c.J9, c.J10, c.J11, c.J12, c.K9, c.K12], ['Yuri (cont.)', 'Yuri (cont.)', 'Yuri (cont.)', 'Yuri (cont.)', 'Tulio', 'Tulio']);
     assert.equal(c.J13, '', '16:20 já está livre');
+  });
+
+  it('a linha seguinte só repete o voo que fica nela pelo menos 30 min (ou metade dela, se for mais curta)', () => {
+    // 06:30–08:30 pousa 10 min depois das 08:20; 10:10–12:00 fica 30 min na das 11:30; 12:40–14:00 fica 20 min na das 13:40
+    const c = celulas([voo('PR-VOB', 'C152', '06:30', '08:30', { s: 'Ana' }), voo('PR-VOC', 'C152', '10:10', '12:00', { s: 'Bia' }), voo('PR-VOI', 'C152', '12:40', '14:00', { s: 'Caio' })]);
+    assert.deepEqual([c.H6, c.H7], ['Ana (06:30–08:30)', '']);
+    assert.deepEqual([c.J8, c.J9], ['Bia (10:10–12:00)', 'Bia (cont.)']);
+    assert.deepEqual([c.L10, c.L11], ['Caio (12:40–14:00)', '']);
+    // Linhas de 10 em 10 min: a metade de cada uma basta
+    const cada10 = Array.from({ length: 7 }, (_, i) => h('06:30') + 10 * i);
+    const d = celulas([voo('PP-LJV', 'C152', '06:30', '07:00')], estado({ horarios: { ...HORARIOS_INICIAIS, C152: cada10 } }));
+    assert.deepEqual([6, 7, 8, 9].map(l => d[`B${l}`]), ['Ana (06:30–07:00)', 'Ana (cont.)', 'Ana (cont.)', '']);
   });
 
   it('a linha NOTURNO é a das 17:30 do C172: o Noturno vai nela, e o voo do dia ainda no ar às 17:30 também', () => {
@@ -353,7 +399,7 @@ describe('Onde cada voo cai na planilha', () => {
     ]);
     assert.deepEqual([c.D28, c.E28], ['Ana', 'Bruno']);
     assert.equal(c.F28, 'Bia (17:30–19:00)');
-    assert.deepEqual([c.H27, c.H28], ['Caio (16:20–17:50)', 'Caio']);
+    assert.deepEqual([c.H27, c.H28], ['Caio (16:20–17:50)', 'Caio (cont.)'], 'ainda no ar às 17:30: na NOTURNO, por pouco que seja');
     assert.equal(c.B29, undefined, 'a linha "DECOLAR ATÉ 17:00" fica como no modelo');
   });
 
@@ -386,7 +432,7 @@ describe('Onde cada voo cai na planilha', () => {
     const c = celulas([voo('PP-LJV', 'C152', '12:40', '13:40'), atrasa], estado(atrasado(atrasa, '13:00')));
     assert.equal(c.B10, 'Ana / Caio (13:00–14:00)');
     assert.equal(c.C10, 'Bruno');
-    assert.deepEqual([c.B11, c.B7], ['Caio', '']);
+    assert.deepEqual([c.B11, c.B7], ['', ''], '13:00–14:00 fica só 20 min na das 13:40: não repete');
   });
 
   it('indisponível em vermelho (avião e simulador); REVISÃO nas linhas de horário livres depois da parada, inclusive a NOTURNO', () => {
@@ -466,10 +512,10 @@ describe('Onde cada voo cai na planilha', () => {
     const turma = ['Ana Clara Dias', 'Bruno Henrique Reis', 'Larissa Gomes'].map(n => ground(n, '08:20', '09:50'));
     const maria = voo('PP-LJV', 'C152', '08:20', '09:20', { s: 'Maria Fernanda Souza' });
     const out = [maria, voo('PR-VOB', 'C152', '06:30', '07:30'), ...turma];
-    const est = estado(atrasado(maria, '13:00'));
+    const est = estado(atrasado(maria, '13:10'));
     const p = planilhaDaEscala(escala(out), est, '2026-11-13');
-    assert.equal(p.alturas[10], 12.75 * 4 + 5.25, 'Maria Fernanda Souza (13:00–14:00): 4 linhas');
-    assert.equal(p.alturas[11], 12.75 * 3 + 5.25, 'Maria Fernanda Souza, na linha das 13:40: 3 linhas');
+    assert.equal(p.alturas[10], 12.75 * 4 + 5.25, 'Maria Fernanda Souza (13:10–14:10): 4 linhas');
+    assert.equal(p.alturas[11], 12.75 * 3 + 5.25, 'Maria Fernanda Souza (cont.), na linha das 13:40: 3 linhas');
     assert.equal(p.alturas[37], 12.75 * 5 + 5.25, 'a turma: 5 linhas (a linha das 08:20 dos simuladores e do Ground é a 37)');
     assert.equal(p.alturas[6], undefined, 'Ana cabe nas 2 linhas do modelo');
     const { alturas } = lerPlanilha(abrirZip((await montarPlanilha(MODELO, escala(out), est, '2026-11-13')).bytes));

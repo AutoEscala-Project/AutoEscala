@@ -310,8 +310,9 @@ function recursosDaPlanilha(celulas) {
   return recursos;
 }
 
-const ANOTACAO = / \((\d{2}:\d{2})–(\d{2}:\d{2})\)$/;
-// As entradas de uma célula de Aluno ("Ana (13:40–14:40) / Bia, Caio"): os nomes e a anotação de horário de cada uma
+const ANOTACAO = / \((?:(\d{2}:\d{2})–(\d{2}:\d{2})|cont\.)\)$/;
+// As entradas de uma célula de Aluno ("Ana (13:40–14:40) / Bia, Caio / Duda (cont.)"): os nomes e a anotação de cada uma
+// (o horário real, ou "(cont.)" na linha em que o voo continua)
 const entradasDaCelula = texto => (texto ? texto.split(' / ') : []).map(e => {
   const a = ANOTACAO.exec(e);
   return { nomes: e.replace(ANOTACAO, '').split(', '), anotacao: a ? a[0] : '' };
@@ -358,7 +359,8 @@ export function conferirConteudo({ celulas, estilos, alturas }, voos, { data, fr
   const pa34 = recursos.filter(x => x.rotulo === 'T');
   for (let l = faixas[1].cabecalho + 2; l <= faixas[1].fim; l++) {
     const t = (celulas[`T${l}`] || '').trim(), h = horarioDoRotulo(t);
-    conferir(!t || t === 'FECHADO' || (h !== null && t === `${hm(h)} ás ${hm(h + 60)}`), `PA-34: rótulo T${l} fora do formato do modelo: "${t}"`);
+    conferir(!t || /^FECHADO(?: \d{2}:\d{2}–\d{2}:\d{2}(?:, \d{2}:\d{2}–\d{2}:\d{2})*)?$/.test(t) || (h !== null && t === `${hm(h)} ás ${hm(h + 60)}`),
+      `PA-34: rótulo T${l} fora do formato do modelo: "${t}"`);
   }
   for (const x of [recursos[0], recursos.find(y => y.faixa === 1), pa34[0], recursos.find(y => y.faixa === 2)].filter(Boolean)) {
     const dia = x.linhas.map(l => l.inicio).filter(h => h !== NOTURNO);
@@ -401,7 +403,13 @@ export function conferirConteudo({ celulas, estilos, alturas }, voos, { data, fr
     const linha = x.linhas[i];
     const anotacao = u.a !== linha.inicio || u.b - u.a !== (u.ground ? 90 : 60) ? ` (${hm(u.a)}–${hm(u.b)})` : '';
     anotar(`${x.col}${linha.linha}`, u.nomes, u.instrutor, anotacao);
-    x.linhas.slice(i + 1).filter(l => l.inicio < u.b).forEach(l => anotar(`${x.col}${l.linha}`, u.nomes, u.instrutor, ''));
+    // A continuação: a linha NOTURNO enquanto o voo está no ar às 17:30; as outras, se o voo fica nelas pelo menos 30 min
+    // (ou metade da linha, até a seguinte, se ela for mais curta)
+    x.linhas.forEach((l, j) => {
+      if (j <= i || l.inicio >= u.b) return;
+      const ate = j + 1 < x.linhas.length ? x.linhas[j + 1].inicio : l.inicio + 60;
+      if (l.inicio === NOTURNO || u.b - l.inicio >= Math.min(30, (ate - l.inicio) / 2)) anotar(`${x.col}${l.linha}`, u.nomes, u.instrutor, ' (cont.)');
+    });
   }
 
   // Cada célula de recurso com nome: o que está lá é exatamente o esperado (ou REVISÃO depois da parada); nas linhas da
