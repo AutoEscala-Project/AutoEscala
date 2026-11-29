@@ -33,7 +33,9 @@ jobs:
       - name: Testes unitários (motor, regras, dados)
         run: npm run test:unit
 
-  # O E2E em duas partes paralelas (o Playwright reparte os testes, fullyParallel): cada parte leva metade do tempo
+  # O E2E em duas partes paralelas (o Playwright reparte os testes, fullyParallel): cada parte leva metade do tempo. Os
+  # testes de fumaça (o projeto fumaca, test/e2e/fumaca/) ficam no job seguinte, em paralelo: o --shard reparte pelo número
+  # de testes, e os 47 deles, que levam de 5 a 50 s cada, cairiam todos na parte 2 (perto dos 15 minutos)
   e2e:
     name: e2e (parte ${{ matrix.parte }} de 2)
     runs-on: ubuntu-latest
@@ -61,11 +63,42 @@ jobs:
         if: steps.chromium.outcome != 'success'
         run: npx playwright install chromium
       - name: Testes E2E (Playwright, parte ${{ matrix.parte }} de 2)
-        run: npx playwright test --shard=${{ matrix.parte }}/2
+        run: npx playwright test --project=chromium --shard=${{ matrix.parte }}/2
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: relatorio-playwright-parte-${{ matrix.parte }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  # Os testes de fumaça (test/e2e/fumaca/: um dia de operação inteiro em cada teste), num job deles
+  fumaca:
+    name: e2e (fumaça)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Chromium com as bibliotecas do sistema
+        id: chromium
+        run: npx playwright install --with-deps chromium
+        timeout-minutes: 4
+        continue-on-error: true
+      - name: Só o Chromium (espelhos do Ubuntu fora do alcance)
+        if: steps.chromium.outcome != 'success'
+        run: npx playwright install chromium
+      - name: Testes de fumaça (Playwright, projeto fumaca)
+        run: npx playwright test --project=fumaca
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: relatorio-playwright-fumaca
           path: |
             playwright-report/
             test-results/
