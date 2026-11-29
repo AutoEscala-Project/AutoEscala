@@ -435,3 +435,47 @@ describe('Os pedidos em dia (D3)', () => {
     assert.equal(textoDasNovidades(n(), { data: 'qua 11/11' }), '');
   });
 });
+
+// D5 (fumaça, C13): a resposta do registro que se perde depois de o servidor gravar o pedido. Sem a chave de idempotência
+// no banco (o depois de 01/12), o app relê os pedidos da data quando o resultado não se sabe (a conexão, o tempo, o
+// servidor fora: sem o código de uma recusa) e acha o pedido igual que esta conta acabou de registrar; e confere o pedido
+// igual que já está na data antes de registrar outro (o aviso e a confirmação)
+describe('O registro sem resposta e o pedido igual (D5)', async () => {
+  const { resultadoIncerto, mesmoPedido, registradoSemResposta } = await import('../../js/agenda.js');
+  const pedido = { aluno: 1031, data: '2026-11-11', missao: 'Voo Local', recurso: 'C152', horario: '14:30', horario2: null, missaoDoCurso: null, registrado_por: 'Coordenação' };
+  const linha = (id, extra = {}) => ({
+    id, data: '2026-11-11', aluno: 1031, aluno_nome: 'Aluno 1031', missao: 'Voo Local', janela: 'horario', horario: '14:30', horario2: null, horas: 1, recurso: 'C152',
+    missao_do_curso: null, registrado_por: 'Coordenação', registrado_em: '2026-11-10T15:00:30.000Z', conta: 'Operador de Teste', cancelada_em: null, ...extra
+  });
+  const desde = new Date('2026-11-10T15:00:00.000Z');
+
+  it('o resultado incerto: sem resposta, o tempo esgotado e o servidor fora; a recusa com o código, não', () => {
+    for (const erro of [null, {}, { code: '' }, { code: '0' }, { code: '408' }, { code: '500' }, { code: '502' }, { code: '503' }, { code: '504' }]) assert.equal(resultadoIncerto(erro), true, JSON.stringify(erro));
+    for (const code of ['PT403', 'PT422', '23514', '22023', '42501', 'P0001', '400', '401', '429']) assert.equal(resultadoIncerto({ code }), false, code);
+  });
+
+  it('o mesmo pedido: o aluno, a data, a missão (e a do curso), o recurso e as preferências, sem o cancelado', () => {
+    assert.equal(mesmoPedido(linha(1), pedido), true);
+    for (const outro of [{ aluno: 1030 }, { data: '2026-11-12' }, { missao: 'Navegação' }, { recurso: 'C172' }, { horario: '12:40' }, { horario2: '16:20' }, { missao_do_curso: 'uuid' }, { cancelada_em: '2026-11-10T15:01:00Z' }]) {
+      assert.equal(mesmoPedido(linha(1, outro), pedido), false, JSON.stringify(outro));
+    }
+    assert.equal(mesmoPedido(linha(1, { missao_do_curso: 'uuid' }), { ...pedido, missaoDoCurso: 'uuid' }), true);
+    assert.equal(mesmoPedido(linha(1, { horario2: '16:20' }), { ...pedido, horario2: '16:20' }), true);
+  });
+
+  it('o registrado sem resposta: o mesmo pedido, de quem anotou e desta conta, desde o clique, que não estava na lista de antes', () => {
+    const opcoes = { antes: new Set([1, 2]), desde, conta: 'Operador de Teste' };
+    assert.equal(registradoSemResposta([linha(1), linha(2), linha(7)], pedido, opcoes).id, 7);
+    assert.equal(registradoSemResposta([linha(1), linha(2)], pedido, opcoes), null, 'o de antes do clique não conta');
+    assert.equal(registradoSemResposta([linha(7, { conta: 'Secretaria de Teste' })], pedido, opcoes), null, 'de outra conta');
+    assert.equal(registradoSemResposta([linha(7, { registrado_por: 'Maria' })], pedido, opcoes), null, 'anotado por outra pessoa');
+    assert.equal(registradoSemResposta([linha(7, { registrado_em: '2026-11-10T14:50:00.000Z' })], pedido, opcoes), null, 'de antes do clique');
+    assert.equal(registradoSemResposta([linha(7, { horario: '12:40' })], pedido, opcoes), null, 'outro pedido');
+    // A folga do relógio do servidor (até 5 min antes do clique)
+    assert.equal(registradoSemResposta([linha(7, { registrado_em: '2026-11-10T14:56:00.000Z' })], pedido, opcoes).id, 7);
+    // O modo local (sem contas): a conta é null nos dois
+    assert.equal(registradoSemResposta([linha(7, { conta: null })], pedido, { ...opcoes, conta: null }).id, 7);
+    // Dois: o mais recente
+    assert.equal(registradoSemResposta([linha(7), linha(8, { registrado_em: '2026-11-10T15:00:40.000Z' })], pedido, opcoes).id, 8);
+  });
+});

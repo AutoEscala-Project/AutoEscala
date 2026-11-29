@@ -485,6 +485,38 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     await contexto.close();
   });
 
+  // D5 (fumaça, C13): o servidor grava o pedido, e a resposta se perde (a conexão cai). O app relê os pedidos da data, acha o
+  // pedido igual que esta conta acabou de registrar e o trata como registrado (o aviso diz), em vez de pedir um segundo
+  // clique que o registraria de novo. E o pedido igual que já está na data pede a confirmação antes de registrar outro
+  test('a resposta perdida do registro: o pedido gravado no servidor é achado na releitura, e o segundo igual pede a confirmação', async ({ browser }) => {
+    const contexto = await browser.newContext({ baseURL: test.info().project.use.baseURL, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
+    await prepararContexto(contexto);
+    const servidor = await instalarSupabaseFalso(contexto, comAlunos());
+    const page = await contexto.newPage();
+    const erros = vigiarErros(page, { ignorar: [/ERR_CONNECTION_RESET/, /Failed to fetch/] });
+    const doAluno = () => servidor.solicitacoes.filter(p => p.aluno === 1001 && !p.cancelada_em);
+    await entrar(page, CONTAS.operador);
+    await irPara(page, 'age');
+    servidor.perderRespostas('registrar_solicitacao');
+    await registrarPedido(page, { aluno: 'Aluno 1001', horario: '14:30', por: 'Coordenação' });
+    await expect(page.locator('#toast-box')).toContainText('A resposta do servidor não chegou, mas o pedido já estava registrado: não foi registrado de novo.');
+    await expect(page.locator('#toast-box')).toContainText('Aluno 1001');
+    await expect(campoDaAgenda(page, 'erro')).toHaveText('');
+    expect(doAluno()).toHaveLength(1);
+    await expect(linhaDaLista(page, doAluno()[0].id)).toBeVisible();
+    expect(servidor.requisicoes.filter(r => r.funcao === 'registrar_solicitacao').map(r => r.status)).toEqual(['perdida']);
+
+    // O mesmo pedido de novo: o aviso diz que ele já está na data, e só "Registrar mesmo assim" registra outro
+    await registrarPedido(page, { aluno: 'Aluno 1001', horario: '14:30', por: 'Coordenação' });
+    await expect(campoDaAgenda(page, 'erro')).toContainText('Aluno 1001 já tem este mesmo pedido em 11/11: Voo Local às 14:30, registrado por Coordenação.');
+    expect(doAluno()).toHaveLength(1);
+    await enviarDaAgenda(page).click();
+    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: Aluno 1001/);
+    expect(doAluno()).toHaveLength(2);
+    expect(erros).toEqual([]);
+    await contexto.close();
+  });
+
   // "Atualizar a escala" que termina depois de trocar de data não grava nada na data nova
   test('trocar de data durante "Atualizar a escala" não grava nada', async ({ page, context }) => {
     const servidor = await instalarSupabaseFalso(context, documentosAtuais({ ...estadoSintetico(), stu: [aluno(1000, { fly: false })] }, AMANHA));

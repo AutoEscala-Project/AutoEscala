@@ -469,6 +469,33 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
     return responder(404, { message: `rota não simulada: ${req.method()} ${url.pathname}` });
   };
 
+  // O registro das chamadas às funções (POST /rest/v1/rpc/…), na ordem em que chegam: { funcao, data (o p_data), perfil,
+  // status (o da resposta; 'perdida': o servidor atendeu e a resposta não chegou; 'abortada': sem conexão) }. As respostas
+  // perdidas (perderRespostas): o servidor faz o que a chamada pede, e a conexão cai antes da resposta
+  const requisicoes = [];
+  const respostasPerdidas = new Map();
+  const atenderComRegistro = route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() !== 'POST' || !url.pathname.startsWith('/rest/v1/rpc/')) return atender(route);
+    let args;
+    try { args = req.postDataJSON() || {}; } catch { args = {}; }
+    const conta = sessoes.get((req.headers().authorization || '').replace(/^Bearer /, ''));
+    const funcao = url.pathname.slice('/rest/v1/rpc/'.length);
+    const registro = { funcao, data: args.p_data ?? null, perfil: conta ? conta.perfil : null, status: null };
+    requisicoes.push(registro);
+    const perder = (respostasPerdidas.get(funcao) || 0) > 0;
+    if (perder) respostasPerdidas.set(funcao, respostasPerdidas.get(funcao) - 1);
+    return atender({
+      request: () => req,
+      fulfill: resposta => {
+        registro.status = perder ? 'perdida' : resposta.status;
+        return perder ? route.abort('connectionreset') : route.fulfill(resposta);
+      },
+      abort: erro => { registro.status = 'abortada'; return route.abort(erro); }
+    });
+  };
+
   return {
     banco,
     dias: tabelaDias,
@@ -483,7 +510,13 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
     senhaDe,
     gravacoes,
     saidas,
-    instalar: context => context.route(`${URL_TESTE}/**`, atender),
+    requisicoes,
+    // O relógio do servidor (o prazo da agenda, as datas que já passaram) muda para o instante dado, como o da página
+    // (page.clock.setFixedTime) nos testes que andam o dia
+    acertarRelogio(instante) { agora.setTime(new Date(instante).getTime()); },
+    // As próximas n chamadas à função (ex.: 'registrar_solicitacao') são atendidas, e a resposta não chega ao navegador
+    perderRespostas(funcao, n = 1) { respostasPerdidas.set(funcao, n); },
+    instalar: context => context.route(`${URL_TESTE}/**`, atenderComRegistro),
     // Os dois links da última troca de e-mail abertos: o e-mail novo passa a valer e o Auth devolve o fragmento
     // com a sessão que acompanha a volta ao site (fluxo implícito do supabase-js)
     confirmarTrocaDeEmail() {
