@@ -16,7 +16,7 @@ import { GROUND_EQ_TYPE, MIS, MISSOES_LOCAIS, LIMITE_DE_VOOS_LOCAIS } from './co
 import { CAMPOS_DO_PEDIDO } from './dias.js';
 import { normalizeMissionFields, minutoConfirmado } from './rules.js';
 import { HORARIOS_INICIAIS, horariosDaMissao, horariosDoTipo, fimDasMissoesDoDia } from './horarios.js';
-import { STATUS_EM_ANDAMENTO, intervaloEfetivo } from './status.js';
+import { STATUS_EM_ANDAMENTO, STATUS_JA_DECOLOU, intervaloEfetivo } from './status.js';
 import { disponibilidadeDoAluno, doesGroundGateFlight } from './rules.js';
 import { pedidoDoAluno } from './voo.js';
 import { nomeDoRecurso, categoriaDoTipo } from './categorias.js';
@@ -40,6 +40,8 @@ export function sugerirReparos(estado, resultado, fKey, { maximo = 3, depoisDe =
   const voo = resultado.out.find(o => o.fKey === fKey);
   if (!voo || !voo.conflito) return [];
   const grupo = doGrupo(resultado, voo);
+  // O voo que já decolou (a turma de Ground com um aluno em aula ou com a aula concluída) é história: nada muda nele
+  if (grupo.some(v => STATUS_JA_DECOLOU.includes(statusDoVoo(v, estado.fStatus)))) return [];
   // Os outros voos do dia (sem o voo, ou a turma, e sem os cancelados), no horário marcado
   const ocupacao = ocupacaoDaEscala(resultado.out, { fStatus: estado.fStatus, exceto: grupo.map(o => o.fKey) });
   const alunos = new Map(estado.stu.map(s => [s.id, s]));

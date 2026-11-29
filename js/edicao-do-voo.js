@@ -13,6 +13,7 @@ import { opcoesDeRecurso, opcoesDeInstrutor, horariosDoAgendamento } from './age
 import { escolherInstrutor } from './instrutor-escolhido.js';
 import { fixosAoMudarStatus } from './fixos.js';
 import { chaveDoVoo, pedidoDoAluno, statusDoVoo } from './voo.js';
+import { STATUS_JA_DECOLOU } from './status.js';
 import { hm, fmtH } from './format.js';
 import { nomeDoRecurso } from './categorias.js';
 import { FROTA_INICIAL } from './frota.js';
@@ -46,11 +47,13 @@ export function vooParaEditar(estado, resultado, chave, ambiente = {}) {
   const registros = ((ambiente.resultados || {}).doDia || []);
   const comResultado = unidade.some(o => registros.some(r => r && r.voo === o.fKey));
   const volta = Boolean(principal.trecho);
+  // O voo que já decolou (Em Voo, Pousou; na turma, um aluno em aula ou com a aula concluída) é história: só o status muda
+  const decolou = unidade.some(o => STATUS_JA_DECOLOU.includes(statusDoVoo(o, estado.fStatus)));
   return {
     chave: ground ? alvo.classKey : alvo.fKey, unidade, principal, ground, volta,
     travas: {
       // A volta é o voo de ontem: só o status muda nela
-      tudo: volta ? 'É a volta do noturno de ontem: só o status muda aqui.' : '',
+      tudo: volta ? 'É a volta do noturno de ontem: só o status muda aqui.' : decolou ? TRAVA_DO_VOO_QUE_DECOLOU : '',
       // O resultado é do servidor, pelo aluno e pela missão: tire o resultado antes
       aluno: volta ? '' : ground ? 'Na turma de Ground, os alunos mudam em Turma.' : comResultado ? 'O voo tem resultado registrado: tire o resultado antes de mudar o aluno.' : '',
       missao: volta ? '' : comResultado ? 'O voo tem resultado registrado: tire o resultado antes de mudar a missão.' : ''
@@ -64,6 +67,9 @@ export function vooParaEditar(estado, resultado, chave, ambiente = {}) {
     }
   };
 }
+
+// B1 (Pedro, 29/11): o voo que já decolou só muda o status (Em Voo → Pousou, e o resto da lista, como na Lista)
+const TRAVA_DO_VOO_QUE_DECOLOU = 'O voo já decolou (Em Voo ou Pousou): só o status muda aqui.';
 
 const pedidoDoVoo = (estado, o) => {
   if (o.trecho) return null;
@@ -163,7 +169,10 @@ export function mudancasDoVoo(voo, valores) {
 // O que impede salvar a alteração, como no "+ Agendar voo" (js/agendamento.js): o voo que terminaria depois da meia-noite
 // (o "Outro horário" tarde, a duração longa, o Noturno depois das 20:00), ligado ao campo do horário. O aviso, ou null
 export function bloqueioDaEdicao(voo, valores) {
-  if (voo.volta || !mudancasDoVoo(voo, valores).lugar || valores.a + valores.minutos <= MINUTOS_DO_DIA) return null;
+  // A volta do noturno de ontem e o voo que já decolou: só o status muda (a trava, também aqui, onde "Salvar" grava)
+  const m = mudancasDoVoo(voo, valores);
+  if (voo.travas && voo.travas.tudo && (m.lugar || m.instrutor)) return { codigo: 'so-o-status', texto: voo.travas.tudo, campo: 'voo-status', conflito: true, bloqueia: true };
+  if (voo.volta || !m.lugar || valores.a + valores.minutos <= MINUTOS_DO_DIA) return null;
   return { codigo: 'depois-da-meia-noite', texto: 'O voo terminaria depois da meia-noite.', campo: 'voo-horario', conflito: true, bloqueia: true };
 }
 

@@ -10,7 +10,7 @@
 import { GROUND_EQ_TYPE, DURACAO_MAXIMA_H, GROUND_DURATION_H } from '../config.js';
 import { esc, hm, fmtDurLabel, hojeISO } from '../format.js';
 import { solicitacaoAprovada } from '../agenda.js';
-import { podeVoltarAEscala, MOTIVO_PARA_NAO_VOLTAR } from '../processamento.js';
+import { podeVoltarAEscala, MOTIVO_PARA_NAO_VOLTAR, vooDoPedidoDecolou, MOTIVO_DO_PEDIDO_QUE_DECOLOU } from '../processamento.js';
 import { solicitacoesDaData } from '../solicitacoes-da-data.js';
 import { isGroundMission, duracaoFixaDaMissao, prioridadeNaTela } from '../rules.js';
 import { ligada } from '../funcionalidades.js';
@@ -97,8 +97,13 @@ function campoDaDuracao(stu, d, { leitura, isGnd }) {
   return `<div class="campo"><span class="rotulo-campo">Duração (h)${dica('duracao', 'Duração')}</span><input type="number" class="duracao" data-f="nb" min="0.1" max="${DURACAO_MAXIMA_H}" step="0.1" inputmode="decimal" value="${esc(d.nb)}" aria-label="Duração de ${esc(stu.nm)}, em horas"></div>`;
 }
 
+// O pedido cujo voo já decolou (B1) não muda: a gaveta fica só para ler, com o motivo (js/eventos/restricoes-do-voo.js confere
+// de novo onde grava)
+const restricoesSoParaLer = (stuId, mid) => vooDoPedidoDecolou(S, stuId, mid);
+
 function corpoDasRestricoes(stu, d, mid) {
-  const leitura = isGestor();
+  const decolou = restricoesSoParaLer(stu.id, mid);
+  const leitura = isGestor() || decolou;
   const isGnd = isGroundMission(d.mis);
   const tipo = isGnd ? GROUND_EQ_TYPE : d.eq;
   const horarios = horariosDaMissao(S.horarios, d.mis, tipo);
@@ -128,6 +133,7 @@ function corpoDasRestricoes(stu, d, mid) {
     }
   }
   partes.push(campoDoHorario(stu, d, { leitura, horarios, valorDe, ligado }), campoDaDuracao(stu, d, { leitura, isGnd }));
+  if (decolou && !isGestor()) partes.push(`<p class="h restricoes-decolou">${esc(MOTIVO_DO_PEDIDO_QUE_DECOLOU)}</p>`);
   // O aviso das limitações e a confirmação (o primeiro botão grava; o outro volta como estava)
   const atual = espera ? (espera.campo === 'eq' ? d.eq : d[espera.campo] >= 0 ? hm(d[espera.campo]) : '—') : '';
   const novo = espera ? (espera.campo === 'eq' ? espera.valor : hm(Number(espera.valor))) : '';

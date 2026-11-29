@@ -11,7 +11,7 @@ import { situacaoPorMissao, situacaoDa, resultadoDoVoo } from './resultados.js';
 import { chaveDoVoo, pedidoDoAluno } from './voo.js';
 import { fixoPeloStatus, pinoDoVoo, fixosAoReabrir, normalizarAprovacao } from './fixos.js';
 import { inativo } from './inativos.js';
-import { intervaloEfetivo, STATUS_EM_ANDAMENTO } from './status.js';
+import { intervaloEfetivo, STATUS_EM_ANDAMENTO, STATUS_JA_DECOLOU } from './status.js';
 import { minutoDaPreferencia, paraMinuto, horariosDaMissao } from './horarios.js';
 import { rejeicoesDosPedidos } from './rejeicoes.js';
 import { hm } from './format.js';
@@ -66,6 +66,23 @@ export function porQueOVooFica(estado, id, momento = {}) {
   const achado = registrosDosPedidos(estado).get(id);
   if (!achado || !achado.registro.fly) return undefined;
   return ficaNaEscala(estado, momento, achado.aluno.id, achado.mid);
+}
+
+// B1 (Pedro, 29/11: "if a flight has gone out the pedido is already approved shouldnt be editable"): o pedido cujo voo já
+// decolou (Em Voo ou Pousou) é história. Ele não é cancelado, não tem a aprovação retirada e não muda (Pedidos, o
+// Processamento e as Restrições do voo: o botão desligado, com este motivo, e a mesma conferência onde a ação roda). O
+// atrasado ainda não saiu
+export const MOTIVO_DO_PEDIDO_QUE_DECOLOU = 'O voo deste pedido já decolou (Em Voo ou Pousou): o pedido não é cancelado nem muda.';
+// O voo do pedido do aluno (stuId, mid) que voa no dia e já decolou
+export function vooDoPedidoDecolou(estado, stuId, mid) {
+  const aluno = (estado.stu || []).find(s => s.id === stuId);
+  const registro = aluno ? pedidoDoAluno(aluno, mid) : null;
+  return Boolean(registro && registro.fly) && STATUS_JA_DECOLOU.includes((estado.fStatus || {})[chaveDoVoo(stuId, mid)]);
+}
+// O pedido da agenda (id) cujo voo, no dia, já decolou
+export function pedidoComVooQueDecolou(estado, id) {
+  const achado = registrosDosPedidos(estado).get(id);
+  return Boolean(achado) && vooDoPedidoDecolou(estado, achado.aluno.id, achado.mid);
 }
 
 // O registro de cada pedido no dia (o pedido do aluno com solicitacao: <id>): Map do id para { aluno, registro, mid }
