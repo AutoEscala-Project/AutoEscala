@@ -414,3 +414,47 @@ describe('O banco espelha o app: os importados já aprovados (G2)', () => {
     assert.equal(CASOS_DOS_IMPORTADOS.filter(c => c.aprovado).length, Number(/aprovar_solicitacoes_de_antes_da_aprovacao\(false\), (\d+),/.exec(TESTE)[1]));
   });
 });
+
+// O Excel aberto numa aba nova (a migração 20261129200000_planilhas_temporarias.sql): o bucket, o limite, o tipo do arquivo,
+// as 2 h da limpeza e o nome que o banco aceita são os de js/planilha-temporaria.js, e o pgTAP dela conta todas as
+// verificações no plano
+describe('O banco espelha o app: as planilhas temporárias', () => {
+  const MIGRACAO_DAS_PLANILHAS = ler('supabase/migrations/20261129200000_planilhas_temporarias.sql');
+  const TESTE = ler('supabase/tests/database/exportacoes.test.sql');
+  it('o bucket é o do app, privado, com o limite e o tipo do arquivo do app', async () => {
+    const { BUCKET, LIMITE_BYTES, MIME } = await import('../../js/planilha-temporaria.js');
+    const bucket = /insert into storage\.buckets \(id, name, public, file_size_limit, allowed_mime_types\)\s+values \('([^']+)', '([^']+)', (\w+), (\d+), array\['([^']+)'\]\)/.exec(MIGRACAO_DAS_PLANILHAS);
+    assert.ok(bucket, 'a migração cria o bucket');
+    assert.deepEqual(bucket.slice(1), [BUCKET, BUCKET, 'false', String(LIMITE_BYTES), MIME]);
+    for (const politica of [...MIGRACAO_DAS_PLANILHAS.matchAll(/create policy "([^"]+)" on storage\.objects[\s\S]*?;/g)]) {
+      assert.match(politica[0], new RegExp(`bucket_id = '${BUCKET}'`), politica[1]);
+      assert.ok(politica[1].startsWith(`${BUCKET}:`), politica[1]);
+    }
+  });
+
+  it('a limpeza apaga o que passou das horas do app, e só o operador', async () => {
+    const { LIMPEZA_DEPOIS_DE_H, VALIDADE_DO_LINK_S } = await import('../../js/planilha-temporaria.js');
+    const apagar = /create policy "[^"]+" on storage\.objects for delete to authenticated\s+using \(([\s\S]*?)\);/.exec(MIGRACAO_DAS_PLANILHAS);
+    assert.ok(apagar);
+    assert.match(apagar[1], new RegExp(`created_at < now\\(\\) - interval '${LIMPEZA_DEPOIS_DE_H} hours'`));
+    assert.match(apagar[1], /\(select public\.perfil_atual\(\)\) = 'operador'/);
+    assert.ok(LIMPEZA_DEPOIS_DE_H * 3600 > VALIDADE_DO_LINK_S, 'a planilha só é apagada depois que o link dela venceu');
+    assert.doesNotMatch(MIGRACAO_DAS_PLANILHAS, /for update/, 'nenhuma política de troca');
+  });
+
+  it('o nome que o app dá à planilha é o que a migração aceita (e só ele)', async () => {
+    const { caminhoDaPlanilha } = await import('../../js/planilha-temporaria.js');
+    const [, padrao] = /and name ~ '([^']+)'\);/.exec(MIGRACAO_DAS_PLANILHAS);
+    const aceita = new RegExp(padrao);
+    for (let i = 0; i < 20; i++) assert.match(caminhoDaPlanilha('2026-11-30', crypto.randomUUID()), aceita);
+    for (const nome of ['x.xlsx', `../${caminhoDaPlanilha('2026-11-30', crypto.randomUUID())}`, caminhoDaPlanilha('2026-11-30', crypto.randomUUID()).replace('.xlsx', '.csv'),
+      `pasta/${caminhoDaPlanilha('2026-11-30', crypto.randomUUID())}`, caminhoDaPlanilha('2026-11-30', 'nao-e-uuid')]) {
+      assert.doesNotMatch(nome, aceita, nome);
+    }
+  });
+
+  it('o pgTAP das planilhas conta todas as verificações no plano', () => {
+    const verificacoes = [...TESTE.matchAll(/^select (?:is|ok|lives_ok|throws_ok)\(/gm)].length;
+    assert.equal(Number(/select plan\((\d+)\);/.exec(TESTE)[1]), verificacoes);
+  });
+});
