@@ -2,14 +2,14 @@
 // dos pedidos (registrar, aprovar todos, cancelar) que falha diz ao operador e não grava nada pela metade; o segundo clique
 // grava uma vez só. A resposta que se perde depois de o servidor gravar o pedido: a página acha o pedido gravado e o trata
 // como registrado, e o mesmo pedido de novo pede a confirmação (não o duplica). A aprovação da data recusada pelo servidor
-// não fica gravada (na tela, até recarregar, ela fica como feita: um test.fixme); a mudança de status sem conexão espera e
+// não fica gravada, e a tela volta ao que está gravado, com a faixa de que algo deu errado; a mudança de status sem conexão espera e
 // é gravada uma vez, com uma entrada no Histórico, quando a conexão volta. O editor do voo fechado por um recarregamento
 // não muda nada; a página com uma gravação esperando pede confirmação antes de fechar
 import {
   test, expect, irPara, registrarPedido, botaoDosPedidos, escolherPedido, campoDaAgenda, enviarDaAgenda, confirmar, atualizarAEscala, abrirEscala, aprovar,
   botaoAprovar, botaoReabrir, editarPelaLista, appPronto, refazer
 } from '../fixtures.js';
-import { avisosDoApp, lerVoos, mudarStatus, campoDoEditor, avisoDoConflito, textoDoConflito } from '../telas/operacao.js';
+import { avisosDoApp, lerVoos, mudarStatus, campoDoEditor, avisoDoConflito, textoDoConflito, ALGO_DEU_ERRADO } from '../telas/operacao.js';
 import { DIA, CONTAS, mundo, pedido, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, fonteLocal, abrirLocal, comHistorico, conferirInvariantes } from './mundo.js';
 
 test.describe.configure({ timeout: 60_000 });
@@ -93,12 +93,13 @@ test('(C13) a aprovação da data recusada pelo servidor não fica gravada: o av
   await abrirEscala(o);
   const historico = servidor.historico.length;
 
-  // A aprovação recusada (400): o aviso diz que não foi gravada; o servidor e o Histórico não a têm; recarregada, a data
-  // não está aprovada, e a aprovação de novo vale
+  // A aprovação recusada (400): a faixa diz que algo deu errado no servidor, e a tela volta ao que está gravado; o servidor
+  // e o Histórico não a têm; recarregada, a data não está aprovada, e a aprovação de novo vale
   servidor.falharGravacoes(1, 400);
   await aprovar(o);
   await expect(avisoDoConflito(o)).toBeVisible();
-  await expect(textoDoConflito(o)).toContainText(/não foi gravada|não foi possível gravar|recusou/i);
+  await expect(textoDoConflito(o)).toHaveText(ALGO_DEU_ERRADO);
+  await expect(botaoAprovar(o)).toBeVisible();
   expect((await fonte.dia()).aprovacao).toBeNull();
   await expect.poll(() => servidor.historico.length).toBe(historico);
   await o.reload();
@@ -130,19 +131,31 @@ test('(C13) a aprovação da data recusada pelo servidor não fica gravada: o av
 // que a aprovação não foi gravada, mas a Escala mostra "Reabrir a escala" no lugar de "Aprovar" e os voos com o pino, como
 // se a data estivesse aprovada. Se a tela deve voltar ao que está gravado é a pergunta para o Pedro (o mesmo jeito vale
 // para toda gravação recusada: a tela fica como estava, só para consulta, até recarregar)
-test.fixme('(C13) a aprovação recusada pelo servidor continua na tela como feita até recarregar: "Reabrir a escala" e os pinos, com o aviso de que não foi gravada', async ({ browser }) => {
+// C13 (Pedro, 29/11: "show an error saying something is wrong with the server and to try again later"): a aprovação
+// recusada pelo servidor não fica na tela como feita: a faixa do alto diz que algo deu errado no servidor e para tentar de
+// novo mais tarde, e a data é lida de novo (sem "Reabrir a escala" nem os pinos); aprovar de novo, com o servidor de volta,
+// grava
+test('(C13) a aprovação recusada pelo servidor: a faixa diz que algo deu errado e para tentar mais tarde, e a tela volta ao que está gravado (o "Aprovar" de volta, sem pinos); de novo, aprova', async ({ browser }) => {
   const servidor = servidorDoMundo({ estado: mundo(), solicitacoes: pedidosDoDia(18) });
+  const fonte = fonteDoServidor(servidor);
   const operador = await abrirConta(browser, servidor, CONTAS.operador, { statusEsperados: [400] });
   const o = operador.page;
   await atualizarAEscala(o);
   await abrirEscala(o);
+  const antes = await lerVoos(o);
   servidor.falharGravacoes(1, 400);
   await aprovar(o);
-  await expect(textoDoConflito(o)).toContainText(/não foi gravada|não foi possível gravar|recusou/i);
+  await expect(textoDoConflito(o)).toHaveText(ALGO_DEU_ERRADO);
   expect((servidor.dias.get(DIA).conteudo || {}).aprovacao ?? null).toBeNull();
   await expect(botaoAprovar(o), 'a data não aprovada: o "Aprovar" de volta').toBeVisible();
   await expect(botaoReabrir(o)).toBeHidden();
   expect((await lerVoos(o)).filter(v => v.fixo), 'nenhum voo com o pino da aprovação').toEqual([]);
+  expect(await lerVoos(o)).toEqual(antes);
+  await conferirInvariantes(o, fonte);
+  // Com o servidor de volta, aprovar grava
+  await comHistorico(fonte, () => aprovar(o));
+  expect((servidor.dias.get(DIA).conteudo || {}).aprovacao).toBeTruthy();
+  await expect(botaoReabrir(o)).toBeVisible();
   await fecharContas(operador);
 });
 

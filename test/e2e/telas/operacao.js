@@ -139,6 +139,8 @@ export async function salvarNoEditor(page) {
 // até recarregar), a gravação recusada ou esperando a conexão, a volta do Noturno da data seguinte que ficou de antes
 export const avisoDoConflito = page => page.locator('#aviso-sync');
 export const textoDoConflito = page => page.locator('#aviso-sync-texto');
+// A faixa da gravação recusada pelo servidor (C13): a tela volta ao que está gravado
+export const ALGO_DEU_ERRADO = 'Algo deu errado no servidor: a alteração não foi salva. Tente de novo mais tarde.';
 
 // "↶ Reverter" da entrada do Histórico com o texto (a mais recente com ele): abre o Histórico e o fecha depois
 export async function reverterNoHistorico(page, texto) {
