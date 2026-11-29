@@ -585,14 +585,20 @@ test.describe('Recolher o calendário e os avisos', () => {
       const medir = () => { window.__larguras.push(Math.round(t.getBoundingClientRect().width)); if (window.__larguras.length < 40) requestAnimationFrame(medir); };
       b.addEventListener('click', () => requestAnimationFrame(medir), { once: true });
     }, botao);
-    await botaoDoTrilho(page).click();
-    await expect(page.locator('body')).toHaveAttribute('data-trilho-animando', '');
-    expect(await transicao()).toMatch(/grid-template-columns 0\.22s/);
-    // O fim de outra transição dentro da casca (o fundo de um botão, uma seta) não termina a da coluna (revisão do polimento)
-    expect(await page.evaluate(() => {
+    // O clique, a transição e o fim de outra transição dentro da casca (o fundo de um botão, uma seta), na mesma tarefa: a
+    // coluna leva 0,22 s, e num computador rápido ela já terminou antes de uma segunda ida e volta do teste (o CI do #120)
+    const logo = await page.evaluate(b => {
+      b.click();
+      const animando = document.body.hasAttribute('data-trilho-animando');
+      const estilo = getComputedStyle(document.querySelector('.casca'));
+      const transicao = `${estilo.transitionProperty} ${estilo.transitionDuration}`;
+      // O fim de outra transição não termina a da coluna (revisão do polimento)
       document.querySelector('.trilho-cab').dispatchEvent(new TransitionEvent('transitionend', { bubbles: true, propertyName: 'opacity' }));
-      return document.body.hasAttribute('data-trilho-animando');
-    })).toBe(true);
+      return { animando, transicao, depoisDeOutra: document.body.hasAttribute('data-trilho-animando') };
+    }, botao);
+    expect(logo.animando).toBe(true);
+    expect(logo.transicao).toMatch(/grid-template-columns 0\.22s/);
+    expect(logo.depoisDeOutra).toBe(true);
     await trilhoParado(page);
     larguras.push(...await page.evaluate(() => window.__larguras));
     // Entre a largura aberta e a da faixa, pelo menos uma no meio do caminho
