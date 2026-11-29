@@ -122,13 +122,15 @@ export function avisarFalhaNoNavegador() {
 }
 
 // A faixa na hora; depois da gravação que falhou (o backend ainda está nela), a data aberta é lida de novo e redesenhada,
-// e a faixa continua. A leitura que falha deixa a faixa pedindo para recarregar
+// e a faixa continua. A leitura que falha deixa a faixa pedindo para recarregar. Antes de a data abrir (a conversão dos
+// dados antigos, a abertura), não há tela para voltar: a abertura diz o que fazer
 function voltarAoQueEstaGravado(texto) {
-  mostrarAviso('erro', texto, { recarregar: false, fechar: true });
+  mostrarAviso('erro', texto, { recarregar: !dadosLidos, fechar: dadosLidos });
+  if (!dadosLidos) return;
   const data = DATA;
   setTimeout(async () => {
     try {
-      if (data !== DATA || !await lerData(data)) return;
+      if (data !== DATA || !dadosLidos || !await lerData(data)) return;
     } catch {
       mostrarAviso('erro', `${texto} Recarregue a página para voltar à escala gravada.`);
       return;
