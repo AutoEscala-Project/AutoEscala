@@ -15,6 +15,18 @@ const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 const perto = (hex, esperado) => rgb(hex).every((c, i) => Math.abs(c - rgb(esperado)[i]) <= 1);
 
 describe('O leitor da planilha (a aba de conferência)', () => {
+  it('a planilha grande demais para a aba (um arquivo montado de propósito) é recusada antes de montar a grade', () => {
+    const workbook = '<workbook><sheets><sheet name="x" sheetId="1"/></sheets></workbook>';
+    const folha = corpo => `<worksheet>${corpo}<sheetData/></worksheet>`;
+    const inicio = Date.now();
+    assert.throws(() => paraVer({ 'xl/workbook.xml': workbook, 'xl/worksheets/sheet1.xml': folha('<dimension ref="A1:XFD1048576"/>') }), /grande demais/);
+    assert.throws(() => paraVer({ 'xl/workbook.xml': workbook, 'xl/worksheets/sheet1.xml': '<worksheet><sheetData><row r="900000"><c r="A900000"/></row></sheetData></worksheet>' }), /grande demais/);
+    assert.throws(() => paraVer({ 'xl/workbook.xml': workbook, 'xl/worksheets/sheet1.xml': folha('<dimension ref="A1:ZZ10"/>') }), /grande demais/);
+    assert.ok(Date.now() - inicio < 500, 'sem montar a grade');
+    // A maior que o app monta (40 linhas por bloco nas três faixas) cabe
+    assert.equal(paraVer({ 'xl/workbook.xml': workbook, 'xl/worksheets/sheet1.xml': folha('<dimension ref="A1:AC200"/>') }).linhas.length, 200);
+  });
+
   it('o tamanho da planilha é o do dimension (A1:AC65): 29 colunas e 65 linhas, com a largura e a altura do Excel em pixels', () => {
     assert.equal(DO_MODELO.larguras.length, 29);
     assert.equal(DO_MODELO.linhas.length, 65);

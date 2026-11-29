@@ -68,6 +68,10 @@ describe('Política de segurança de conteúdo', () => {
     assert.match(html, /<meta name="referrer" content="no-referrer">/);
     assert.doesNotMatch(html, /cdn\.jsdelivr|cdnjs|supabase-js/);
     assert.ok(!politica(html)['connect-src'].includes('blob:'), 'nenhum blob: (o arquivo chega por postMessage)');
+    // A aba estiliza as células só pelo CSSOM (td.style.x = ...), que a política não governa: nada de estilo embutido
+    assert.ok(!politica(html)['style-src'].includes("'unsafe-inline'"), politica(html)['style-src'].join(' '));
+    assert.equal(politica(html)['style-src-attr'], undefined);
+    assert.ok(!/\sstyle="/.test(html), 'nenhum atributo style na página');
   });
 
   it('nenhuma tela usa atributos de evento (onclick=...)', () => {

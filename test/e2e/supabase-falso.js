@@ -257,7 +257,11 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
     const recusaDosCursos = e => responder({ PT409: 409, 23505: 409, P0002: 404 }[e.code] || 400, { code: e.code, message: e.message, hint: e.campo ?? null });
     if (desconectado) return route.abort('internetdisconnected');
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    for (const [caminho, espera] of seguradas) if (url.pathname.endsWith(caminho)) await espera;
+    // O caminho terminado em "/" vale para tudo o que começa com ele; com o método, só os pedidos dele
+    for (const [chave, espera] of seguradas) {
+      const [metodo, caminho] = chave.includes(' ') ? chave.split(' ') : [null, chave];
+      if ((!metodo || metodo === req.method()) && (caminho.endsWith('/') ? url.pathname.startsWith(caminho) : url.pathname.endsWith(caminho))) await espera;
+    }
     // O caminho terminado em "/" vale para tudo o que começa com ele (ex.: '/storage/v1/object/')
     for (const [caminho, n] of falhas) {
       if (!(caminho.endsWith('/') ? url.pathname.startsWith(caminho) : url.pathname.endsWith(caminho)) || n <= 0) continue;
@@ -552,10 +556,12 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
     // As próximas n requisições a um caminho recebem 503 (servidor fora do ar)
     falhar(caminho, n = 1) { falhas.set(caminho, n); },
     // Segura as requisições a um caminho (ex.: '/rpc/registrar_resultado') até chamar a função devolvida
-    segurar(caminho) {
+    // metodo: só os pedidos dele (ex.: 'GET'); o caminho terminado em "/" segura tudo o que começa com ele
+    segurar(caminho, { metodo = null } = {}) {
       let liberar;
-      seguradas.set(caminho, new Promise(resolve => { liberar = resolve; }));
-      return () => { seguradas.delete(caminho); liberar(); };
+      const chave = metodo ? `${metodo} ${caminho}` : caminho;
+      seguradas.set(chave, new Promise(resolve => { liberar = resolve; }));
+      return () => { seguradas.delete(chave); liberar(); };
     },
     // A função meteorologia: as chamadas (o método e o perfil de quem chamou) e o que ela passa a entregar (null: sem a
     // função publicada)

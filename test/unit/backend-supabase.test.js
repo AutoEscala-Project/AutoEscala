@@ -834,15 +834,18 @@ describe('Backend Supabase: o programa dos cursos', () => {
 describe('A planilha temporária no servidor', () => {
   const AGORA = Date.parse('2026-11-30T15:00:00Z');
   // O Storage do supabase-js (storage.from(bucket)): o que foi chamado e o que ele responde
-  function clienteDoArmazenamento({ objetos = [], falhaNoEnvio = null, falhaNaAssinatura = null, falhaNaLista = null, falhaNaRemocao = null } = {}) {
+  function clienteDoArmazenamento({ objetos = [], falhaNoEnvio = null, falhaNaAssinatura = null, falhaNaLista = null, falhaNaRemocao = null, travaNoEnvio = false, travaNaAssinatura = false } = {}) {
     const chamadas = [];
+    const nunca = () => new Promise(() => {});
     const armazem = {
       async upload(caminho, corpo, opcoes) {
         chamadas.push(['upload', caminho, corpo, opcoes]);
+        if (travaNoEnvio) return nunca();
         return falhaNoEnvio ? { data: null, error: falhaNoEnvio } : { data: { path: caminho, id: 'x', fullPath: `exportacoes/${caminho}` }, error: null };
       },
       async createSignedUrl(caminho, segundos, opcoes) {
         chamadas.push(['createSignedUrl', caminho, segundos, opcoes]);
+        if (travaNaAssinatura) return nunca();
         return falhaNaAssinatura ? { data: null, error: falhaNaAssinatura }
           : { data: { signedUrl: `https://acpm-teste.supabase.invalid/storage/v1/object/sign/exportacoes/${caminho}?token=t&download=${opcoes.download}` }, error: null };
       },
@@ -875,7 +878,7 @@ describe('A planilha temporária no servidor', () => {
     assert.match(url, /\/storage\/v1\/object\/sign\/exportacoes\//);
     assert.equal(expiraEm, AGORA / 1000 + 3600);
     await limpezaTerminou();
-    assert.ok(!chamadas.some(c => c[0] === 'list'), 'sem limpar: quem chamou não pediu (não é o operador)');
+    assert.ok(!chamadas.some(c => c[0] === 'list'), 'sem limpar: quem chamou não pediu');
   });
 
   it('o operador limpa as de mais de 2 h, sem esperar a limpeza; as recentes ficam', async () => {
@@ -916,13 +919,30 @@ describe('A planilha temporária no servidor', () => {
     await assert.rejects(criarBackendSupabase(assinatura.cliente).publicarPlanilha(new Uint8Array([1]), '2026-11-30'), e => e.code === '400');
   });
 
+  it('o envio ou a assinatura que não respondem (sinal fraco, portal cativo): erro "prazo" depois do prazo, sem limpar nada', async () => {
+    for (const trava of [{ travaNoEnvio: true }, { travaNaAssinatura: true }]) {
+      const { cliente, chamadas } = clienteDoArmazenamento(trava);
+      const inicio = Date.now();
+      await assert.rejects(criarBackendSupabase(cliente, { prazoDoArmazenamento: 30 }).publicarPlanilha(new Uint8Array([1]), '2026-11-30', { limpar: true }),
+        e => e.code === 'prazo' && /não respondeu/.test(e.message));
+      assert.ok(Date.now() - inicio < 1000);
+      await limpezaTerminou();
+      assert.ok(!chamadas.some(c => c[0] === 'list'), 'nem limpa');
+    }
+  });
+
+  it('o prazo padrão do Storage é de 20 s (o mesmo do modelo da planilha)', async () => {
+    const { PRAZO_DO_ARMAZENAMENTO_MS } = await import('../../js/planilha-temporaria.js');
+    assert.equal(PRAZO_DO_ARMAZENAMENTO_MS, 20000);
+  });
+
   it('a planilha maior que o limite do bucket nem é enviada (o erro 413: a aba recebe o arquivo direto)', async () => {
     const { cliente, chamadas } = clienteDoArmazenamento();
     await assert.rejects(criarBackendSupabase(cliente).publicarPlanilha(new Uint8Array(1048577), '2026-11-30'), e => e.code === '413');
     assert.ok(!chamadas.some(c => c[0] === 'upload'));
   });
 
-  it('o ApiClient limpa só com o perfil de quem opera a escala (o operador e o administrador)', async () => {
+  it('o ApiClient pede a limpeza para todo perfil que envia (cada conta só vê e apaga as planilhas dela)', async () => {
     const { ApiClient } = await import('../../js/storage.js');
     const backend = ApiClient.backend, perfil = ApiClient.perfil;
     const pedidos = [];
@@ -936,6 +956,6 @@ describe('A planilha temporária no servidor', () => {
       ApiClient.backend = backend;
       ApiClient.perfil = perfil;
     }
-    assert.deepEqual(pedidos.map(o => o.limpar), [true, true, false, false]);
+    assert.deepEqual(pedidos.map(o => o.limpar), [true, true, true, true]);
   });
 });

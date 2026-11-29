@@ -186,6 +186,17 @@ test.describe('Planilha no modelo do aeroclube (Excel), numa aba nova', () => {
     await conferirPlanilha(page, baixada, csv, AMANHA);
   });
 
+  test('o bloqueador que devolve a aba e a fecha na hora: a planilha é baixada, com o aviso, e não "a aba foi fechada"', async ({ page }) => {
+    await page.addInitScript(() => { window.open = () => ({ closed: true, postMessage() {} }); });
+    await abrirComExemplo(page);
+    await irPara(page, 'apr');
+    const [baixada] = await Promise.all([page.waitForEvent('download'), botaoExportar(page, 'xlsx').click()]);
+    expect(baixada.suggestedFilename()).toBe(`escala-acpm-${AMANHA}.xlsx`);
+    await expect(page.locator('#toast-box .toast').filter({ hasText: 'O navegador bloqueou a aba nova: a planilha foi baixada.' })).toBeVisible();
+    await expect(page.locator('#toast-box')).not.toContainText('foi fechada');
+    await expect(registroDaExportacao(page, 'xlsx')).not.toHaveText('Ainda não exportado.');
+  });
+
   test('a aba aberta direto: sem planilha, com um link de outro site ou com o nome errado, não busca nada', async ({ page }) => {
     const pedidos = [];
     page.on('request', r => pedidos.push(r.url()));

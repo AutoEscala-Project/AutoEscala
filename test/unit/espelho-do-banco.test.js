@@ -432,14 +432,21 @@ describe('O banco espelha o app: as planilhas temporárias', () => {
     }
   });
 
-  it('a limpeza apaga o que passou das horas do app, e só o operador', async () => {
+  it('cada conta lê só as planilhas dela e apaga só as dela que passaram das horas do app; nenhuma política de troca', async () => {
     const { LIMPEZA_DEPOIS_DE_H, VALIDADE_DO_LINK_S } = await import('../../js/planilha-temporaria.js');
+    const dona = /owner_id = \(select auth\.uid\(\)\)::text/;
+    const ler = /create policy "[^"]+" on storage\.objects for select to authenticated\s+using \(([\s\S]*?)\);/.exec(MIGRACAO_DAS_PLANILHAS);
+    assert.ok(ler);
+    assert.match(ler[1], dona, 'a leitura (listar e assinar) é só do dono');
+    assert.match(ler[1], /\(select public\.le_a_escala\(\)\)/);
     const apagar = /create policy "[^"]+" on storage\.objects for delete to authenticated\s+using \(([\s\S]*?)\);/.exec(MIGRACAO_DAS_PLANILHAS);
     assert.ok(apagar);
     assert.match(apagar[1], new RegExp(`created_at < now\\(\\) - interval '${LIMPEZA_DEPOIS_DE_H} hours'`));
-    assert.match(apagar[1], /\(select public\.perfil_atual\(\)\) = 'operador'/);
+    assert.match(apagar[1], dona);
+    assert.match(apagar[1], /\(select public\.le_a_escala\(\)\)/);
     assert.ok(LIMPEZA_DEPOIS_DE_H * 3600 > VALIDADE_DO_LINK_S, 'a planilha só é apagada depois que o link dela venceu');
     assert.doesNotMatch(MIGRACAO_DAS_PLANILHAS, /for update/, 'nenhuma política de troca');
+    assert.equal([...MIGRACAO_DAS_PLANILHAS.matchAll(/create policy /g)].length, 3);
   });
 
   it('o nome que o app dá à planilha é o que a migração aceita (e só ele)', async () => {
