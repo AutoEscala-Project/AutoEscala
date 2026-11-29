@@ -282,11 +282,11 @@ function avisosDosRecursos(ctx) {
   return [...(n ? [{ id: 'recursos', gravidade: 'aviso', minuto: null, titulo: textoDaRevisao(n), texto: '', destino }] : []), ...sala];
 }
 
-// Os horários fechados nesta data (B): uma informação, sem horário, que leva ao bloco deles na Escala (#/esc/fechamentos;
-// o H a leva para as restrições da data). Os de um dia de antes do formato 28 vêm do win (fechamentosDoEstado)
+// Os horários fechados nesta data (B): uma informação, sem horário, que leva ao bloco deles na Escala (no painel
+// das restrições da data, #/esc/restricoes-da-data). Os de um dia de antes do formato 28 vêm do win (fechamentosDoEstado)
 function avisosDosFechamentos({ S }) {
   const rotulos = rotuloDosFechamentos(S ? fechamentosDoEstado(S) : []);
-  return rotulos.length ? [{ id: 'horarios-fechados', gravidade: 'info', minuto: null, titulo: `Horários fechados nesta data: ${rotulos.join('; ')}`, texto: '', destino: { tela: 'esc', item: 'fechamentos' } }] : [];
+  return rotulos.length ? [{ id: 'horarios-fechados', gravidade: 'info', minuto: null, titulo: `Horários fechados nesta data: ${rotulos.join('; ')}`, texto: '', destino: { tela: 'esc', item: 'restricoes-da-data' } }] : [];
 }
 
 // Os pedidos da data: a leitura que falhou, os que aguardam aprovação, os aprovados fora da escala (no Processamento) e as

@@ -72,14 +72,14 @@ const TERMOS = {
   taf: { aba: 'Escala', termo: 'TAF', texto: 'A previsão oficial do aeródromo para as próximas horas. No painel, cada mudança (BECMG, TEMPO, PROB, FM) começa uma linha; sem TAF em vigor, a caixa avisa.' },
 
   // Critérios da compactação
-  buracos: { aba: 'Critérios', termo: 'Buracos', texto: 'O que a compactação diminui primeiro: o tempo parado dos instrutores (INVA), o dos aviões (Avião) ou os maiores buracos, de qualquer um.' },
+  buracos: { aba: 'Critérios', termo: 'Redução de ociosidade', texto: 'O que a compactação diminui primeiro: o tempo parado dos instrutores (INVA), o dos aviões (Avião) ou os maiores buracos, de qualquer um.' },
   'criterio-inva': { aba: 'Critérios', termo: 'INVA', texto: 'INVA é o instrutor de voo. Neste critério, a compactação fecha primeiro o tempo parado dos instrutores entre um voo e o seguinte.' },
   'criterio-aviao': {
     aba: 'Critérios', termo: 'Avião', texto: 'A compactação fecha primeiro o tempo parado dos aviões e evita que o avião volte para o hangar no meio do dia.',
     funcionalidade: 'hangar', textoSem: `A compactação fecha primeiro o tempo parado dos aviões e evita as paradas de ${INTERVALO_DO_HANGAR / 60} h ou mais no meio do dia.`
   },
   'criterio-maior': { aba: 'Critérios', termo: 'Maior buraco', texto: 'A compactação fecha primeiro os maiores buracos do dia, de instrutor ou de avião.' },
-  horarios: { aba: 'Critérios', termo: 'Horários', texto: 'Até onde a compactação pode mudar o horário dos voos: no horário do pedido (o exato do pedido; sem ele, qualquer horário da lista), só entre a 1ª e a 2ª preferência, ou não mudar.' },
+  horarios: { aba: 'Critérios', termo: 'Prioridade de horários dos alunos', texto: 'Até onde a compactação pode mudar o horário dos voos: no horário do pedido (o exato do pedido; sem ele, qualquer horário da lista), só entre a 1ª e a 2ª preferência, ou não mudar.' },
   'criterio-disponibilidade': { aba: 'Critérios', termo: 'Na disponibilidade', texto: 'O voo pode mudar para qualquer horário da lista; o pedido com o horário exato fica nele.' },
   'criterio-preferencias': { aba: 'Critérios', termo: 'Só 1ª e 2ª', texto: 'O voo só muda entre a 1ª e a 2ª preferência do aluno.' },
   'criterio-fixos': { aba: 'Critérios', termo: 'Não mudar', texto: 'Os horários ficam onde a escala pôs; só os instrutores podem trocar.' },

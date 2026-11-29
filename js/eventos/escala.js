@@ -26,6 +26,7 @@ import { statusDoVoo } from '../voo.js';
 import './edicao-do-voo.js';
 // Os horários fechados nesta data (J; o B os trouxe de Recursos): o bloco details#fechamentos, entre as duas barras
 import './fechamentos.js';
+import './restricoes-da-data.js';
 // A tela de Aprovar (H): aprovar e reabrir, as exportações e o link
 import './aprovar.js';
 import { abrirPainelDeReparo, abrirPainelDoRejeitado, fecharPainelDeReparo, opcaoDoPainel, focarNoVoo } from '../views/reparo.js';

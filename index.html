@@ -426,6 +426,25 @@
   <!-- ESCALA DO DIA -->
   <section id="s-esc" class="tela on">
     <h2>Escala do dia <span class="atualizada" id="escala-atualizada" role="status" hidden><svg class="ico" aria-hidden="true"><use href="#i-relogio"/></svg><span id="escala-atualizada-texto"></span></span><span class="selo-aprovada" id="selo-aprovada" hidden></span></h2>
+    <!-- As entradas da Escala (H): o que o operador pôs à mão, os pedidos e os critérios, numa fileira sempre à vista, e os
+         dois painéis que ela abre. Os horários fechados (J) ficam no das restrições, também na data sem voo -->
+    <div class="entradas" id="entradas">
+      <button type="button" class="btn sec" id="btn-restricoes-da-data" aria-expanded="false" aria-controls="restricoes-da-data">Restrições do operador · 0</button>
+      <span id="entrada-pedidos"></span>
+      <button type="button" class="btn sec" id="btn-criterios" aria-expanded="false" aria-controls="compactacao">Critérios</button>
+    </div>
+    <div class="restricoes-da-data" id="restricoes-da-data" hidden>
+      <details class="pn fechamentos-da-data" id="fechamentos">
+        <summary>Horários fechados nesta data: <span id="fechamentos-resumo">nenhum</span></summary>
+        <p class="h fechamentos-dica">Nenhum voo nem aula de Ground sai num horário fechado; a data seguinte começa com o dia todo aberto. <button type="button" class="dica-btn" data-dica="fechamentos" aria-label="O que é Horários fechados?" aria-expanded="false"></button></p>
+        <div class="fechamentos" id="fechamentos-corpo"></div>
+      </details>
+      <div id="restricoes-corpo"></div>
+    </div>
+    <!-- Os critérios da compactação: o que pesa mais nos buracos do dia e até onde os horários mudam -->
+    <div class="bar compactacao" id="compactacao" hidden>
+      <span class="criterios" id="criterios"></span>
+    </div>
     <div class="bar">
       <div class="seg" role="group" aria-label="Como ver a escala">
         <button type="button" aria-pressed="true" data-tl="eq" class="on"><svg class="ico"><use href="#i-aviao"/></svg>Por recurso</button>
@@ -440,21 +459,6 @@
       <label class="flt-rotulo"><span>Categoria</span> <select id="flt-esc-cat" class="flt-ctrl"></select></label>
       <label class="flt-rotulo"><span>Recurso</span> <select id="flt-esc-eq" class="flt-ctrl"><option value="">Todos</option></select></label>
       <input type="search" id="flt-esc-q" class="flt-ctrl" placeholder="Buscar aluno, instrutor ou missão…" aria-label="Filtrar na escala">
-    </div>
-
-    <!-- Os horários fechados nesta data (J; B os trouxe de Recursos): o resumo diz o que está fechado; dentro, a lista dos
-         intervalos (✕ abre de novo) e "+ Fechar horários" (js/views/fechamentos.js). Fora da barra dos critérios, que some
-         na data sem voo: com o dia todo fechado, o bloco continua à vista -->
-    <details class="pn fechamentos-da-data" id="fechamentos">
-      <summary>Horários fechados nesta data: <span id="fechamentos-resumo">nenhum</span></summary>
-      <p class="h fechamentos-dica">Nenhum voo nem aula de Ground sai num horário fechado; a data seguinte começa com o dia todo aberto. <button type="button" class="dica-btn" data-dica="fechamentos" aria-label="O que é Horários fechados?" aria-expanded="false"></button></p>
-      <div class="fechamentos" id="fechamentos-corpo"></div>
-    </details>
-
-    <!-- Como a escala é montada: os critérios da compactação (o que pesa mais nos buracos do dia e até onde os
-         horários mudam) -->
-    <div class="bar compactacao" id="compactacao" hidden>
-      <span class="criterios" id="criterios"></span>
     </div>
 
     <div id="out">
@@ -1076,10 +1080,10 @@
       O editor do voo e o <i>+ Agendar voo</i> avisam antes de salvar quando a mudança deixa o instrutor sem almoço: o operador decide.
       A pausa que cobre 1 h nessa janela, digitada em <i>Editar faixas</i> (o <i>Almoço</i>, das 12:00 às 13:00) ou vinda dos dados antigos, substitui o almoço da escala: o horário dele fica o da pausa, que nenhuma missão toca. O almoço da escala não é gravado: só o aviso vai com ela.</p>
       <p>Por fim, a escala <b>fecha os buracos do dia</b> (a compactação): voos mudam de horário ou de instrutor, ou dois voos de mesma duração trocam de instrutor, sempre que isso diminui o tempo parado mais do que custa ao aluno sair da preferência dele.
-      Dois controles embaixo da barra da Escala dizem como:</p>
+      Dois controles em <i>Critérios</i>, no alto da Escala, dizem como:</p>
       <ul>
-        <li><b>Buracos</b>: <i>INVA</i> (o padrão) fecha primeiro os buracos dos instrutores; <i>Avião</i>, os dos aviões (<span data-funcionalidade="hangar">menos tempo parado e menos saídas do hangar; parado 2 h ou mais, o avião volta para o hangar</span><span data-sem-funcionalidade="hangar">menos tempo parado; uma parada de 2 h ou mais pesa mais</span>); <i>Maior buraco</i> ataca primeiro os maiores, de instrutor ou de avião (um buraco de 4 h pesa mais que quatro de 1 h).</li>
-        <li><b>Horários</b>: <i>Na disponibilidade</i> (o padrão) deixa o voo mudar para qualquer horário da categoria no horário do pedido (o horário exato do pedido; sem ele, qualquer horário); <i>Só 1ª e 2ª</i> só troca entre as duas preferências; <i>Não mudar</i> deixa os horários como a escala pôs, e só os instrutores podem trocar.</li>
+        <li><b>Redução de ociosidade</b>: <i>INVA</i> (o padrão) fecha primeiro os buracos dos instrutores; <i>Avião</i>, os dos aviões (<span data-funcionalidade="hangar">menos tempo parado e menos saídas do hangar; parado 2 h ou mais, o avião volta para o hangar</span><span data-sem-funcionalidade="hangar">menos tempo parado; uma parada de 2 h ou mais pesa mais</span>); <i>Maior buraco</i> ataca primeiro os maiores, de instrutor ou de avião (um buraco de 4 h pesa mais que quatro de 1 h).</li>
+        <li><b>Prioridade de horários dos alunos</b>: <i>Na disponibilidade</i> (o padrão) deixa o voo mudar para qualquer horário da categoria no horário do pedido (o horário exato do pedido; sem ele, qualquer horário); <i>Só 1ª e 2ª</i> só troca entre as duas preferências; <i>Não mudar</i> deixa os horários como a escala pôs, e só os instrutores podem trocar.</li>
       </ul>
       <p>Todas as regras continuam valendo (habilitação, disponibilidade, peso e combustível, limites da lei e o Ground antes do voo), a divisão das horas não piora<span data-funcionalidade="prioridade">, e a 1ª preferência pesa mais para quem tem mais prioridade</span>.
       Ficam como estão os voos fixos e os que já têm status (Atrasado, Em Voo, Pousou, Cancelado), o instrutor dos voos do rodízio, o instrutor escolhido pelo operador e o do <i>Priorizar com</i>, o Noturno, o Parafuso no C152 e o horário das turmas de Ground.

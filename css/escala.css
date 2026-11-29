@@ -119,6 +119,20 @@ button.st-detalhe:hover { color: var(--ink); }
 .tabela-escala tr.em-conflito td:first-child { box-shadow: inset 3px 0 0 var(--er); }
 /* Compactação: os critérios do dia e o tempo parado numa segunda linha da barra da Escala; no celular,
    cada controle ocupa a linha, com o rótulo em cima */
+/* As entradas da Escala (H): a fileira e os painéis que ela abre */
+.entradas { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 0 0 10px; }
+.restricoes-da-data { margin: 0 0 10px; }
+.restricoes-da-data[hidden] { display: none; }
+.restricoes-da-data h3 { margin: 8px 0 4px; }
+.restricoes-lista { list-style: none; margin: 0; padding: 0; }
+.restricoes-lista li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 4px 0; border-top: 1px solid var(--ln); overflow-wrap: anywhere; }
+.restricoes-lista li > span:first-child { flex: 1 1 200px; min-width: 0; }
+.restricao-acoes { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 1023px) {
+  .entradas .btn, .entradas a, .restricao-acoes .btn { min-height: 44px; min-width: 44px; }
+  .entradas a { display: inline-flex; align-items: center; }
+}
+@media print { .entradas, .restricoes-da-data, .bar.compactacao { display: none; } }
 .bar.compactacao { margin-top: -2px; }
 .bar.compactacao[hidden] { display: none; }
 .criterios { display: inline-flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }

@@ -314,10 +314,9 @@ function rSelo() {
 
 // Compactação: os critérios do dia. Com a escala aprovada (os voos fixos não mudam) e no Gestor, só aparecem. A linha
 // some sem voos e sem aprovação
-function rCompactacao(out) {
+function rCompactacao() {
   const lugar = $('#compactacao');
   if (!lugar) return;
-  lugar.hidden = !out.length && !S.aprovacao;
   const criterios = normalizarCriterios(S.criterios);
   const travado = isGestor() || Boolean(S.aprovacao);
   // Cada critério e cada opção com a dica do glossário
@@ -325,7 +324,7 @@ function rCompactacao(out) {
   const dicaDa = id => (S.aprovacao && !isGestor() ? 'criterios-travados' : `criterio-${id}`);
   const grupo = (campo, rotulo, dica, opcoes) => `<span class="flt-rotulo"><span>${rotulo}</span><button type="button" class="dica-btn" data-dica="${dica}" aria-label="O que é ${rotulo}?" aria-expanded="false"></button> <span class="seg" role="group" aria-label="${rotulo}">${opcoes.map(([id, nome]) =>
     `<button type="button" data-criterio="${campo}" data-valor="${id}" data-dica="${dicaDa(id)}" aria-pressed="${criterios[campo] === id}"${criterios[campo] === id ? ' class="on"' : ''}${travado ? ' aria-disabled="true"' : ''}>${esc(nome)}</button>`).join('')}</span></span>`;
-  trocarConteudo($('#criterios'), grupo('buracos', 'Buracos', 'buracos', OPCOES_DE_BURACOS) + grupo('horarios', 'Horários', 'horarios', OPCOES_DE_HORARIOS));
+  trocarConteudo($('#criterios'), grupo('buracos', 'Redução de ociosidade', 'buracos', OPCOES_DE_BURACOS) + grupo('horarios', 'Prioridade de horários dos alunos', 'horarios', OPCOES_DE_HORARIOS));
 }
 
 const horasEMinutos = min => duracaoHm(Math.round(min));
@@ -491,7 +490,7 @@ export function rOut() {
     // Sem voos, nas vistas do mapa, a grade das linhas livres fica embaixo do texto: o "+" e o clique agendam nela
     const grade = renderVisualTimeline([], linhasLivres(filtrosDaEscala([])));
     trocarConteudo($('#out'), `<p class="h">Nenhum voo nesta data. Os pedidos aprovados entram com Atualizar a escala, no Processamento: a escala é montada automaticamente.</p>${grade}`);
-    rCompactacao([]);
+    rCompactacao();
     rSelo();
     atualizarEditorDoVoo();
     atualizarPainelDeReparo();
@@ -515,7 +514,7 @@ export function rOut() {
   });
 
   rSelo();
-  rCompactacao(out);
+  rCompactacao();
   let h = resumo(out, al, tot);
   const livres = linhasLivres(filtros);
   if (!voos.length) h += `<p class="h">${tot ? 'Nenhum voo na escala com esses filtros.' : 'Nenhuma missão pedida nesta data: os pedidos aprovados entram com Atualizar a escala, no Processamento.'}</p>${renderVisualTimeline([], livres)}`;
