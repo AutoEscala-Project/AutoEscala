@@ -1,6 +1,6 @@
 // Acessibilidade: cada botão e cada campo tem um nome para o leitor de tela, e nenhum se chama só "✕" (que o leitor
 // lê como "multiplicação"). Vale para todas as abas, o Histórico e o painel de habilitações.
-import { test, expect, abrir, abrirComExemplo, irPara, entrar, abrirEscala, abrirAvisosDaEscala, prepararContexto, vigiarErros, REGIOES, abasVisiveis, abrirHistorico, aprovar, botaoAprovar, botaoDoHistorico, botaoDoMenuDaConta, percorrerTelas, relativoDaData, rotuloDaData, linhaDaData, semNome, alternarVem, botoesDasAbas, botaoDoTrilho, botaoDosAvisos, abrirOTrilho, mostrarAvisos, mudarData, contagemDoDia, diaDoCalendario, trilho, AMANHA, avisosDaData, contagemDosAvisos, editorDoVoo, refazer, abrirAluno, abrirInstrutor, DETALHE_DOS_INSTRUTORES } from './fixtures.js';
+import { test, expect, abrir, abrirComExemplo, irPara, entrar, abrirEscala, abrirAvisosDaEscala, prepararContexto, vigiarErros, REGIOES, telasVisiveis, abrirHistorico, aprovar, botaoAprovar, botaoDoHistorico, botaoDoMenuDaConta, percorrerTelas, relativoDaData, rotuloDaData, linhaDaData, semNome, alternarVem, botoesDasTelas, botaoDoTrilho, botaoDosAvisos, abrirOTrilho, mostrarAvisos, mudarData, contagemDoDia, diaDoCalendario, trilho, AMANHA, avisosDaData, contagemDosAvisos, editorDoVoo, refazer, abrirAluno, abrirInstrutor, DETALHE_DOS_INSTRUTORES } from './fixtures.js';
 import { instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { comExemplo } from '../helpers/exemplo.js';
 import { estadoSintetico } from '../helpers/estado.js';
@@ -12,7 +12,7 @@ test.describe('Acessibilidade', () => {
     await abrirComExemplo(page);
     // Cada aba com a casca (o topo e as abas); as outras vistas e as tabelas sem nenhum com os filtros, só a tela
     await percorrerTelas(page, async tela => expect(await semNome(page, REGIOES.tela), tela).toEqual([]), {
-      naAba: async aba => expect(await semNome(page, `${REGIOES.casca}, ${REGIOES.tela}`), `aba ${aba}`).toEqual([])
+      naTela: async tela => expect(await semNome(page, `${REGIOES.casca}, ${REGIOES.tela}`), `tela ${tela}`).toEqual([])
     });
     await irPara(page, 'esc');
     for (const vista of ['eq', 'ins', 'painel']) {
@@ -116,15 +116,15 @@ test.describe('Telas de 320 px', () => {
   test.use({ viewport: { width: 320, height: 700 } });
   test('nenhuma aba rola de lado', async ({ page }) => {
     await abrirComExemplo(page);
-    const abas = await abasVisiveis(page);
-    expect(abas.length).toBeGreaterThan(5);
+    const telas = await telasVisiveis(page);
+    expect(telas.length).toBeGreaterThan(5);
     const largas = [];
     const conferir = async tela => {
       const largura = await page.evaluate(() => document.documentElement.scrollWidth);
       if (largura > 320) largas.push(`${tela}: ${largura}px`);
     };
-    // As abas à vista, as outras vistas e as tabelas sem nenhum com os filtros
-    await percorrerTelas(page, conferir, { abas, naAba: conferir });
+    // As telas à vista, as outras vistas e as tabelas sem nenhum com os filtros
+    await percorrerTelas(page, conferir, { telas, naTela: conferir });
     expect(largas).toEqual([]);
   });
 
@@ -606,7 +606,7 @@ test.describe('O leitor de tela e o teclado', () => {
       const fundo = await page.locator('body').evaluate(el => getComputedStyle(el).backgroundColor);
       const fracos = [];
       // (o da navegação do topo, sobre a barra azul dela: o anel branco)
-      for (const link of await botoesDasAbas(page, { visiveis: true }).all()) {
+      for (const link of await botoesDasTelas(page, { visiveis: true }).all()) {
         await link.focus();
         const [anel, fundoDoTopo] = await link.evaluate(el => [getComputedStyle(el).outlineColor, el.closest('header') ? getComputedStyle(el.closest('header')).backgroundColor : null]);
         if (razaoDeContraste(anel, fundoDoTopo || fundo) < 3) fracos.push(await link.getAttribute('href'));

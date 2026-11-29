@@ -1,10 +1,10 @@
-// A agenda do servidor falso (test/e2e/supabase-falso.js): a tabela solicitacoes e as funções dela, com as regras do banco
-// (a migração aprovacao_dos_pedidos, o passo D1). O app chama a função de 16 argumentos; a de 13 (as abas abertas antes do
-// D1) é o atalho dela, que aprova o pedido do operador e não tem a 2ª preferência nem a lista de espera. As regras, na
-// ordem do banco: quem pode, o horário específico e a duração, o recurso, o horário fixo e a missão do curso
-// (recusaDoPedido, com os cursos das tabelas), a 2ª preferência, a confirmação e a lista de espera juntas, o domingo e a
-// data que já passou, o limite de voos locais no horário (o 7º só com a confirmação, que fica registrada, ou na lista de
-// espera), o prazo, a exceção da coordenação e a aprovação, só dos operadores. E aprovar (uma lista), retirar a aprovação,
+// A agenda do servidor falso (test/e2e/supabase-falso.js): a tabela solicitacoes e as funções dela, com as regras do
+// banco (a migração aprovacao_dos_pedidos, o passo D1). O app chama a função de 16 argumentos, a única que o servidor
+// falso atende (o passo I tirou o atalho de 13; a migração #5 tira as de 10, 11 e 13 do banco). As regras, na ordem do
+// banco: quem pode, o horário específico e a duração, o recurso, o horário fixo e a missão do curso (recusaDoPedido,
+// com os cursos das tabelas), a 2ª preferência, a confirmação e a lista de espera juntas, o domingo e a data que já
+// passou, o limite de voos locais no horário (o 7º só com a confirmação, que fica registrada, ou na lista de espera), o
+// prazo, a exceção da coordenação e a aprovação, só dos operadores. E aprovar (uma lista), retirar a aprovação,
 // cancelar (o aprovado de uma data que já passou, não) e a contagem por dia (com a regra de leitura). O roteador lê a
 // tabela (GET /rest/v1/solicitacoes) e manda as funções para cá
 import { prazoDaAgendaPermite, RECURSO_DO_PEDIDO, recusaDoPedido, recusaDaSegundaPreferencia, recusaDaData, hojeEmSaoPaulo } from '../../../js/agenda.js';
@@ -14,9 +14,8 @@ export const FUNCOES_DA_AGENDA = ['registrar_solicitacao', 'cancelar_solicitacao
 
 // Os status do PostgREST para os códigos das funções (PTxyz: o status xyz)
 const STATUS = { 42501: 403, P0002: 404, 22023: 400, 23514: 400, PT403: 403, PT422: 422 };
-const ARGUMENTOS_DE_13 = ['p_data', 'p_aluno', 'p_aluno_nome', 'p_missao', 'p_janela', 'p_horario', 'p_horas', 'p_registrado_por', 'p_observacao', 'p_excecao',
-  'p_recurso', 'p_missao_do_curso', 'p_confirmar_limite'];
-const ARGUMENTOS_DE_16 = [...ARGUMENTOS_DE_13, 'p_horario2', 'p_aprovar', 'p_esperar'];
+const ARGUMENTOS_DE_16 = ['p_data', 'p_aluno', 'p_aluno_nome', 'p_missao', 'p_janela', 'p_horario', 'p_horas', 'p_registrado_por', 'p_observacao', 'p_excecao',
+  'p_recurso', 'p_missao_do_curso', 'p_confirmar_limite', 'p_horario2', 'p_aprovar', 'p_esperar'];
 const comOsArgumentos = (args, nomes) => Object.keys(args).length === nomes.length && nomes.every(n => Object.hasOwn(args, n));
 
 // agora: o relógio do servidor para o prazo da agenda; cursos: os cursos das tabelas agora (a missão do curso do pedido).
@@ -27,12 +26,11 @@ export function criarAgenda({ agora, cursos = () => [] }) {
   const hoje = () => hojeEmSaoPaulo(agora);
 
   function registrar(args, conta, operador) {
-    // A função de 16 argumentos, ou o atalho de 13: a chamada com outros nomes não acha nenhuma (o app não chama as de antes)
-    const de16 = comOsArgumentos(args, ARGUMENTOS_DE_16);
-    if (!de16 && !comOsArgumentos(args, ARGUMENTOS_DE_13)) {
+    // A função de 16 argumentos: a chamada com outros nomes não acha nenhuma (o app não chama as de antes)
+    if (!comOsArgumentos(args, ARGUMENTOS_DE_16)) {
       return [404, { code: 'PGRST202', message: 'Could not find the function public.registrar_solicitacao in the schema cache' }];
     }
-    const horario2 = de16 ? args.p_horario2 : null, esperar = de16 && Boolean(args.p_esperar), aprovar = de16 ? Boolean(args.p_aprovar) : operador;
+    const horario2 = args.p_horario2, esperar = Boolean(args.p_esperar), aprovar = Boolean(args.p_aprovar);
     if (args.p_janela !== 'horario' || !args.p_horario) return recusa('22023', 'o pedido é num horário específico', 'horario');
     const horas = String(args.p_missao).startsWith('Ground') ? GROUND_DURATION_H : Math.round(+args.p_horas * 10) / 10;
     if (!(horas > 0 && horas <= 5)) return recusa('22023', 'a duração vai de 0,1 h a 5 h', 'horas');

@@ -3,7 +3,7 @@
 // os cancelados) no Lista e no mapa, nenhum controle de edição aparece, e exporta o CSV, o PDF e a planilha. Nada é
 // gravado (o servidor não recebe nenhuma chamada que grava da conta dele) e o Histórico não muda
 import { readFileSync } from 'node:fs';
-import { test, expect, irPara, atualizarAEscala, abrirEscala, aprovar, alternarVem, abasVisiveis, exportar } from '../fixtures.js';
+import { test, expect, irPara, atualizarAEscala, abrirEscala, aprovar, alternarVem, telasVisiveis, exportar } from '../fixtures.js';
 import { lerVoos, lerMapa, lerAvisos, mudarStatus, controlesDeEdicao } from '../telas/operacao.js';
 import { CONTAS, mundo, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, comHistorico, semGravacoes, conferirInvariantes, FUNCOES_QUE_GRAVAM } from './mundo.js';
 
@@ -36,9 +36,9 @@ test('(C12) o Gestor vê a data aprovada inteira (os cancelados, os conflitos) e
   const g = gestor.page;
   await semGravacoes(fonte, async () => {
     // Todas as telas dele, sem nenhum controle de edição
-    for (const aba of await abasVisiveis(g)) {
-      await irPara(g, aba);
-      expect(await controlesDeEdicao(g), `a tela ${aba} do Gestor`).toEqual({ visiveis: [], status: 0 });
+    for (const tela of await telasVisiveis(g)) {
+      await irPara(g, tela);
+      expect(await controlesDeEdicao(g), `a tela ${tela} do Gestor`).toEqual({ visiveis: [], status: 0 });
     }
     // A Escala: os mesmos voos, conflitos e cancelados do Operador; no mapa também
     await abrirEscala(g);

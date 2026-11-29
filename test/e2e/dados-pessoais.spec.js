@@ -2,7 +2,7 @@
 // com "Salvar" e "Desfazer", em Alunos (F2) e em INVAs (C). Ficam fora do cadastro;
 // o histórico registra só os campos que mudaram. No modo compartilhado, operadores, administradores e a secretaria veem;
 // só operadores e administradores editam (A: a secretaria lê em texto); o gestor não vê.
-import { test, expect, abrir, irPara, prepararContexto, vigiarErros, filtrarHabilitacoes, filtrarCursos, AMANHA, entrar as entrarNoApp, abrirHistorico, rotulosDasAbas, abrirInstrutor, dadosDoInstrutor, campoDosDadosDoInstrutor, salvarDadosDoInstrutor, textoDoDadoDoInstrutor, nomesDosInstrutores, buscaDosInstrutores, habilitacoesNaLinha, faixasNaLinha, abrirAluno, campoDoAberto, linhaDoAluno, linhasDosAlunos, nenhumNaLista, caixaDe } from './fixtures.js';
+import { test, expect, abrir, irPara, prepararContexto, vigiarErros, filtrarHabilitacoes, filtrarCursos, AMANHA, entrar as entrarNoApp, abrirHistorico, rotulosDasTelas, abrirInstrutor, dadosDoInstrutor, campoDosDadosDoInstrutor, salvarDadosDoInstrutor, textoDoDadoDoInstrutor, nomesDosInstrutores, buscaDosInstrutores, habilitacoesNaLinha, faixasNaLinha, abrirAluno, campoDoAberto, linhaDoAluno, linhasDosAlunos, nenhumNaLista, caixaDe } from './fixtures.js';
 import { criarSupabaseFalso, instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 
@@ -185,7 +185,7 @@ test.describe('Dados pessoais (modo compartilhado)', () => {
     // Nenhuma gravação dos dados pessoais sai da página dela (o servidor, que a recusaria, nem é chamado)
     const gravacoes = [];
     page.on('request', r => { if (r.url().includes('/rpc/salvar_dados_pessoais')) gravacoes.push(r.url()); });
-    await expect(rotulosDasAbas(page, { visiveis: true })).toHaveText(['Escala', 'Alunos', 'INVAs', 'Cursos', 'Pedidos', 'Escala', 'Aprovar']);
+    await expect(rotulosDasTelas(page, { visiveis: true })).toHaveText(['Escala', 'Alunos', 'INVAs', 'Cursos', 'Pedidos', 'Escala', 'Aprovar']);
     await irPara(page, 'alu');
     // O filtro dos cursos vale para ela (as caixas não ficam desligadas)
     await page.locator('#flt-alu-cur').click();

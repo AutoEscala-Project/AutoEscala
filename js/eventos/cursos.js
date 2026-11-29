@@ -96,14 +96,14 @@ function ordemValida(novo, movido) {
   return !recusa;
 }
 
-// A aba refeita depois de um campo mudar. O campo digitado que perde o foco para um clique avisa a mudança no mousedown
-// desse clique, antes do mouseup e do click: refeita nessa hora, a aba tiraria da tela o botão ou a marca apertada, e o
-// clique se perderia (seria preciso clicar de novo). O curso já mudou; a aba é refeita logo depois do clique (que age
+// A tela Cursos refeita depois de um campo mudar. O campo digitado que perde o foco para um clique avisa a mudança no mousedown
+// desse clique, antes do mouseup e do click: refeita nessa hora, ela tiraria da tela o botão ou a marca apertada, e o
+// clique se perderia (seria preciso clicar de novo). O curso já mudou; a tela é refeita logo depois do clique (que age
 // sobre o curso como ficou) ou na próxima tecla, se o próprio clique não a refez. As marcas e as listas avisam a mudança
-// no click: a aba é refeita na hora
+// no click: a tela é refeita na hora
 const DIGITADO = 'input:not([type="checkbox"])';
 let esperarOClique = false;
-function refazerAba() {
+function refazerCursos() {
   const lugar = $('#cursos');
   if (!esperarOClique || !lugar) {
     rCursos();
@@ -132,7 +132,7 @@ function refazerAba() {
 // Uma alteração que não vale: o aviso, e a aba volta a mostrar o curso como está (o campo mexido também)
 const recusar = texto => {
   showToast(texto);
-  refazerAba();
+  refazerCursos();
 };
 
 // O aviso de uma gravação do programa que não deu certo, pelo código da recusa (e pelo campo dela)
@@ -440,7 +440,7 @@ function mudarCampoDaMissao(campo) {
     novo = definirTrecho(curso, m.id, campo.value);
   } else if (cf === 'fase') {
     novo = moverMissaoParaFase(curso, m.id, campo.value);
-    if (novo && !ordemValida(novo, m.id)) return refazerAba();
+    if (novo && !ordemValida(novo, m.id)) return refazerCursos();
   } else {
     let valor = campo.value;
     if (cf === 'codigo') {
@@ -456,7 +456,7 @@ function mudarCampoDaMissao(campo) {
   }
   // Nada mudou (o código em minúsculas, o nome com espaços a mais) ou a alteração não vale: a aba volta a mostrar a
   // missão como está
-  if (!novo || !conferido(novo)) return refazerAba();
+  if (!novo || !conferido(novo)) return refazerCursos();
   const salva = novo.missoes.find(x => x.id === m.id);
   // O código novo diz o de antes ("PP: CT-03 → CT-3A"): as alterações do programa mostram de onde ele veio
   const descricao = cf === 'codigo' ? `${m.codigo} → ${salva.codigo}`
@@ -468,7 +468,7 @@ function mudarCampoDaMissao(campo) {
             : cf === 'fase' ? `${salva.codigo} passou para a ${nomeDaFase(novo.fases.find(f => f.id === salva.fase))}`
               : `${salva.codigo} alterada`;
   alterar(curso, novo, descricao);
-  refazerAba();
+  refazerCursos();
   if (cf === 'regra' && salva.regra === 'depois') abrirRequisitos(m.id);
   // Marcada antes de algum INVA ativo ter (regra a): nada a impede, e o aviso diz o que acontece com os voos dela
   const semInstrutor = cf === 'exige' ? exigeSemInstrutor(salva).filter(h => !(m.exige || []).includes(h)) : [];
@@ -493,10 +493,10 @@ function mudarCampoDaFase(campo) {
     if (!lista.length) return recusar(`A ${rotulo} espera pelo menos uma fase: para não esperar nenhuma, escolha “Desde o início do curso”.`);
     novo = definirRegra(curso, f.id, 'depois', lista);
   }
-  if (!novo || !conferido(novo)) return refazerAba();
+  if (!novo || !conferido(novo)) return refazerCursos();
   const salva = novo.fases.find(x => x.id === f.id);
   alterar(curso, novo, cfa === 'regra' || cfa === 'requer' ? regraNaDescricao(novo, salva, nomeDaFase(salva), true) : `${nomeDaFase(salva)} alterada`);
-  refazerAba();
+  refazerCursos();
   if (cfa === 'regra' && salva.regra === 'depois') abrirRequisitos(f.id);
 }
 
@@ -506,13 +506,13 @@ function mudarCampoDoCurso(campo) {
   if (!curso) return;
   if (!campo.value.trim()) return recusar('O nome do curso vai de 1 a 80 caracteres.');
   const novo = mudarCurso(curso, 'nome', campo.value);
-  if (!novo || !conferido(novo)) return refazerAba();
+  if (!novo || !conferido(novo)) return refazerCursos();
   alterar(curso, novo, `Curso ${curso.sigla} renomeado: ${novo.nome}`, { comSigla: false });
-  refazerAba();
+  refazerCursos();
 }
 
 // Os campos mudam o curso, e a aba é refeita no lugar (o foco continua no campo, ou vai para o seguinte no Tab; o campo
-// digitado que perdeu o foco para um clique, depois do clique: refazerAba). Antes de a escala abrir, nenhum campo muda o
+// digitado que perdeu o foco para um clique, depois do clique: refazerCursos). Antes de a escala abrir, nenhum campo muda o
 // curso (também o trecho do Noturno): o aviso, e a aba volta a mostrar o programa como está
 document.addEventListener('change', e => {
   const campo = e.target.closest('#cursos [data-cc], #cursos [data-cf], #cursos [data-cfa]');

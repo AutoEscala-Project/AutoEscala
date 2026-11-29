@@ -1,4 +1,4 @@
-import { test, expect, abrir, irPara, abrirMenuDaConta, botaoDaAba, dataAberta, diaAnterior, diaSeguinte, relativoDaData, rotuloDaData, rotulosDasAbas, mudarData, botaoDoTrilho, abrirOTrilho, recolherOTrilho, linhaDaData, horariosFechados, trilho, caixaDe, abrirRestricoesDaData } from './fixtures.js';
+import { test, expect, abrir, irPara, abrirMenuDaConta, botaoDaTela, dataAberta, diaAnterior, diaSeguinte, relativoDaData, rotuloDaData, rotulosDasTelas, mudarData, botaoDoTrilho, abrirOTrilho, recolherOTrilho, linhaDaData, horariosFechados, trilho, caixaDe, abrirRestricoesDaData } from './fixtures.js';
 import { GLOSSARIO } from '../../js/glossario.js';
 import { FRASES_QUE_SAIRAM, FRASES_DO_MANUAL } from './manual-frases.js';
 
@@ -10,9 +10,9 @@ test.describe('Aplicação', () => {
     await expect(page).toHaveTitle('Escala · AutoEscala - ACPM');
     await expect(page.locator('meta[name="application-name"]')).toHaveAttribute('content', 'AutoEscala - ACPM');
     await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute('content', 'AutoEscala');
-    await expect(rotulosDasAbas(page)).toHaveText(['Escala', 'Alunos', 'INVAs', 'Recursos', 'Cursos', 'Rodízio', 'Análise', 'Pedidos', 'Processamento', 'Escala', 'Aprovar']);
+    await expect(rotulosDasTelas(page)).toHaveText(['Escala', 'Alunos', 'INVAs', 'Recursos', 'Cursos', 'Rodízio', 'Análise', 'Pedidos', 'Processamento', 'Escala', 'Aprovar']);
     await expect(page.locator('#s-esc')).toBeVisible();
-    await expect(botaoDaAba(page, 'esc')).toHaveAttribute('aria-current', 'page');
+    await expect(botaoDaTela(page, 'esc')).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('#s-rec')).toBeHidden();
   });
 
@@ -76,11 +76,11 @@ test.describe('Aplicação', () => {
   // ficam no detalhe dele, "Nesta data"); a navegação é a da linha
   test('navega pelas abas; sem os botões "Próximo" de um passo a passo', async ({ page }) => {
     await abrir(page);
-    for (const aba of ['ins', 'alu', 'cur', 'proc', 'esc', 'analise', 'rec']) {
-      await irPara(page, aba);
-      await expect(botaoDaAba(page, aba)).toHaveAttribute('aria-current', 'page');
+    for (const tela of ['ins', 'alu', 'cur', 'proc', 'esc', 'analise', 'rec']) {
+      await irPara(page, tela);
+      await expect(botaoDaTela(page, tela)).toHaveAttribute('aria-current', 'page');
       await expect(page.locator('main#conteudo > section.on')).toHaveCount(1);
-      await expect(page).toHaveURL(new RegExp(`#/${aba}$`));
+      await expect(page).toHaveURL(new RegExp(`#/${tela}$`));
     }
     await expect(page).toHaveTitle('Recursos · AutoEscala - ACPM');
     await expect(page.getByRole('button', { name: /^Próximo:/ })).toHaveCount(0);
@@ -157,7 +157,7 @@ test.describe('Aplicação', () => {
     await expect(page.locator('#manual-glossario-lista dt')).toHaveCount(Object.keys(GLOSSARIO).length);
     await expect(page.locator('#manual-glossario-lista')).toContainText(GLOSSARIO['horario-livre'].texto);
     // As telas na ordem da linha (as etapas, os cadastros, o Rodízio e o BI), com os nomes dos botões e das vistas
-    await expect(manual.locator('#manual-abas h4')).toHaveText(['Pedidos', 'Processamento', 'Escala', 'Aprovar', 'Alunos', 'INVAs', 'Recursos', 'Cursos', 'Rodízio', 'Análise']);
+    await expect(manual.locator('#manual-telas h4')).toHaveText(['Pedidos', 'Processamento', 'Escala', 'Aprovar', 'Alunos', 'INVAs', 'Recursos', 'Cursos', 'Rodízio', 'Análise']);
     for (const novo of FRASES_DO_MANUAL) {
       expect(texto, novo).toContain(novo);
     }

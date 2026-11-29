@@ -41,7 +41,7 @@ export async function textoDoProgresso(page, id) {
 }
 
 // O filtro dos cursos de Alunos ('alu') ou do Processamento ('proc'): os valores são as siglas ('PP', 'PC'…) e 'sem-curso'
-export const filtrarCursos = (page, aba, valores, opcoes) => marcarNoFiltro(page, `flt-${aba}-cur`, valores, opcoes);
+export const filtrarCursos = (page, tela, valores, opcoes) => marcarNoFiltro(page, `flt-${tela}-cur`, valores, opcoes);
 
 // A lista que os filtros deixam vazia: o item que diz por quê e a contagem já escrita (ela espera a digitação parar)
 export async function nenhumNaLista(page, lista) {

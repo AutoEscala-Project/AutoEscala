@@ -5,7 +5,7 @@
 import {
   test, expect, abrir, abrirComExemplo, abrirOTrilho, mostrarAvisos, entrar, preencherLogin, irPara, abrirHistorico, AMANHA, URL_APP, REGIOES, dataAberta, botaoDoTrilho,
   corpoDoTrilho, botaoDosAvisos, corpoDosAvisos, contagemNosAvisos, relativoDaData, rotuloDaData, trilho, diaDoCalendario, diasDoCalendario, contagemDoDia, paradasDoCalendario, escolherNoCalendario, mudarData, alvosPequenos,
-  larguraDaPagina, semNome, trilhoParado, prepararContexto, vigiarErros, avisosDaData, contagemDosAvisos, abrirEscala, aprovar, alternarDisponivel, botaoDaAba, abrirMenuDaConta, linhasDosPedidos, caixaDe
+  larguraDaPagina, semNome, trilhoParado, prepararContexto, vigiarErros, avisosDaData, contagemDosAvisos, abrirEscala, aprovar, alternarDisponivel, botaoDaTela, abrirMenuDaConta, linhasDosPedidos, caixaDe
 } from './fixtures.js';
 import { instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { estadoSintetico } from '../helpers/estado.js';
@@ -923,7 +923,7 @@ test.describe('Os avisos da data', () => {
     await expect(contagemDosAvisos(page)).toHaveAttribute('data-gravidade', 'erro');
     await avisos.first().locator('a').click();
     await expect(page.locator('#s-esc h2')).toBeFocused();
-    await expect(botaoDaAba(page, 'esc')).toHaveAttribute('aria-current', 'page');
+    await expect(botaoDaTela(page, 'esc')).toHaveAttribute('aria-current', 'page');
   });
 
   test('enquanto os pedidos da data não chegam, a lista não diz que não há nada a resolver', async ({ page, context }) => {

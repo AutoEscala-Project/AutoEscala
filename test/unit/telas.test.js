@@ -73,7 +73,7 @@ describe('O endereço', () => {
     assert.deepEqual(destinoDoEndereco('#/rec/PR-VOB'), { tela: 'rec', item: 'PR-VOB' });
     assert.deepEqual(destinoDoEndereco('#/esc/fora-1012_0_1'), { tela: 'esc', item: 'fora-1012_0_1' });
     assert.deepEqual(destinoDoEndereco('#/apr'), { tela: 'apr', item: null });
-    assert.deepEqual(destinoDoEndereco('#/manual/manual-aba-rodizio'), { tela: 'manual', item: 'manual-aba-rodizio' });
+    assert.deepEqual(destinoDoEndereco('#/manual/manual-tela-rodizio'), { tela: 'manual', item: 'manual-tela-rodizio' });
     assert.deepEqual(destinoDoEndereco('#/analise'), { tela: 'analise', item: null });
   });
 
