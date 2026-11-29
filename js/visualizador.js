@@ -20,12 +20,16 @@ const ORIGENS = Object.values(PROJETOS).map(p => new URL(p.url).origin);
 const CAMINHO_DO_LINK = `/storage/v1/object/sign/${BUCKET}/`;
 // O link que não responde (sinal fraco, portal cativo): a aba desiste e, aberta pelo app, recebe o arquivo direto
 const ESPERA_DO_LINK_MS = 20000;
+// O app que não responde: mais que o modelo e o envio juntos (20 s cada, js/export.js)
+const ESPERA_DO_APP_MS = 60000;
 const TEXTOS = {
   invalido: 'Link inválido.',
   expirado: 'O link expirou ou não vale mais. Exporte de novo no AutoEscala (Aprovar › Excel).',
   semPlanilha: 'Nenhuma planilha para mostrar. Abra pelo AutoEscala: Aprovar › Excel.',
   semConexao: 'Não foi possível abrir a planilha. Verifique a conexão e recarregue a página.',
   estragada: 'O arquivo não é uma planilha que esta aba consiga mostrar. Baixe e abra no Excel.',
+  outroArquivo: 'O que chegou não é uma planilha. Verifique a conexão e recarregue a página, ou exporte de novo no AutoEscala (Aprovar › Excel).',
+  naoVeio: 'A planilha não chegou do AutoEscala. Feche esta aba e exporte de novo (Aprovar › Excel).',
   semLink: 'Sem link: esta planilha está só nesta aba (o arquivo não foi enviado ao servidor). Baixar funciona normalmente.'
 };
 
@@ -35,6 +39,7 @@ function mostrarErro(texto) {
   $('erro').textContent = texto;
 }
 function mostrarEstado(texto) {
+  $('erro').hidden = true;
   $('estado').hidden = false;
   $('estado').textContent = texto;
 }
@@ -100,24 +105,8 @@ function desenhar(vista, legenda) {
   $('rolagem').hidden = false;
 }
 
-// Mostra a planilha (os bytes do .xlsx) com o nome dela: o título com a data, a aba e "Baixar"
-async function mostrar(bytes, nome) {
-  let vista;
-  try {
-    vista = paraVer(await lerZip(bytes));
-  } catch (e) {
-    console.warn(e);
-    mostrarErro(TEXTOS.estragada);
-    return false;
-  }
-  const [, ano, mes, dia] = NOME.exec(nome);
-  const titulo = `Planilha da escala — ${dia}/${mes}/${ano}`;
-  document.title = `${titulo} - AutoEscala - ACPM`;
-  $('titulo').textContent = titulo;
-  $('aba').textContent = `Aba ${vista.aba}`;
-  $('aba').hidden = false;
-  desenhar(vista, `Aba ${vista.aba}`);
-  $('estado').hidden = true;
+// "Baixar": os bytes que a aba tem
+function oferecerBaixar(bytes, nome) {
   const baixar = $('baixar');
   baixar.hidden = false;
   baixar.onclick = () => {
@@ -130,6 +119,31 @@ async function mostrar(bytes, nome) {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
+}
+// Todo .xlsx é um ZIP ("PK"): o que não é (a página de uma rede de visitantes) não se baixa
+const ehZip = bytes => bytes[0] === 0x50 && bytes[1] === 0x4B;
+
+// Mostra a planilha (os bytes do .xlsx) com o nome dela: o título com a data, a aba e "Baixar"
+async function mostrar(bytes, nome) {
+  let vista;
+  try {
+    vista = paraVer(await lerZip(bytes));
+  } catch (e) {
+    console.warn(e);
+    // O navegador antigo (sem DecompressionStream) ou um arquivo que a aba não lê: ainda dá para baixar
+    if (ehZip(bytes)) oferecerBaixar(bytes, nome);
+    mostrarErro(ehZip(bytes) ? TEXTOS.estragada : TEXTOS.outroArquivo);
+    return false;
+  }
+  const [, ano, mes, dia] = NOME.exec(nome);
+  const titulo = `Planilha da escala — ${dia}/${mes}/${ano}`;
+  document.title = `${titulo} - AutoEscala - ACPM`;
+  $('titulo').textContent = titulo;
+  $('aba').textContent = `Aba ${vista.aba}`;
+  $('aba').hidden = false;
+  desenhar(vista, `Aba ${vista.aba}`);
+  $('estado').hidden = true;
+  oferecerBaixar(bytes, nome);
   return true;
 }
 
@@ -193,7 +207,13 @@ function esperarOApp(nonce) {
   let recebida = false;
   // O app pode demorar a ouvir: o aviso se repete até a primeira resposta
   const aguardando = () => responder({ tipo: 'aguardando' });
-  const repetir = setInterval(() => { if (!recebida) aguardando(); else clearInterval(repetir); }, 1000);
+  // (o app que fechou, ou que não responde a tempo: a aba diz; a planilha que chegar depois ainda aparece)
+  const inicio = Date.now();
+  const repetir = setInterval(() => {
+    if (recebida) { clearInterval(repetir); return; }
+    if (app.closed || Date.now() - inicio > ESPERA_DO_APP_MS) { clearInterval(repetir); mostrarErro(TEXTOS.naoVeio); return; }
+    aguardando();
+  }, 1000);
   window.addEventListener('message', async e => {
     if (e.origin !== window.location.origin || e.source !== app || !e.data || e.data.nonce !== nonce) return;
     const m = e.data;

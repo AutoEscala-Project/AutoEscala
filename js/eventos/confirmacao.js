@@ -8,7 +8,8 @@ import { isGestor } from '../state.js';
 // volta a ser o que era
 const CONFIRMACAO_MS = 3500;
 const temporizadores = new WeakMap();
-function desarmar(b) {
+export function desarmar(b) {
+  if (!b.dataset.arm) return;
   clearTimeout(temporizadores.get(b));
   temporizadores.delete(b);
   b.dataset.arm = '';

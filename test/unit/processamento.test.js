@@ -1556,4 +1556,58 @@ describe('recomecarPelosPedidos: "Recomeçar pelos pedidos"', () => {
     assert.deepEqual(recomecarPelosPedidos(e, null, amb), { recusa: 'pedidos-nao-lidos' });
     assert.deepEqual(e, antes);
   });
+
+  // A revisão do G2 (#114), achados 2 e 3: sem os resultados ou os programas lidos, o voo com resultado sairia e a missão do
+  // curso escolhida no pedido se perderia; "Recomeçar" não tem "↶"
+  it('recusa com os resultados ou os programas não lidos, sem mudar nada', () => {
+    for (const [parte, recusa] of [['resultados', 'resultados-nao-lidos'], ['cursos', 'cursos-nao-lidos'], ['cursos-pendentes', 'cursos-nao-lidos']]) {
+      const { e, linhas } = montar();
+      e.indisponiveis = [parte];
+      const antes = structuredClone(e);
+      assert.deepEqual(recomecarPelosPedidos(e, linhas, amb), { recusa }, parte);
+      assert.deepEqual(e, antes, parte);
+    }
+    const { e, linhas } = montar();
+    assert.deepEqual(recomecarPelosPedidos(e, linhas, { ...amb, cursos: null }), { recusa: 'cursos-nao-lidos' });
+    const { e: semHoras } = montar();
+    semHoras.indisponiveis = ['horas'];
+    assert.equal(recomecarPelosPedidos(semHoras, linhas, amb).recusa, undefined, 'o controle: as horas não impedem');
+  });
+
+  // Achado 4: como na conciliação, o voo que sai por falta de aprovação não fica guardado (guardado e sem voar é o que o
+  // operador tirou, e não voltaria); o que o operador já tinha tirado continua guardado
+  it('o pedido sem aprovação que sai volta ao ser aprovado; o tirado pelo operador continua fora', () => {
+    for (const extra of [{ aprovada: false, aprovacao_retirada_em: '2026-11-10T14:00:00Z' }, { aprovada: false }]) {
+      const e = {
+        importadas: [1, 2], stu: [aluno(1000, { solicitacao: 1 }), aluno(1001, { fly: false, solicitacao: 2 })],
+        fixos: {}, fStatus: {}, fObs: {}, resultados: { situacao: [], doDia: [] }
+      };
+      recomecarPelosPedidos(e, [linha(1, 1000, extra), linha(2, 1001, extra)], amb);
+      assert.deepEqual([e.stu[0].fly, e.importadas], [false, [2]]);
+      const plano = conciliarPedidos(e, [linha(1, 1000), linha(2, 1001)], amb);
+      assert.deepEqual(plano.voltam.map(x => x.id), [1]);
+    }
+  });
+
+  // Achado 7: os que voltam ficam em branco antes de entrar o primeiro (senão, a missão que o segundo ainda guarda, de
+  // antes, conta como já marcada para o aluno, e o primeiro fica sem nenhuma)
+  it('com dois voos do aluno, recomeçar dá as mesmas missões do curso que a entrada nova', () => {
+    ligarFuncionalidades('progresso');
+    const programa = [cursoPP()];
+    const ambiente = { ...amb, programa, situacao: [], cursos: programa };
+    const novo = () => ({ importadas: [], stu: [aluno(1000, { fly: false, curso: 'PP' })], fixos: {}, fStatus: {}, fObs: {}, resultados: { situacao: [], doDia: [] } });
+    const linhas = [linha(1, 1000), linha(2, 1000, { horario: '14:30' })];
+    const etapas = e => pedidos(e).filter(r => r.fly).sort((a, b) => a.solicitacao - b.solicitacao).map(r => r.etapa || null);
+    const pedidos = e => [e.stu[0], ...(e.stu[0].extra || [])];
+    const e = novo();
+    aplicarConciliacao(e, conciliarPedidos(e, linhas, ambiente), ambiente);
+    const primeira = etapas(e);
+    assert.equal(primeira.filter(Boolean).length, 2, 'o controle: as duas entram com missão');
+    ambiente.situacao = [{ aluno: 1000, curso: 'PP', missao: primeira[0], resultado: 'aprovado' }];
+    const entradaNova = novo();
+    aplicarConciliacao(entradaNova, conciliarPedidos(entradaNova, linhas, ambiente), ambiente);
+    assert.notDeepEqual(etapas(entradaNova), primeira, 'o controle: a situação muda as missões');
+    recomecarPelosPedidos(e, linhas, ambiente);
+    assert.deepEqual(etapas(e), etapas(entradaNova));
+  });
 });
