@@ -3,7 +3,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { GLOSSARIO, montarGlossario, ABAS_DO_GLOSSARIO } from '../../js/glossario.js';
+import { GLOSSARIO, montarGlossario, TELAS_DO_GLOSSARIO } from '../../js/glossario.js';
 import { REVISAO_H, MENOR_VOO_H, LIMITE_DE_VOOS_LOCAIS } from '../../js/config.js';
 import { HORARIO_DO_NOTURNO } from '../../js/horarios.js';
 import { hm } from '../../js/format.js';
@@ -22,15 +22,15 @@ const fontes = [
 const INTEIRO = montarGlossario(() => true), SEM_FUNCIONALIDADES = montarGlossario(() => false);
 
 describe('Glossário', () => {
-  it('cada termo tem o nome, uma frase curta (até 240 caracteres, texto puro, termina com ponto) e a aba', () => {
+  it('cada termo tem o nome, uma frase curta (até 240 caracteres, texto puro, termina com ponto) e a tela', () => {
     assert.ok(Object.keys(INTEIRO).length >= 25);
-    for (const [id, { termo, texto, aba }] of [...Object.entries(INTEIRO), ...Object.entries(SEM_FUNCIONALIDADES)]) {
+    for (const [id, { termo, texto, tela }] of [...Object.entries(INTEIRO), ...Object.entries(SEM_FUNCIONALIDADES)]) {
       assert.match(id, /^[a-z0-9-]+$/, id);
       assert.ok(termo && termo.length <= 40, id);
       assert.ok(texto.length <= 240, `${id}: ${texto.length} caracteres`);
       assert.ok(texto.endsWith('.'), `${id}: termina com ponto`);
       assert.doesNotMatch(texto, /[<>]/, `${id}: texto puro`);
-      assert.ok(ABAS_DO_GLOSSARIO.includes(aba), `${id}: aba ${aba}`);
+      assert.ok(TELAS_DO_GLOSSARIO.includes(tela), `${id}: tela ${tela}`);
     }
   });
 
@@ -43,11 +43,11 @@ describe('Glossário', () => {
   // H: Aprovar tem a tela dela, e o grupo dela no glossário vem depois da Escala e dos Critérios; as entradas da Escala
   // (Restrições do operador, Soltar) ficam na Escala, e os horários fechados dizem onde estão agora
   it('os termos da tela Aprovar, no grupo dela e na ordem dos blocos; as restrições do operador na Escala', () => {
-    assert.deepEqual(ABAS_DO_GLOSSARIO.slice(0, 3), ['Escala', 'Critérios', 'Aprovar']);
-    const daAba = aba => Object.entries(INTEIRO).filter(([, t]) => t.aba === aba).map(([id]) => id);
-    assert.deepEqual(daAba('Aprovar'), ['pendencias', 'aprovar-escala', 'fixar-voos-novos', 'reabrir', 'exportacoes']);
+    assert.deepEqual(TELAS_DO_GLOSSARIO.slice(0, 3), ['Escala', 'Critérios', 'Aprovar']);
+    const daTela = tela => Object.entries(INTEIRO).filter(([, t]) => t.tela === tela).map(([id]) => id);
+    assert.deepEqual(daTela('Aprovar'), ['pendencias', 'aprovar-escala', 'fixar-voos-novos', 'reabrir', 'exportacoes']);
     assert.deepEqual(['aprovar-escala', 'reabrir', 'fixar-voos-novos', 'pendencias', 'exportacoes'].map(id => INTEIRO[id].termo), ['Aprovar escala', 'Reabrir', 'Fixar os voos novos', 'Pendências', 'Exportações']);
-    for (const id of ['restricoes-do-operador', 'soltar']) assert.equal(INTEIRO[id]?.aba, 'Escala', id);
+    for (const id of ['restricoes-do-operador', 'soltar']) assert.equal(INTEIRO[id]?.tela, 'Escala', id);
     assert.deepEqual([INTEIRO['restricoes-do-operador'].termo, INTEIRO.soltar.termo], ['Restrições do operador', 'Soltar']);
     for (const id of ['fechamentos', 'horario-fechado-na-data']) assert.match(INTEIRO[id].texto, /Restrições do operador/, id);
   });
@@ -61,12 +61,12 @@ describe('Glossário', () => {
     assert.match(GLOSSARIO['fora-da-regra'].texto, new RegExp(`até as ${hm(HORARIO_DO_NOTURNO)}, no máximo ${LIMITE_DE_VOOS_LOCAIS} voos locais`));
   });
 
-  // A seção Glossário do Manual lista os termos de cada aba na ordem do glossário: os da aba Cursos ficam no bloco dela,
+  // A seção Glossário do Manual lista os termos de cada tela na ordem do glossário: os da tela Cursos ficam no bloco dela,
   // e o grupo começa pela fase do curso e pelos alunos nela (o índice das fases), não pelo trecho do Noturno, que fica no
   // fim
-  it('os termos da aba Cursos, na ordem do bloco dela', () => {
-    const daAba = Object.entries(INTEIRO).filter(([, t]) => t.aba === 'Cursos').map(([id]) => id);
-    assert.deepEqual(daAba, ['fase-do-curso', 'alunos-na-fase', 'quando-voar', 'dispensada', 'trecho-do-noturno', 'habilitacoes-da-missao']);
+  it('os termos da tela Cursos, na ordem do bloco dela', () => {
+    const daTela = Object.entries(INTEIRO).filter(([, t]) => t.tela === 'Cursos').map(([id]) => id);
+    assert.deepEqual(daTela, ['fase-do-curso', 'alunos-na-fase', 'quando-voar', 'dispensada', 'trecho-do-noturno', 'habilitacoes-da-missao']);
   });
 
   it('com o hangar, o progresso e a prioridade desligados, os termos deles saem, e os outros não falam deles', () => {
@@ -87,10 +87,10 @@ describe('Glossário', () => {
   // C, "tela": os termos de INVAs; o "turno" saiu (os três turnos são faixas prontas, com os horários no botão), e as
   // faixas ("Pode decolar") e a pausa entraram; as colunas da grade ("Voos", "Mês") saíram com ela
   it('os termos da tela INVAs, na ordem do bloco dela, sem o turno', () => {
-    const daAba = Object.entries(INTEIRO).filter(([, t]) => t.aba === 'INVAs').map(([id]) => id);
-    assert.deepEqual(daAba, ['vem-nesta-data', 'faixas', 'pausa', 'checador', 'filtro-das-habilitacoes', 'fora-do-app', 'limites-da-lei']);
+    const daTela = Object.entries(INTEIRO).filter(([, t]) => t.tela === 'INVAs').map(([id]) => id);
+    assert.deepEqual(daTela, ['vem-nesta-data', 'faixas', 'pausa', 'checador', 'filtro-das-habilitacoes', 'fora-do-app', 'limites-da-lei']);
     for (const id of ['turno', 'voos-do-instrutor', 'horas-do-mes']) assert.equal(Object.hasOwn(INTEIRO, id), false, id);
-    assert.ok(!ABAS_DO_GLOSSARIO.includes('Instrutores'));
+    assert.ok(!TELAS_DO_GLOSSARIO.includes('Instrutores'));
     // C, "regra": a missão começa dentro da faixa e pode terminar depois; a pausa, nenhuma missão a toca
     assert.match(INTEIRO.faixas.texto, /a missão começa dentro de uma faixa e pode terminar depois dela/);
     assert.match(INTEIRO.faixas.texto, /até 17:30 não inclui o Noturno/);
@@ -100,8 +100,8 @@ describe('Glossário', () => {
   });
 
   it('os termos da tela Alunos, na ordem do bloco dela', () => {
-    const daAba = Object.entries(INTEIRO).filter(([, t]) => t.aba === 'Alunos').map(([id]) => id);
-    assert.deepEqual(daAba, ['limitacoes', 'voa-com', 'nao-escalar-com', 'progresso', 'missao-anterior', 'missao-atual', 'resultado-sem-voo', 'colocar-no-curso', 'inativo', 'filtro-dos-cursos', 'nome-completo']);
+    const daTela = Object.entries(INTEIRO).filter(([, t]) => t.tela === 'Alunos').map(([id]) => id);
+    assert.deepEqual(daTela, ['limitacoes', 'voa-com', 'nao-escalar-com', 'progresso', 'missao-anterior', 'missao-atual', 'resultado-sem-voo', 'colocar-no-curso', 'inativo', 'filtro-dos-cursos', 'nome-completo']);
     assert.match(INTEIRO['nome-completo'].texto, /não vai para a escala/);
   });
 
@@ -132,8 +132,8 @@ describe('Glossário', () => {
 // preferência e a lista de espera do 7º (D2), num grupo "Pedidos"
 describe('Glossário: Pedidos', () => {
   it('os termos dos pedidos ficam no grupo "Pedidos": a aprovação, a 2ª preferência, o 7º voo local com os dois caminhos', () => {
-    assert.ok(ABAS_DO_GLOSSARIO.includes('Pedidos') && !ABAS_DO_GLOSSARIO.includes('Agenda'));
-    for (const id of ['missao-do-pedido', 'recurso-do-pedido', 'setimo-voo-local', 'excecao', 'aprovar-pedido', 'segunda-preferencia-do-pedido']) assert.equal(GLOSSARIO[id].aba, 'Pedidos', id);
+    assert.ok(TELAS_DO_GLOSSARIO.includes('Pedidos') && !TELAS_DO_GLOSSARIO.includes('Agenda'));
+    for (const id of ['missao-do-pedido', 'recurso-do-pedido', 'setimo-voo-local', 'excecao', 'aprovar-pedido', 'segunda-preferencia-do-pedido']) assert.equal(GLOSSARIO[id].tela, 'Pedidos', id);
     assert.match(GLOSSARIO['aprovar-pedido'].texto, /Aguardando aprovação/);
     assert.match(GLOSSARIO['segunda-preferencia-do-pedido'].texto, /outro horário exato/);
     assert.match(GLOSSARIO['setimo-voo-local'].texto, /“Registrar na lista de espera”/);

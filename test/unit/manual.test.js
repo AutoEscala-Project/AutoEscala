@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { MIS } from '../../js/config.js';
 import * as manual from '../../js/manual.js';
 import { missoesDoManual, quemPodeDar, pesosDoManual, combustivelDoManual, rodizioDoManual, glossarioDoManual } from '../../js/manual.js';
-import { GLOSSARIO, ABAS_DO_GLOSSARIO } from '../../js/glossario.js';
+import { GLOSSARIO, TELAS_DO_GLOSSARIO } from '../../js/glossario.js';
 
 describe('Manual', () => {
   it('quem pode dar cada missão, com os rótulos da grade de habilitações (e o que o avião acrescenta)', () => {
@@ -39,9 +39,9 @@ describe('Manual', () => {
     assert.deepEqual(rodizioDoManual(), ['Voos de cheque', 'Voo MLTE (PA-34)', 'Voo noturno', 'Voo C172']);
   });
 
-  it('o glossário, aba por aba, com todos os termos das dicas', () => {
+  it('o glossário, tela por tela, com todos os termos das dicas', () => {
     const grupos = glossarioDoManual();
-    assert.deepEqual(grupos.map(g => g.aba), ABAS_DO_GLOSSARIO);
+    assert.deepEqual(grupos.map(g => g.tela), TELAS_DO_GLOSSARIO);
     assert.equal(grupos.flatMap(g => g.termos).length, Object.keys(GLOSSARIO).length);
     assert.deepEqual(grupos[0].termos[0], { termo: GLOSSARIO['horario-livre'].termo, texto: GLOSSARIO['horario-livre'].texto });
   });
