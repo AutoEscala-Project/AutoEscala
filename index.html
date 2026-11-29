@@ -690,6 +690,8 @@
       Com <i>Registrar mesmo assim</i>, o pedido guarda quem confirmou e quando, e voa naquele horário sem tomar a vaga dos outros seis (a Escala mostra o aviso do limite nele).
       Com <i>Registrar na lista de espera</i>, ele entra na lista de espera daquele horário: espera a vaga que abrir, na ordem do registro.
       Se o aluno já tem voo marcado na data, o app também avisa (pode ser um reagendamento feito por outra pessoa) e só registra mais um com “Registrar mesmo assim”.
+      Quando o aluno já tem este mesmo pedido na data (a mesma missão, o mesmo recurso e os mesmos horários), o aviso diz que é igual e quem o registrou: um segundo igual também só com “Registrar mesmo assim”.
+      Se a conexão cai durante o registro, o app lê os pedidos da data de novo. Achando o pedido que você acabou de registrar, o aviso diz “A resposta do servidor não chegou, mas o pedido foi registrado”, e ele não é registrado duas vezes. Quando não dá para saber (a leitura também falhou, ou o pedido igual é de antes do clique), o aviso pede: confira a lista de pedidos antes de registrar de novo.
       A confirmação vale para aquele pedido: trocar o aluno, a data, a missão, o recurso ou o horário a desfaz. Depois do prazo, quem vira “Registrar mesmo assim” é a <i>Exceção da Coordenação</i>.
       Cada pedido vira um voo na escala, com o recurso, o horário e a duração dele, e a missão do curso escolhida (o pedido de antes de a agenda guardar o recurso entra no recurso padrão da missão).
       O pedido para o dia seguinte só pode ser registrado até as 13:00 (horário de Brasília); depois disso, só para os próximos dias.
@@ -1188,6 +1190,10 @@
         <dd>Alguém gravou uma mudança nos alunos, nos instrutores ou na frota pouco antes da sua.
         O app lê a data de novo, mostra a versão atual e lista as suas alterações que não foram gravadas: refaça o que ainda for preciso e clique em <i>OK</i>.
         Uma mudança na escala da mesma data feita por outra pessoa ainda pede para recarregar a página.</dd>
+        <dt>Apareceu “Outra aba deste navegador alterou a escala”.</dt>
+        <dd>Sem o banco (o endereço em que tudo fica só neste navegador), duas abas abertas na mesma data gravam no mesmo lugar, e a aba que grava sem ter lido a mudança da outra não grava por cima dela.
+        Na escala, essa aba fica só para consulta: recarregue a página para ver a versão atual e continuar, e edite numa aba só.
+        No cadastro, ela lê a data de novo e diz o que não foi gravado, como no aviso de outra pessoa acima.</dd>
         <dt>Onde foram a Demanda, o botão de importar os pedidos e as Janelas de operação?</dt>
         <dd>A Demanda saiu: os pedidos ficam em Pedidos, onde são aprovados, e o que vai para a escala fica no Processamento.
         O botão que importava os pedidos da agenda virou <i>Atualizar a escala</i>, no aviso do alto do Processamento: ele põe na escala os pedidos aprovados.

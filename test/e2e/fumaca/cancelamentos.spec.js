@@ -2,10 +2,10 @@
 // no mesmo horário): os seis últimos esperam, na ordem do registro (N14, U3). Cancelar o pedido antes e depois de
 // aprovar a data e cancelar o voo pelo status (Cancelado, com o motivo) dão o lugar ao 1º da lista de espera: fora da
 // escala aprovada, sozinhos; na aprovada, o pedido cancelado também, e o voo cancelado pelas Sugestões ("Dar a vaga", com
-// três ainda esperando: a vaga é do 1º, e os outros continuam esperando, na ordem). Os números da lista de espera depois
-// de "Dar a vaga" não andam (o 2º continua 2º sem ninguém na frente): um test.fixme
+// três ainda esperando: a vaga é do 1º, e a lista anda: o 2º passa a 1º, o 3º a 2º). Depois de "Dar a vaga", os números
+// da lista de espera andam também recarregada a página e na próxima vaga
 import {
-  test, expect, irPara, abrirEscala, escolherPedido, campoDaAgenda, confirmar, atualizarAEscala, situacaoNoProcessamento, aprovar, refazer, abrirHistorico, entradasDoHistorico
+  test, expect, irPara, abrirEscala, appPronto, escolherPedido, campoDaAgenda, confirmar, atualizarAEscala, situacaoNoProcessamento, aprovar, refazer, abrirHistorico, entradasDoHistorico
 } from '../fixtures.js';
 import { avisosDoApp, lerVoos, linhaDoVoo, mudarStatus, detalheDoStatus, abrirSugestoes, vagaDaListaDeEspera, darAVaga } from '../telas/operacao.js';
 import { MODOS, mundo, pedido, pedidosDoDia, abrirOperador, idDoPedido, comHistorico, conferirInvariantes, conferirPinosDaAprovacao } from './mundo.js';
@@ -79,7 +79,7 @@ for (const modo of MODOS) {
     await conferirInvariantes(o, fonte);
 
     // Depois de aprovar: o voo cancelado pelo status não chama o motor; as Sugestões dão a vaga ao 1º da lista (Aluno 1029,
-    // com Aluno 1030 e 1031 esperando atrás dele), e os outros dois sobem
+    // com Aluno 1030 e 1031 esperando atrás dele), e os outros dois andam um lugar
     await comHistorico(fonte, () => mudarStatus(o, 'Aluno 1023', 'Cancelado', { motivo: 'Meteorologia' }));
     await expect(linhaDoVoo(o, 'Aluno 1023')).toHaveClass(/\bst-Cancelado\b/);
     expect(await locaisDas0820(o)).not.toContain('Aluno 1029');
@@ -88,11 +88,10 @@ for (const modo of MODOS) {
     await comHistorico(fonte, () => darAVaga(o));
     expect(await locaisDas0820(o)).toContain('Aluno 1029');
     await expect(linhaDoVoo(o, 'Aluno 1029').locator('.fixo')).toHaveCount(1);
-    // Os outros dois continuam esperando, na ordem do registro (o número deles não muda: o test.fixme abaixo)
+    // Os outros dois continuam esperando, na ordem do registro, um lugar à frente
     await irPara(o, 'proc');
-    const lugar = async id => Number(((await situacao(o, id).textContent()).match(/^Em espera às 08:20 · (\d+)º$/) || [])[1]);
-    const [de1030, de1031] = [await lugar(1030), await lugar(1031)];
-    expect(de1030 > 0 && de1030 < de1031, `Aluno 1030 (${de1030}º) e Aluno 1031 (${de1031}º) esperam, nessa ordem`).toBe(true);
+    await expect(situacao(o, 1030), 'o 2º passa a 1º').toHaveText('Em espera às 08:20 · 1º');
+    await expect(situacao(o, 1031)).toHaveText('Em espera às 08:20 · 2º');
     await conferirInvariantes(o, fonte);
     await abrirHistorico(o);
     await expect(entradasDoHistorico(o, 'Vaga do voo cancelado de Aluno 1023')).toHaveCount(1);
@@ -100,24 +99,35 @@ for (const modo of MODOS) {
   });
 }
 
-
-// "Dar a vaga" (js/reparo.js, vagasDaListaDeEspera) lê o lugar de cada um na recusa que o motor gravou na última vez que
-// rodou; na escala aprovada, o motor não roda de novo, e ninguém refaz os números: depois da vaga, quem era o 2º continua
-// "2º" no Processamento (também recarregada a página) e na próxima "Dar a vaga a Aluno … (2º da lista de espera …)", sem
-// ninguém na frente dele. O pedido cancelado (cancelarPedido, acima) refaz os números
-test.fixme('(3) local: depois de "Dar a vaga" na data aprovada, a lista de espera do horário anda: quem era o 2º passa a 1º', async ({ browser, page }) => {
+// "Dar a vaga" na data aprovada: o motor não roda de novo, e a escala conferida sem ele (js/conferencia.js) refaz a lista de
+// espera do horário na ordem da fila, como o motor a numera: quem era o 2º passa a 1º no Processamento, também recarregada a
+// página, e a próxima vaga é dele
+test('(3) local: depois de "Dar a vaga" na data aprovada, a lista de espera do horário anda: quem era o 2º passa a 1º, também recarregada a página e na próxima vaga', async ({ browser, page }) => {
   const pedidos = [...pedidosDoDia(14), ...Array.from({ length: 9 }, (_, i) => pedido(100 + i, 1020 + i, { horario: '08:20' }))];
   const op = await abrirOperador({ modo: 'local', browser, page, estado: mundo({ alunos: 36 }), pedidos });
-  const { o } = op;
+  const { o, fonte } = op;
   await atualizarAEscala(o);
   await abrirEscala(o);
-  await aprovar(o);
-  await mudarStatus(o, 'Aluno 1020', 'Cancelado', { motivo: 'Meteorologia' });
+  await comHistorico(fonte, () => aprovar(o));
+  await comHistorico(fonte, () => mudarStatus(o, 'Aluno 1020', 'Cancelado', { motivo: 'Meteorologia' }));
   await abrirSugestoes(o, 'Aluno 1020');
   await expect(vagaDaListaDeEspera(o)).toContainText('Dar a vaga a Aluno 1026 (1º da lista de espera das 08:20)');
-  await darAVaga(o);
-  await irPara(o, 'proc');
-  await expect(situacao(o, 1026)).toHaveText(/^Na escala 08:20/);
-  await expect(situacao(o, 1027), 'o 2º passa a 1º').toHaveText('Em espera às 08:20 · 1º');
-  await expect(situacao(o, 1028)).toHaveText('Em espera às 08:20 · 2º');
+  await comHistorico(fonte, () => darAVaga(o));
+  const esperando = async () => {
+    await irPara(o, 'proc');
+    await expect(situacao(o, 1026)).toHaveText(/^Na escala 08:20/);
+    await expect(situacao(o, 1027), 'o 2º passa a 1º').toHaveText('Em espera às 08:20 · 1º');
+    await expect(situacao(o, 1028)).toHaveText('Em espera às 08:20 · 2º');
+  };
+  await esperando();
+  await o.reload();
+  await appPronto(o);
+  await esperando();
+  await conferirInvariantes(o, fonte);
+  // A próxima vaga: o voo de quem recebeu a primeira, cancelado, vai para o 1º de agora
+  await abrirEscala(o);
+  await comHistorico(fonte, () => mudarStatus(o, 'Aluno 1026', 'Cancelado', { motivo: 'Meteorologia' }));
+  await abrirSugestoes(o, 'Aluno 1026');
+  await expect(vagaDaListaDeEspera(o)).toContainText('Dar a vaga a Aluno 1027 (1º da lista de espera das 08:20)');
+  await op.fechar();
 });
