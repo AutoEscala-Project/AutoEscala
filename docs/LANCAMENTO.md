@@ -7,11 +7,13 @@ merges separados aos sábados, que não vão existir): os itens 8, 10, 11 e 12 d
 na prévia) foi dispensado pelo Pedro em 28/11. A base é o ensaio do lançamento de 28/11 (só leitura: os dados da v1
 passados pela v2, a v1 contra o banco depois das cinco migrações e o diff do lançamento).
 
-O que muda de uma vez: o app inteiro da v2 (formato 26 → 31 na primeira abertura), as seis migrações e as regras
+O que muda de uma vez: o app inteiro da v2 (formato 26 → 31 na primeira abertura), as sete migrações e as regras
 decididas (os períodos dos pedidos saem, 06:00–06:29 vira 06:30, a missão começa numa faixa do INVA, a aprovação dos
-pedidos, o Excel numa aba nova com as linhas dos horários do dia). A sexta migração
-(`20261129200000_planilhas_temporarias.sql`, o bucket privado do Excel) veio depois do ensaio e só toca o esquema
-`storage`, que a v1 não usa. As funcionalidades `hangar`, `progresso` e `prioridade` ficam desligadas.
+pedidos, o Excel numa aba nova com as linhas dos horários do dia). A sexta e a sétima vieram depois do ensaio. A sexta
+(`20261129200000_planilhas_temporarias.sql`, o bucket privado do Excel) só toca o esquema `storage`, que a v1 não usa.
+A sétima (`20261201100000_chave_do_registro.sql`, a chave do registro, PR #135) só acrescenta: a coluna
+`solicitacoes.chave_do_registro` e um `registrar_solicitacao` de 17 argumentos, que chama o de 16; nada sai, e a v1
+nunca chama o de 17. As funcionalidades `hangar`, `progresso` e `prioridade` ficam desligadas.
 
 ## Antes de começar: o que não pode ser esquecido
 
@@ -27,9 +29,10 @@ pedidos, o Excel numa aba nova com as linhas dos horários do dia). A sexta migr
 - **Voltar atrás:**
   - **Antes da primeira abertura do Pedro** (passo 12), dá para voltar: reverta o merge em `main`
     (`git revert -m 1 <sha do merge>`, por PR; Testes e Publicar republicam a v1 em uns 13 minutos). As migrações
-    ficam: a v1 funciona com as seis aplicadas (as cinco primeiras conferidas no ensaio, em cada ponto de parada do
-    push; a sexta não estava no ensaio e é segura por construção: só cria o bucket `exportacoes` e as políticas dele em
-    `storage.objects`, nada em `public`). O bucket e as políticas ficam depois da volta: a v1 os ignora, e ninguém mais
+    ficam: a v1 funciona com as sete aplicadas (as cinco primeiras conferidas no ensaio, em cada ponto de parada do
+    push; a sexta e a sétima não estavam no ensaio e são seguras por construção: a sexta só cria o bucket `exportacoes`
+    e as políticas dele em `storage.objects`, nada em `public`; a sétima só acrescenta uma coluna vazia e uma função
+    que a v1 nunca chama, e não apaga nem muda nada). O bucket e as políticas ficam depois da volta: a v1 os ignora, e ninguém mais
     limpa as planilhas antigas (no máximo alguns arquivos pequenos, privados, cada um visível só para a conta que o
     enviou).
   - **Depois de reverter o merge, a próxima tentativa começa revertendo a reversão.** O git considera os commits da
@@ -66,7 +69,7 @@ pedidos, o Excel numa aba nova com as linhas dos horários do dia). A sexta migr
 | 4 | Exportações da v1 (CSV, PDF, Excel) de hoje em diante | 15–30 min | 07:35 |
 | 5 | `migration list` e `db push --dry-run` | 5 min | 08:05 |
 | 6 | (opcional) A v1 com `?supabase=previa` registra e cancela | 10 min | 08:10 |
-| 7 | `db push` das seis migrações | 5 min | 08:20 |
+| 7 | `db push` das sete migrações | 5 min | 08:20 |
 | 8 | Portão do catálogo | 5 min | 08:25 |
 | 9 | Merge do PR aberto no passo 0 (merge commit) | 5 min | 08:30 |
 | 10 | Testes, depois Publicar | 15 min (até 30 com uma nova execução) | 08:35 |
@@ -123,6 +126,8 @@ migrações da produção e dados no formato da v1 (e de novo depois das cinco m
   626/626). Nada a refazer.
 - [ ] O `npm run test:db` com a sexta (`exportacoes.test.sql`, as planilhas temporárias) aplicada na prévia, verde e
   registrado no PR #126 (666/666, 29/11).
+- [ ] O `npm run test:db` com a sétima (`agenda-chave.test.sql`, a chave do registro: 36/36) aplicada na prévia, verde
+  e registrado no PR #135 (702/702).
 - [ ] O Excel na prévia (Aprovar › Excel, com uma conta de Operador): a aba nova abre com a planilha, **Baixar** salva
   `escala-acpm-<data>.xlsx`, e **Copiar link** abre a mesma planilha numa janela anônima (sem entrar).
 
@@ -349,18 +354,19 @@ antes.
 
 ```sh
 supabase migration list --remote=<ref de produção>      # a última no remoto: 20261125230000
-supabase db push --dry-run --remote=<ref de produção>   # exatamente as seis abaixo, nesta ordem
+supabase db push --dry-run --remote=<ref de produção>   # exatamente as sete abaixo, nesta ordem
 ```
 
 `20261127100000_missao_do_curso_e_limite_do_pedido.sql`, `20261127110000_habilitacoes_da_missao_do_curso.sql`,
 `20261128100000_nome_completo_nos_dados_pessoais.sql`, `20261129100000_aprovacao_dos_pedidos.sql`,
-`20261129100100_importados_ja_aprovados.sql`, `20261129200000_planilhas_temporarias.sql`. Qualquer outra lista: **pare**.
+`20261129100100_importados_ja_aprovados.sql`, `20261129200000_planilhas_temporarias.sql`,
+`20261201100000_chave_do_registro.sql`. Qualquer outra lista: **pare**.
 
 ### 6. (Opcional) A v1 pela prévia
 
 - [ ] **Pedro, 10 min.** O código da `main` de hoje (2adf91f) servido no localhost com `?supabase=previa` registra um
   pedido para amanhã ou depois e o cancela. É a única prova de ponta a ponta de que a v1 continua funcionando pelas
-  funções de compatibilidade (as cinco já estão na prévia). Nunca teste o cancelamento num pedido de data passada que
+  funções de compatibilidade (as sete já estão na prévia). Nunca teste o cancelamento num pedido de data passada que
   foi importado: ele é recusado de propósito, e a v1 diz "Verifique a conexão".
 
 ### 7. O push
@@ -371,18 +377,26 @@ O CLI aplica um arquivo por vez e para no primeiro erro (o arquivo que falhou é
 ponto de parada deixa a v1 funcionando. Se parar no meio: **não faça o merge**, guarde a mensagem de erro e pare o
 lançamento por hoje (a v1 fica no ar). O arquivo que falhou continua pendente e roda primeiro, de novo, no próximo
 push, então uma migração nova não resolve: ela vem depois dele na ordem (uma com data anterior só entraria com
-`--include-all`, que não se usa aqui), e editar o arquivo faria a produção divergir da prévia, que já tem os seis. O
+`--include-all`, que não se usa aqui), e editar o arquivo faria a produção divergir da prévia, que já tem os sete. O
 conserto é fazer o arquivo que falhou passar, e é uma decisão do Pedro com o Gabriel. Se o erro for um dos dois
 `drop function` (a função não existe, o que a consulta (d) já devia ter mostrado), o caminho é recriar à mão a função
 que falta, copiada do arquivo que a criou (`20261113150000_dados_pessoais.sql` para o `salvar_dados_pessoais` de 3
 argumentos; `20261110222506_agenda_de_solicitacoes.sql` para o `registrar_solicitacao` de 9), e repetir o push: uma
 escrita, decisão do Pedro.
 
-A sexta, `20261129200000_planilhas_temporarias.sql`, é a última e só toca o esquema `storage`. Se só ela falhar, as
-cinco de antes estão aplicadas e a v1 funciona. A regra continua: **não faça o merge**. O Pedro pode decidir mesclar
-assim mesmo: sem o bucket, a v2 abre o Excel na aba nova sem link (a planilha vai direto para a aba e Baixar funciona;
-só o Copiar link falta, e o app avisa "Planilha aberta numa aba nova, sem link: o servidor não respondeu"), e a sexta
-entra depois num push separado, pelos passos 5, 7 e 8 só com ela.
+A sexta, `20261129200000_planilhas_temporarias.sql`, só toca o esquema `storage`. Se ela falhar, as cinco de antes
+estão aplicadas e a v1 funciona (a sétima, que vem depois, fica pendente). A regra continua: **não faça o merge**. O
+Pedro pode decidir mesclar assim mesmo: sem o bucket, a v2 abre o Excel na aba nova sem link (a planilha vai direto
+para a aba e Baixar funciona; só o Copiar link falta, e o app avisa "Planilha aberta numa aba nova, sem link: o
+servidor não respondeu"), e a sexta e a sétima entram depois num push separado, pelos passos 5, 7 e 8 só com elas.
+
+A sétima, `20261201100000_chave_do_registro.sql`, é a última e só acrescenta: a coluna `solicitacoes.chave_do_registro`
+(com a restrição única `solicitacoes_chave_do_registro`) e o `registrar_solicitacao` de 17 argumentos, que chama o de
+16; nada sai nem muda. Se só ela falhar, as seis de antes estão aplicadas e a v1 funciona (ela nunca chama a de 17). A
+v2 também funciona sem ela: o app chama a de 17 e, quando o banco não a tem (`PGRST202`, função não encontrada), registra
+uma vez pela de 16, sem a chave (só a proteção contra o pedido registrado duas vezes, quando a resposta se perde, fica
+para depois). A regra continua: **não faça o merge**. O Pedro pode decidir mesclar assim mesmo, e a sétima entra
+depois num push separado, pelos passos 5, 7 e 8 só com ela.
 
 Do push até a publicação, a v1 roda sobre o banco novo. Com as operadoras fora do app, nada disso aparece, mas, se
 alguém abrir: a Exceção da Coordenação num domingo ou numa data passada diz "Prazo encerrado"; cancelar um pedido
@@ -391,8 +405,8 @@ merge vem logo depois.
 
 ### 8. Portão do catálogo
 
-- [ ] **Pedro, 5 min.** `supabase migration list --remote=<ref de produção>` mostra as seis no remoto, e a consulta
-  (d) de novo mostra `registrar_solicitacao` com 10, 11, 13 e 16 argumentos, `registrar_solicitacao_interna` (17),
+- [ ] **Pedro, 5 min.** `supabase migration list --remote=<ref de produção>` mostra as sete no remoto, e a consulta
+  (d) de novo mostra `registrar_solicitacao` com 10, 11, 13, 16 e 17 argumentos, `registrar_solicitacao_interna` (17),
   `salvar_dados_pessoais` só com 5, e `grava_dados_pessoais`, `exige_da_missao_valido`, `aprovar_solicitacoes`,
   `retirar_aprovacao_da_solicitacao`, `solicitacoes_por_dia`, `aprovar_solicitacoes_de_antes_da_aprovacao`. E as
   colunas novas (com o mesmo comando do passo 2):
@@ -401,11 +415,30 @@ merge vem logo depois.
 -- colunas.sql
 select count(*) filter (where table_name = 'dados_pessoais' and column_name = 'nome_completo') as nome_completo,
        count(*) filter (where table_name = 'solicitacoes' and column_name = 'aprovada_em') as aprovada_em,
-       count(*) filter (where table_name = 'missoes_do_curso' and column_name = 'exige') as exige
+       count(*) filter (where table_name = 'missoes_do_curso' and column_name = 'exige') as exige,
+       count(*) filter (where table_name = 'solicitacoes' and column_name = 'chave_do_registro' and data_type = 'uuid') as chave_do_registro
 from information_schema.columns where table_schema = 'public';
 ```
 
-Esperado: 1, 1, 1. Faltou alguma coisa: **pare**. A v2 publicada sem elas falha em seis chamadas.
+Esperado: 1, 1, 1, 1. Faltou alguma coisa: **pare**. A v2 publicada sem as três primeiras falha em seis chamadas; sem
+a `chave_do_registro`, a sétima não entrou (veja o passo 7).
+
+E a chave do registro (a sétima): o `registrar_solicitacao` de 17 argumentos, `security definer`, que `authenticated`
+executa e `anon` não, e a restrição única da coluna:
+
+```sql
+-- chave-do-registro.sql
+select f.oid is not null as funcao_de_17,
+       (select p.prosecdef from pg_proc p where p.oid = f.oid) as security_definer,
+       has_function_privilege('authenticated', f.oid, 'execute') as authenticated_executa,
+       has_function_privilege('anon', f.oid, 'execute') as anon_executa,
+       (select count(*) from pg_constraint c
+         where c.conrelid = 'public.solicitacoes'::regclass and c.conname = 'solicitacoes_chave_do_registro' and c.contype = 'u') as restricao_unica
+from (select to_regprocedure('public.registrar_solicitacao(date, integer, text, text, text, text, numeric, text, text, boolean, text, uuid, boolean, text, boolean, boolean, uuid)')::oid as oid) f;
+```
+
+Esperado: `true`, `true`, `true`, `false`, 1 (conferido na prévia, 29/11). Outra coisa: **pare** (sem a função, as três
+do meio vêm vazias).
 
 E o bucket das planilhas, com as três políticas:
 
@@ -521,18 +554,13 @@ fecha o intervalo é a trava do formato depois da varredura.
   v1: elas vêm das regras novas (os períodos, as 06:30, a regra do início da faixa, o almoço, a prioridade desligada,
   o fim de dia dos INVAs). Fique por perto quando a escala de terça for montada.
 
-## Se este PR (o Excel na aba nova) chegar à `previa` depois de 30/11
-
-A sexta migração vira um push separado, só dela: a consulta (h) do passo 2, o `--dry-run` do passo 5 com só
-`20261129200000_planilhas_temporarias.sql` na lista, o push do passo 7 e as consultas do bucket no passo 8, antes do
-merge que leva o app novo. Até o push, a v2 abre o Excel sem link.
-
 ## Se algo sair do roteiro
 
 | Onde | O que fazer |
 |---|---|
 | Consulta (d) ou dry-run diferente do esperado | Pare antes do push. Nada mudou. |
-| Push parou na sexta (planilhas temporárias) | As cinco estão aplicadas e a v1 funciona. Não faça o merge, a não ser que o Pedro decida mesclar sem o bucket (a v2 abre o Excel sem link); a sexta vai depois, num push só dela (passos 5, 7 e 8). |
+| Push parou na sexta (planilhas temporárias) | As cinco estão aplicadas e a v1 funciona. Não faça o merge, a não ser que o Pedro decida mesclar sem o bucket (a v2 abre o Excel sem link); a sexta e a sétima vão depois, num push só delas (passos 5, 7 e 8). |
+| Push parou na sétima (a chave do registro) | As seis estão aplicadas e a v1 funciona (ela nunca chama a de 17). A v2 também funciona sem ela: o app cai uma vez na de 16 (`PGRST202`) e registra sem a chave. Não faça o merge, a não ser que o Pedro decida mesclar assim mesmo; a sétima vai depois, num push só dela (passos 5, 7 e 8). |
 | Push parou no meio | Não faça o merge; a v1 funciona. O arquivo que falhou roda primeiro no próximo push: uma migração nova não passa na frente dele. Pare por hoje e decida o conserto com o Gabriel (passo 7). |
 | Portão do catálogo incompleto | Não faça o merge. |
 | Testes vermelho | Instável: "Re-run failed jobs". Real: a v1 continua no ar; reverta o merge ou corrija para a frente. |
