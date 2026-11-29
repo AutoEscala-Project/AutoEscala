@@ -157,6 +157,23 @@ test.describe('"Automático" e "Abrir"', () => {
     expect([d.pedidos['1001'].insId, Boolean(d.aprovacao), d.fixos['1001_0_1'].insId]).toEqual([undefined, true, 2]);
   });
 
+  // B1 (Pedro, 29/11): o pedido cujo voo já decolou não muda. "Automático" fica desligado e diz por quê, como o "Soltar"
+  // do voo Em Voo; acionado pelo código, só diz por quê, e a escolha fica no pedido
+  for (const status of ['Em Voo', 'Pousou']) {
+    test(`no voo ${status}, "Automático" fica desligado e diz por quê; pelo código, a escolha fica`, async ({ page }) => {
+      await abrir(page, { estado: dia({ fStatus: { '1001_0_1': status } }) });
+      await abrirRestricoesDaData(page);
+      const motivo = 'O voo deste pedido já decolou (Em Voo ou Pousou): o pedido não é cancelado nem muda.';
+      await expect(instrutorAutomatico(page, '1001_0_1')).toBeDisabled();
+      await expect(instrutorAutomatico(page, '1001_0_1')).toHaveAccessibleDescription(motivo);
+      await expect(restricaoDaData(page, 'escolhido', '1001_0_1')).toContainText(motivo);
+      await page.evaluate(() => { const b = document.createElement('button'); Object.assign(b.dataset, { act: 'instrutor-automatico', id: '1001', mid: '0' }); document.body.append(b); b.click(); b.remove(); });
+      await expect(perguntaDoRefazer(page)).toBeHidden();
+      await expect(page.locator('#toast-box')).toContainText(motivo);
+      expect((await guardado(page)).pedidos['1001'].insId).toBe(2);
+    });
+  }
+
   test('"Abrir" abre as restrições do pedido', async ({ page }) => {
     await abrir(page, { estado: dia() });
     await abrirRestricoesDaData(page);
