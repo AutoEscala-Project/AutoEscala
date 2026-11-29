@@ -168,6 +168,14 @@ function usosInternos(arvore, nome) {
   return usos;
 }
 
+// Um módulo puro que chega num PR antes da tela que o usa (um PR pequeno, revisado sozinho): enquanto estiver aqui, o que
+// só os testes ou só o próprio módulo usam não conta, mas o que ninguém usa conta. A lista se esvazia no PR da tela: um
+// módulo aqui que o app já usa inteiro é um erro (tire-o da lista). Chave: o caminho a partir da raiz; valor: o PR que o usa
+const A_ESPERA_DA_TELA = new Map([
+  ['js/valor.js', 'a Análise com o custo (#116, PR 4)'],
+]);
+const esperando = new Map([...A_ESPERA_DA_TELA.keys()].map(m => [m, 0]));
+
 const problemas = [];
 for (const modulo of doApp) {
   const arvore = arvores.get(modulo);
@@ -183,7 +191,22 @@ for (const modulo of doApp) {
     const motivo = interno ? 'só o próprio módulo usa: tire o export'
       : testado ? 'só os testes usam: o app não usa (apague, com os testes)'
         : 'ninguém usa: apague';
+    if ((interno || testado) && esperando.has(relative(RAIZ, modulo))) {
+      esperando.set(relative(RAIZ, modulo), esperando.get(relative(RAIZ, modulo)) + 1);
+      continue;
+    }
     problemas.push({ modulo: relative(RAIZ, modulo), nome, motivo });
+  }
+}
+for (const [modulo, toleradas] of esperando) {
+  if (!existsSync(join(RAIZ, modulo))) {
+    console.log(`${modulo}: está em A_ESPERA_DA_TELA e não existe: tire-o da lista`);
+    erros++;
+  } else if (toleradas === 0) {
+    console.log(`${modulo}: está em A_ESPERA_DA_TELA, mas o app já usa tudo o que ele exporta: tire-o da lista`);
+    erros++;
+  } else {
+    console.log(`${modulo}: ${toleradas} exportações à espera de ${A_ESPERA_DA_TELA.get(modulo)}`);
   }
 }
 
