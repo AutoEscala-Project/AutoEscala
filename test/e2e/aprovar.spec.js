@@ -1,7 +1,7 @@
 // Aprovar (H, #s-apr): as pendências da data, cada uma um link para onde se resolve (nada impede a aprovação), a Aprovação
 // (as contagens ao lado do botão, o texto armado fixo), as exportações com o registro de cada uma e "Copiar o link". Quem
 // só consulta lê e baixa, sem registrar. Aprovar, reabrir e "Fixar os N voos novos" em detalhe: aprovacao.spec.js
-import { test, expect, abrir, irPara, entrar, prepararContexto, AMANHA, REGIOES, alternarVem, alvosPequenos, aprovar, botaoAprovar, botaoReabrir, botaoDaAba, botaoDoLink, botaoExportar, botaoFixarNovos, contagemDasPendencias, dataAberta, diaSeguinte, estadoDaAprovacao, exportar, larguraDaPagina, mudarData, pendencias, reabrir, registroDaExportacao, semNome, situacaoDasExportacoes } from './fixtures.js';
+import { test, expect, abrir, irPara, entrar, prepararContexto, AMANHA, REGIOES, alternarVem, alvosPequenos, aprovar, abrirRestricoesDaData, instrutorAutomatico, refazer, soltarVoo, botaoAprovar, botaoReabrir, botaoDaAba, botaoDoLink, botaoExportar, botaoFixarNovos, contagemDasPendencias, dataAberta, diaSeguinte, estadoDaAprovacao, exportar, larguraDaPagina, mudarData, pendencias, reabrir, registroDaExportacao, semNome, situacaoDasExportacoes } from './fixtures.js';
 import { textoDoConflito } from './telas/operacao.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 import { estadoSintetico } from '../helpers/estado.js';
@@ -286,26 +286,40 @@ test.describe('Aprovar, as guardas', () => {
 });
 
 // A gravação recusada pelo servidor: a faixa do alto diz que não foi salva, e nenhum aviso diz o contrário. Se a tela deve
-// voltar ao que está gravado é uma pergunta para o Pedro (o test.fixme do C13, test/e2e/fumaca/falhas.spec.js)
+// voltar ao que está gravado é uma pergunta para o Pedro (o test.fixme do C13, test/e2e/fumaca/falhas.spec.js). Também o
+// "Soltar" e o "Automático" das restrições do operador, na Escala (o Automático na escala não aprovada, que pergunta antes,
+// e na aprovada, sem o motor)
 test.describe('A gravação recusada não diz que deu certo', () => {
-  const SUCESSO = { aprovar: 'Escala aprovada: os voos ficam fixos.', reabrir: 'Escala reaberta.', fixar: 'Voo novo fixado' };
-  for (const [acao, recusa] of [['aprovar', false], ['aprovar', true], ['reabrir', false], ['reabrir', true], ['fixar', false], ['fixar', true]]) {
+  const SUCESSO = {
+    aprovar: 'Escala aprovada: os voos ficam fixos.', reabrir: 'Escala reaberta.', fixar: 'Voo novo fixado',
+    soltar: 'Voo solto: o app escalou de novo.', automatico: 'O app volta a escolher o instrutor deste voo.', 'automatico na aprovada': 'A escolha do instrutor saiu do pedido'
+  };
+  const APROVADA = { em: '2026-11-10T14:00:00.000Z', por: 'Operador de Teste' };
+  const acoes = ['aprovar', 'reabrir', 'fixar', 'soltar', 'automatico', 'automatico na aprovada'];
+  for (const [acao, recusa] of acoes.flatMap(a => [[a, false], [a, true]])) {
     test(`${acao}, ${recusa ? 'recusada: só a faixa do alto' : 'gravada: o aviso de sempre (o controle)'}`, async ({ browser }) => {
       const contexto = await browser.newContext({ baseURL: test.info().project.use.baseURL, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
       await prepararContexto(contexto);
       const estado = limpo();
-      if (acao !== 'aprovar') estado.aprovacao = { em: '2026-11-10T14:00:00.000Z', por: 'Operador de Teste' };
+      if (['reabrir', 'fixar', 'automatico na aprovada'].includes(acao)) estado.aprovacao = APROVADA;
       if (acao === 'fixar') estado.fixos = { '1000_0_1': { a: 390, b: 450, r: 'PP-LJV', insId: 1 } };
+      // O 1000 agendado à mão; o 1001 com o INVA 2 escolhido
+      if (acao === 'soltar') estado.fixos = { '1000_0_1': { a: 820, b: 880, r: 'PP-LJV', insId: 1, agendado: true } };
+      if (acao.startsWith('automatico')) estado.stu[1].insId = 2;
       const servidor = await instalarSupabaseFalso(contexto, documentosAtuais(estado, AMANHA));
       const page = await contexto.newPage();
       await entrar(page, CONTAS.operador);
-      await irPara(page, 'apr');
+      if (['soltar', 'automatico', 'automatico na aprovada'].includes(acao)) await abrirRestricoesDaData(page);
+      else await irPara(page, 'apr');
       const avisos = [];
       await page.exposeFunction('__aviso', t => avisos.push(t));
       await page.evaluate(() => new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => window.__aviso(n.textContent)))).observe(document.querySelector('#toast-box'), { childList: true, subtree: true }));
       if (recusa) servidor.falharGravacoes(1, 400);
       const antes = servidor.gravacoes.length;
       if (acao === 'fixar') await botaoFixarNovos(page).click();
+      else if (acao === 'soltar') { await soltarVoo(page, '1000_0_1').click(); await refazer(page); }
+      else if (acao === 'automatico') { await instrutorAutomatico(page, '1001_0_1').click(); await refazer(page); }
+      else if (acao === 'automatico na aprovada') await instrutorAutomatico(page, '1001_0_1').click();
       else await (acao === 'aprovar' ? aprovar : reabrir)(page, { voltar: false });
       if (recusa) {
         await expect(textoDoConflito(page)).toContainText('não foi salva');
