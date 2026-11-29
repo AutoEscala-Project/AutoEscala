@@ -64,11 +64,16 @@ export function mostrarTrilho({ calendario = 'aberto', avisos = 'abertos' } = {}
   document.body.dataset.trilho = recolhido ? 'recolhido' : 'aberto';
   if (!$('#trilho')) return;
   $('#trilho-corpo').hidden = recolhido;
+  // O botão, ao lado das setas do mês: o X fecha o calendário; recolhido, o calendário o abre (o único controle à vista
+  // dele, sempre alcançável)
   const botao = $('#btn-recolher-trilho');
   const nome = recolhido ? 'Abrir o calendário' : 'Recolher o calendário';
   botao.setAttribute('aria-expanded', String(!recolhido));
   botao.setAttribute('aria-label', nome);
   botao.title = nome;
+  const icone = recolhido ? 'i-calendario' : 'i-fechar';
+  const uso = botao.querySelector('use');
+  if (uso && uso.getAttribute('href') !== `#${icone}`) uso.setAttribute('href', `#${icone}`);
   $('#avisos-corpo').hidden = semAvisos;
   $('#btn-avisos').setAttribute('aria-expanded', String(!semAvisos));
   $('#btn-avisos').title = semAvisos ? 'Mostrar os avisos da data' : 'Recolher os avisos da data';

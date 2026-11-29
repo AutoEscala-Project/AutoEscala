@@ -239,7 +239,7 @@ function avisarVoltaDoDiaSeguinte(gravacao) {
     const deAntes = await ApiClient.voltasGravadasDeAntes(seguinte).catch(() => false);
     if (!deAntes || data !== DATA || avisoAberto()) return;
     const dia = `${seguinte.slice(8, 10)}/${seguinte.slice(5, 7)}`;
-    mostrarAviso('volta-do-noturno', `A escala gravada de ${dia} ainda tem a volta do Noturno de antes. Abra ${dia} para ela ser refeita e gravada com a volta de agora (até lá, o painel da TV, o BI e as horas da data seguinte leem a volta de antes).`, { recarregar: false, fechar: true });
+    mostrarAviso('volta-do-noturno', `A escala gravada de ${dia} ainda tem a volta do Noturno de antes. Abra ${dia} para ela ser refeita e gravada com a volta de agora (até lá, o painel da TV, a Análise e as horas da data seguinte leem a volta de antes).`, { recarregar: false, fechar: true });
   });
 }
 

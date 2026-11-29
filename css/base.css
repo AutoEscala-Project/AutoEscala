@@ -41,6 +41,14 @@
   --pe: var(--mu);
   --an: var(--ac);
   --anT: var(--acT);
+  /* O tamanho dos controles (linha-fix-polimento-da-tela): a altura, o recuo dos lados, a letra e o raio de todo botão (.btn)
+     e de todo campo (select, input), em todas as telas; o compacto, nos botões dentro de um item (os avisos do trilho).
+     No celular, a altura vai a 44 px (css/componentes.css) */
+  --ctl-h: 36px;
+  --ctl-h-compacto: 28px;
+  --ctl-px: 12px;
+  --ctl-fs: 14.5px;
+  --ctl-raio: 6px;
   box-sizing: border-box;
   padding-top: env(safe-area-inset-top, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -86,13 +94,16 @@ h2 { font: 600 20px 'Barlow Semi Condensed', sans-serif; margin: 18px 0 10px; }
 h3 { font: 600 15px 'Barlow Semi Condensed', sans-serif; margin: 10px 0 6px; color: var(--ink); }
 select, input:not([type=checkbox]) {
   font: inherit;
+  font-size: var(--ctl-fs);
   background: var(--pn);
   color: var(--ink);
   border: 1px solid var(--ln2);
-  border-radius: 6px;
-  padding: 4px 6px;
+  border-radius: var(--ctl-raio);
+  padding: 4px 8px;
   max-width: 100%;
 }
+/* A altura dos campos de texto e das listas: a de todo controle (o seletor fraco deixa cada tela mudar) */
+:where(select, input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file])) { min-height: var(--ctl-h); }
 input[type=number] { width: 88px; }
 p.h { color: var(--mu); margin: 4px 0 8px; }
 a { color: var(--ac); }

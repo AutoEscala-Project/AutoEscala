@@ -169,6 +169,18 @@ describe('linhaHtml: uma linha', () => {
     assert.match(html, /<span class="lista-bloco"><span class="tira">06:30<\/span><\/span>/);
   });
 
+  // linha-fix-polimento-da-tela (Pedro, 28/11): o alerta da linha (Recursos) é uma etiqueta amarela com o triângulo ao lado
+  // do título, com o texto curto à vista e o motivo inteiro para o leitor de tela (no lugar do rótulo do ponto, que não se
+  // repete)
+  it('o alerta: a etiqueta com o triângulo ao lado do título, o texto curto e o motivo para o leitor de tela', () => {
+    const html = linhaHtml('rec', item('PR-BTB', { titulo: 'PR-BTB', ponto: 'aviso', pontoRotulo: 'perto da revisão de 50 horas', alerta: { texto: 'Perto da revisão', rotulo: 'perto da revisão de 50 horas: termina a data com 3 h disponíveis' } }));
+    assert.match(html, /<span class="lista-cabeca"><b class="lista-titulo">PR-BTB<\/b><span class="lista-alerta"><svg class="ico" aria-hidden="true"><use href="#i-aviso"\/><\/svg>Perto da revisão<span class="sr">: perto da revisão de 50 horas: termina a data com 3 h disponíveis<\/span><\/span><\/span>/);
+    assert.match(html, /<span class="lista-ponto aviso" title="perto da revisão de 50 horas" aria-hidden="true">/);
+    assert.doesNotMatch(html, /<span class="sr">perto da revisão de 50 horas<\/span>/);
+    // Sem o alerta, o título sozinho
+    assert.doesNotMatch(linhaHtml('rec', item('PR-IGU')), /lista-cabeca|lista-alerta/);
+  });
+
   it('fora da parada, o botão e os controles saem do Tab (tabindex -1); sem escolha, sem aria-current', () => {
     const html = linhaHtml('alu', comControles);
     assert.match(html, /id="lin-alu-1000" data-item="1000" tabindex="-1"/);

@@ -20,7 +20,7 @@ const DONOS = [
   { seletor: '#trilho-rel', achar: /#trilho-rel(?![\w-])/, drivers: ['casca.js'] },
   { seletor: '#btn-recolher-trilho', achar: /#btn-recolher-trilho(?![\w-])/, drivers: ['casca.js'] },
   { seletor: '#btn-avisos', achar: /#btn-avisos(?![\w-])/, drivers: ['casca.js'] },
-  { seletor: '#linha a[data-nav]', achar: /#linha a\[data-nav\]/, drivers: ['casca.js'] },
+  { seletor: ':is(#navegacao, #linha) a[data-nav]', achar: /:is\(#navegacao, #linha\) a\[data-nav\]/, drivers: ['casca.js'] },
   { seletor: '#btn-open-log', achar: /#btn-open-log(?![\w-])/, drivers: ['casca.js'] },
   { seletor: '#btn-menu-conta', achar: /#btn-menu-conta(?![\w-])/, drivers: ['casca.js'] },
   // Recursos (B): a lista e o detalhe; os horários fechados da data, na Escala (o bloco é do B)

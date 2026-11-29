@@ -6,24 +6,31 @@ import { dataIsoValida, somarDias } from './format.js';
 const TODOS = ['operador', 'administrador', 'gestor', 'secretaria'];
 const SEM_SECRETARIA = ['operador', 'administrador', 'gestor'];
 
-// rotulo: a palavra da navegação, igual ao título da tela. A <section> da tela é 's-<id>'
+// rotulo: a palavra da navegação, igual ao título da tela. A <section> da tela é 's-<id>'. grupo: 'escala' (as etapas,
+// embaixo do topo), 'navegacao' (um link da navegação do topo), 'topo' e 'conta' (as ferramentas do topo)
 export const TELAS = {
-  age: { rotulo: 'Pedidos', estagio: 'pedidos', perfis: TODOS },
-  proc: { rotulo: 'Processamento', estagio: 'processamento', perfis: SEM_SECRETARIA },
-  esc: { rotulo: 'Escala', estagio: 'escala', perfis: TODOS },
-  apr: { rotulo: 'Aprovar', estagio: 'aprovar', perfis: TODOS },
-  alu: { rotulo: 'Alunos', grupo: 'cadastros', perfis: TODOS },
-  ins: { rotulo: 'INVAs', grupo: 'cadastros', perfis: TODOS },
-  rec: { rotulo: 'Recursos', grupo: 'cadastros', perfis: SEM_SECRETARIA },
-  cur: { rotulo: 'Cursos', grupo: 'cadastros', perfis: TODOS },
-  rod: { rotulo: 'Rodízio', grupo: 'mais', perfis: SEM_SECRETARIA },
-  bi: { rotulo: 'BI', grupo: 'mais', perfis: SEM_SECRETARIA },
+  age: { rotulo: 'Pedidos', estagio: 'pedidos', grupo: 'escala', perfis: TODOS },
+  proc: { rotulo: 'Processamento', estagio: 'processamento', grupo: 'escala', perfis: SEM_SECRETARIA },
+  esc: { rotulo: 'Escala', estagio: 'escala', grupo: 'escala', perfis: TODOS },
+  apr: { rotulo: 'Aprovar', estagio: 'aprovar', grupo: 'escala', perfis: TODOS },
+  alu: { rotulo: 'Alunos', grupo: 'navegacao', perfis: TODOS },
+  ins: { rotulo: 'INVAs', grupo: 'navegacao', perfis: TODOS },
+  rec: { rotulo: 'Recursos', grupo: 'navegacao', perfis: SEM_SECRETARIA },
+  cur: { rotulo: 'Cursos', grupo: 'navegacao', perfis: TODOS },
+  rod: { rotulo: 'Rodízio', grupo: 'navegacao', perfis: SEM_SECRETARIA },
+  analise: { rotulo: 'Análise', grupo: 'navegacao', perfis: SEM_SECRETARIA },
   manual: { rotulo: 'Manual', grupo: 'topo', perfis: TODOS },
   conta: { rotulo: 'Minha conta', grupo: 'conta', perfis: TODOS, soCompartilhado: true }
 };
 
+// Os endereços de antes que continuam abrindo a tela de hoje: o #/bi (o BI virou a Análise, linha-fix-polimento-da-tela)
+const ENDERECOS_DE_ANTES = { bi: 'analise' };
+
 // As quatro etapas da linha, na ordem ("etapa" já é a missão do curso)
 export const ESTAGIOS = ['pedidos', 'processamento', 'escala', 'aprovar'];
+
+// A Escala da navegação do topo: as telas das quatro etapas (a linha de produção aparece só nelas)
+export const ehDaEscala = tela => Object.hasOwn(TELAS, tela) && TELAS[tela].grupo === 'escala';
 
 // O perfil da conta; null no modo local, que vê todas as telas menos a conta (que só existe com o servidor)
 export function podeVer(tela, perfil) {
@@ -54,7 +61,8 @@ export function destinoDoEndereco(hash) {
   if (typeof hash !== 'string' || !hash.startsWith('#/')) return null;
   const partes = hash.slice(2).split('/');
   if (partes.length > 2) return null;
-  const [tela, item = null] = partes;
+  const [pedida, item = null] = partes;
+  const tela = Object.hasOwn(ENDERECOS_DE_ANTES, pedida) ? ENDERECOS_DE_ANTES[pedida] : pedida;
   if (!Object.hasOwn(TELAS, tela)) return null;
   if (item !== null && !ITEM.test(item)) return null;
   return { tela, item };

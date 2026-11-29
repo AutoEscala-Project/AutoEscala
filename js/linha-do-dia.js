@@ -190,10 +190,23 @@ export function linhaDoDia(ctx) {
   });
 }
 
-// Os selos dos links dos cadastros: em Recursos, os aviões parados ou perto da revisão de 50 horas
+// Os recursos ativos na data que estão fora dela (o "Disponível" desligado: em manutenção, o simulador indisponível) e a
+// Sala Ground desligada: a etiqueta "Manutenção" ou "Indisponível" em Recursos (js/views/recursos.js)
+function recursosIndisponiveis(ctx) {
+  const av = (ctx.S && ctx.S.av) || {};
+  const frota = ((ctx.S && ctx.S.frota) || []).filter(f => av[f.reg] === false && !inativoNaData(f, ctx)).length;
+  return frota + (ctx.S && !salaDisponivel(ctx.S.av) ? 1 : 0);
+}
+
+// Os selos dos links dos cadastros: em Recursos, quantos recursos têm a etiqueta amarela do aviso (revisão do polimento: os
+// aviões parados ou perto da revisão de 50 horas e os em manutenção ou indisponíveis, cada um uma vez)
 export function selosDosCadastros(ctx) {
-  const n = avioesPertoDaRevisao(ctx);
-  return n ? { rec: { valor: String(n), estado: 'atencao', dica: textoDaRevisao(n) } } : {};
+  const revisao = avioesPertoDaRevisao(ctx), fora = recursosIndisponiveis(ctx);
+  const partes = [
+    ...(revisao ? [textoDaRevisao(revisao)] : []),
+    ...(fora ? [plural(fora, 'recurso em manutenção ou indisponível', 'recursos em manutenção ou indisponíveis')] : [])
+  ];
+  return partes.length ? { rec: { valor: String(revisao + fora), estado: 'atencao', dica: partes.join('; ') } } : {};
 }
 
 // Os avisos da data, um por item a resolver: { id, gravidade: 'erro' | 'aviso' | 'info', minuto (do voo; null: sem horário),

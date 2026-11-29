@@ -1,7 +1,7 @@
 // A casca (F1a): a linha das etapas no lugar das abas, as telas com nome e endereço (#/<tela>[/<item>]), quem vê cada uma,
 // Aprovar, Voltar e Avançar, a rolagem de cada entrada e o estado da linha (aberta, recolhida ou a faixa do celular). Os
 // padrões do produto, de propósito: nenhum teste guarda uma preferência antes
-import { test, expect, abrir, abrirComExemplo, entrar, irPara, abrirEscala, aprovar, botaoAprovar, botaoReabrir, estadoDaAprovacao, exportar, botaoDaAba, rotulosDasAbas, mudarData, AMANHA, REGIOES, botaoDoTrilho, rotuloDaData, botaoDoMenuDaConta, larguraDaPagina, percorrerTelas, semNome } from './fixtures.js';
+import { test, expect, abrir, abrirComExemplo, entrar, irPara, abrirEscala, aprovar, botaoAprovar, botaoReabrir, estadoDaAprovacao, exportar, botaoDaAba, botaoDaEscala, rotulosDasAbas, mudarData, AMANHA, REGIOES, botaoDoTrilho, rotuloDaData, botaoDoMenuDaConta, larguraDaPagina, percorrerTelas, semNome, trilhoParado } from './fixtures.js';
 import { razaoDeContraste } from '../helpers/contraste.js';
 import { instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { estadoSintetico } from '../helpers/estado.js';
@@ -18,8 +18,8 @@ test.describe('A linha e as telas', () => {
   test('cada cartão e cada link abre a tela dele, com o endereço e um só aria-current', async ({ page }) => {
     await abrirComExemplo(page);
     await expect(page).toHaveURL(/#\/esc$/);
-    for (const [tela, secao] of [['age', 's-age'], ['proc', 's-proc'], ['esc', 's-esc'], ['apr', 's-apr'], ['alu', 's-alu'], ['ins', 's-ins'], ['rec', 's-rec'], ['cur', 's-cur'], ['rod', 's-rod'], ['bi', 's-bi']]) {
-      await botaoDaAba(page, tela).click();
+    for (const [tela, secao] of [['age', 's-age'], ['proc', 's-proc'], ['esc', 's-esc'], ['apr', 's-apr'], ['alu', 's-alu'], ['ins', 's-ins'], ['rec', 's-rec'], ['cur', 's-cur'], ['rod', 's-rod'], ['analise', 's-analise']]) {
+      await irPara(page, tela);
       await expect(page.locator(`#${secao}`)).toBeVisible();
       await expect(page.locator('main#conteudo > section.on')).toHaveCount(1);
       await expect(atual(page)).toHaveCount(1);
@@ -44,14 +44,18 @@ test.describe('A linha e as telas', () => {
     expect(await borda('escala')).toBe('1px');
   });
 
-  // linha-fix-escala-sem-caixas (Pedro, 28/11): o link aberto da linha de baixo (Cadastros › Alunos) tem o destaque do cartão
-  // aberto (a borda de 2 px na cor de destaque, o fundo do cartão), sem o fundo claro e o sublinhado grosso por baixo dele;
-  // do mesmo tamanho dos outros, nos dois temas, e visível nas cores forçadas
-  test('o link aberto dos cadastros tem o destaque do cartão aberto, sem o sublinhado, do tamanho dos outros', async ({ page }) => {
+  // linha-fix-polimento-da-tela (Pedro, 28/11): a navegação do topo, na barra azul com a marca (sem "Cadastros"): a Escala
+  // primeiro, os cadastros, o Rodízio e a Análise; o link aberto com o dourado e o sublinhado (uma borda de verdade, que
+  // continua nas cores forçadas), do tamanho dos outros, e o anel do foco que não cai em cima dele
+  test('a navegação do topo: o link aberto em dourado e sublinhado, do tamanho dos outros, nas cores forçadas também', async ({ page }) => {
     await abrirComExemplo(page);
+    const topo = page.locator('header.topo');
+    await expect(topo.locator('#navegacao a[data-nav]')).toHaveText(['Escala', 'Alunos', 'INVAs', 'Recursos', 'Cursos', 'Rodízio', 'Análise']);
+    await expect(page.locator('#navegacao')).toHaveAccessibleName('Telas');
+    await expect(page.getByText('Cadastros', { exact: true })).toHaveCount(0);
     const caixa = async aba => {
-      const { width, height } = await botaoDaAba(page, aba).boundingBox();
-      return [Math.round(width * 2) / 2, Math.round(height * 2) / 2];
+      const { height } = await botaoDaAba(page, aba).boundingBox();
+      return Math.round(height * 2) / 2;
     };
     const antes = await caixa('alu');
     const estilo = aba => botaoDaAba(page, aba).evaluate(a => {
@@ -63,43 +67,112 @@ test.describe('A linha e as telas', () => {
         t.remove();
         return c;
       };
-      return {
-        borda: `${e.borderTopWidth} ${e.borderTopStyle}`, mesmaCor: ['Top', 'Right', 'Bottom', 'Left'].every(l => e[`border${l}Color`] === cor('--ac')),
-        sombra: e.boxShadow, fundo: e.backgroundColor === cor('--pn'), raio: e.borderTopLeftRadius, corDaBorda: e.borderTopColor, pagina: getComputedStyle(document.body).backgroundColor
-      };
+      return { cor: e.color === cor('--ye'), sublinhado: `${e.borderBottomWidth} ${e.borderBottomStyle}`, corDoSublinhado: e.borderBottomColor === cor('--ye'), topo: getComputedStyle(a.closest('header')).backgroundColor, texto: e.color };
     });
     await irPara(page, 'alu');
     await expect(botaoDaAba(page, 'alu')).toHaveAttribute('aria-current', 'page');
-    expect(await caixa('alu')).toEqual(antes);
-    expect((await caixa('ins'))[1]).toBe(antes[1]);
+    expect(await caixa('alu')).toBe(antes);
+    expect(await caixa('ins')).toBe(antes);
     for (const tema of ['light', 'dark']) {
       await page.evaluate(t => { document.documentElement.dataset.theme = t; }, tema);
       const aberto = await estilo('alu');
-      expect({ ...aberto, corDaBorda: undefined, pagina: undefined }, tema).toEqual({ borda: '2px solid', mesmaCor: true, sombra: 'none', fundo: true, raio: '8px', corDaBorda: undefined, pagina: undefined });
-      expect(razaoDeContraste(aberto.corDaBorda, aberto.pagina), tema).toBeGreaterThanOrEqual(3);
-      expect((await estilo('ins')).borda, tema).toMatch(/^0px|none$/);
+      expect([aberto.cor, aberto.sublinhado, aberto.corDoSublinhado], tema).toEqual([true, '3px solid', true]);
+      expect(razaoDeContraste(aberto.texto, aberto.topo), tema).toBeGreaterThanOrEqual(4.5);
+      const outro = await estilo('ins');
+      expect([outro.cor, outro.corDoSublinhado], tema).toEqual([false, false]);
     }
-    // O anel do foco do teclado não cai em cima da borda (da mesma cor): ele fica fora dela, a 1440 px e na faixa do celular
+    // Nas etapas, o link Escala do topo diz que a tela é dele (aria-current="true"; a página é a da etapa, no cartão)
+    await irPara(page, 'proc');
+    await expect(botaoDaEscala(page)).toHaveAttribute('aria-current', 'true');
+    await expect(botaoDaAba(page, 'proc')).toHaveAttribute('aria-current', 'page');
+    expect((await estilo('alu')).cor).toBe(false);
+    expect(await botaoDaEscala(page).evaluate(a => getComputedStyle(a).borderBottomStyle)).toBe('solid');
+    // O anel do foco do teclado fica dentro do link (a faixa rola), sem tocar o sublinhado, a 1440 px e no celular
     for (const largura of [1440, 390]) {
       await page.setViewportSize({ width: largura, height: 900 });
-      const link = botaoDaAba(page, 'alu');
+      const link = botaoDaAba(page, 'rec');
       await link.focus();
       await page.keyboard.press('Shift+Tab');
       await page.keyboard.press('Tab');
       await expect(link).toBeFocused();
       const anel = await link.evaluate(a => {
         const e = getComputedStyle(a);
-        return { visivel: a.matches(':focus-visible'), estilo: e.outlineStyle, largura: parseFloat(e.outlineWidth), distancia: parseFloat(e.outlineOffset), borda: parseFloat(e.borderTopWidth) };
+        return { visivel: a.matches(':focus-visible'), estilo: e.outlineStyle, cor: e.outlineColor };
       });
-      expect([anel.visivel, anel.estilo], `${largura} px`).toEqual([true, 'solid']);
-      // Fora da borda (distância ≥ 0) ou dentro dela, sem tocá-la (o anel inteiro mais para dentro que a borda)
-      expect(anel.distancia >= 0 || anel.distancia + anel.largura <= -anel.borda, `${largura} px: ${JSON.stringify(anel)}`).toBe(true);
+      expect([anel.visivel, anel.estilo, anel.cor], `${largura} px`).toEqual([true, 'solid', 'rgb(255, 255, 255)']);
     }
     await page.setViewportSize({ width: 1280, height: 720 });
-    // Nas cores forçadas (o Alto contraste do Windows), a borda continua: o link aberto se distingue sem a cor
+    // Nas cores forçadas (o Alto contraste do Windows), o sublinhado continua: o link aberto se distingue sem a cor
+    await irPara(page, 'alu');
     await page.emulateMedia({ forcedColors: 'active' });
-    expect((await estilo('alu')).borda).toBe('2px solid');
-    expect((await estilo('ins')).borda).toMatch(/^0px|none$/);
+    expect((await estilo('alu')).sublinhado).toBe('3px solid');
+    // (o dos outros, da cor do fundo: não se vê)
+    const [aberto, outro, fundo] = await page.evaluate(() => [...['#/alu', '#/ins'].map(h => getComputedStyle(document.querySelector(`#navegacao a[href="${h}"]`)).borderBottomColor), getComputedStyle(document.querySelector('header.topo')).backgroundColor]);
+    expect(outro).toBe(fundo);
+    expect(aberto).not.toBe(fundo);
+  });
+
+  // A linha das etapas fica só na Escala (as telas das quatro etapas). O link Escala do topo abre os Pedidos (os que
+  // aguardam aprovação: "should show the main view of pedidos to aprovar", Pedro, 28/11), de qualquer tela, também de
+  // outra etapa; o #/ no endereço não fica (recarregar fica nos Pedidos), também digitado com uma etapa já aberta
+  test('a linha das etapas só na Escala; o link Escala do topo abre os Pedidos, e o #/ vira #/age', async ({ page }) => {
+    await abrirComExemplo(page);
+    await expect(page.locator('#linha')).toBeVisible();
+    await expect(botaoDaEscala(page)).toHaveAttribute('href', '#/');
+    for (const [aba, titulo] of [['alu', 'Alunos'], ['rod', 'Rodízio'], ['analise', 'Análise']]) {
+      await irPara(page, aba);
+      await expect(page.locator('#linha')).toBeHidden();
+      await expect(botaoDaEscala(page)).not.toHaveAttribute('aria-current');
+      await expect(page).toHaveTitle(`${titulo} · AutoEscala - ACPM`);
+    }
+    await irPara(page, 'proc');
+    await irPara(page, 'cur');
+    await botaoDaEscala(page).click();
+    await expect(page.locator('#s-age')).toBeVisible();
+    await expect(page.locator('#linha')).toBeVisible();
+    await expect(page).toHaveURL(/#\/age$/);
+    await expect(botaoDaEscala(page)).toHaveAttribute('aria-current', 'true');
+    // De outra etapa (a Escala do dia), também os Pedidos
+    await irPara(page, 'esc');
+    await botaoDaEscala(page).click();
+    await expect(page.locator('#s-age')).toBeVisible();
+    await expect(page).toHaveURL(/#\/age$/);
+    // O endereço #/ digitado: os Pedidos, e o endereço deles
+    await irPara(page, 'ins');
+    await page.evaluate(() => { location.hash = '#/'; });
+    await expect(page.locator('#s-age')).toBeVisible();
+    await expect(page).toHaveURL(/#\/age$/);
+    // Digitado com os Pedidos já abertos: o endereço também vira o deles (recarregar fica nos Pedidos)
+    await page.evaluate(() => { location.hash = '#/'; });
+    await expect(page).toHaveURL(/#\/age$/);
+    await expect(page.locator('#s-age')).toBeVisible();
+  });
+
+  // O link Escala abre os Pedidos para os três perfis (o Operador e o Gestor abrem o app na Escala do dia; a Secretaria, nos
+  // Pedidos)
+  for (const perfil of ['operador', 'gestor', 'secretaria']) {
+    test(`o link Escala abre os Pedidos para o perfil ${perfil}`, async ({ page, context }) => {
+      await instalarSupabaseFalso(context, documentosAtuais(comExemplo(estadoSintetico()), AMANHA));
+      await entrar(page, CONTAS[perfil]);
+      await irPara(page, 'alu');
+      await botaoDaEscala(page).click();
+      await expect(page.locator('#s-age')).toBeVisible();
+      await expect(page).toHaveURL(/#\/age$/);
+    });
+  }
+
+  test('o endereço de antes do BI abre a Análise', async ({ page }) => {
+    await abrir(page, { url: './#/bi' });
+    await expect(page.locator('#s-analise')).toBeVisible();
+    await expect(page.locator('#s-analise h2')).toHaveText('Análise');
+    await expect(botaoDaAba(page, 'analise')).toHaveAttribute('aria-current', 'page');
+    await expect(page).toHaveURL(/#\/analise$/);
+    await expect(page).toHaveTitle('Análise · AutoEscala - ACPM');
+    // Digitado (ou um link antigo aberto com o app já aberto): o endereço também vira o da Análise
+    await irPara(page, 'alu');
+    await page.evaluate(() => { location.hash = '#/bi'; });
+    await expect(page.locator('#s-analise')).toBeVisible();
+    await expect(page).toHaveURL(/#\/analise$/);
   });
 
   test('Voltar e Avançar trocam a tela, não a data; recarregar fica na tela e na data', async ({ page }) => {
@@ -133,8 +206,8 @@ test.describe('A linha e as telas', () => {
     await page.locator('#btn-manual').click();
     await page.evaluate(() => window.scrollTo(0, 1500));
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(1500);
-    await page.evaluate(() => document.querySelector('#linha a[href="#/bi"]').click());
-    await expect(page.locator('#s-bi')).toBeVisible();
+    await page.evaluate(() => document.querySelector('#navegacao a[href="#/analise"]').click());
+    await expect(page.locator('#s-analise')).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     await page.goBack();
     await expect(page.locator('#s-manual')).toBeVisible();
@@ -163,11 +236,10 @@ test.describe('A linha e as telas', () => {
     await expect(page).toHaveURL(/#\/age$/);
   });
 
-  test('o que cada perfil vê na linha: a Secretaria sem o Processamento, os Recursos, o Rodízio e o BI', async ({ page, context }) => {
+  test('o que cada perfil vê na navegação: a Secretaria sem o Processamento, os Recursos, o Rodízio e a Análise', async ({ page, context }) => {
     await instalarSupabaseFalso(context, documentosAtuais(comExemplo(estadoSintetico()), AMANHA));
     await entrar(page, CONTAS.secretaria);
-    await expect(rotulosDasAbas(page, { visiveis: true })).toHaveText(['Pedidos', 'Escala', 'Aprovar', 'Alunos', 'INVAs', 'Cursos']);
-    await expect(page.locator('#linha .linha-sep')).toBeHidden();
+    await expect(rotulosDasAbas(page, { visiveis: true })).toHaveText(['Escala', 'Alunos', 'INVAs', 'Cursos', 'Pedidos', 'Escala', 'Aprovar']);
     await expect(atual(page)).toHaveAttribute('href', '#/age');
   });
 
@@ -199,7 +271,8 @@ test.describe('Aprovar', () => {
     await expect(botaoAprovar(page)).toBeVisible();
     expect(endereco(page).hash).toBe('#/apr');
 
-    await irPara(page, 'alu');
+    // A tarefa da linha aberta leva à Aprovação, com o foco no botão (a linha só aparece nas etapas)
+    await irPara(page, 'proc');
     await page.locator('#btn-linha').click();
     await tarefa(page, 'aprovada').click();
     await expect(botaoAprovar(page)).toBeFocused();
@@ -210,6 +283,7 @@ test.describe('Aprovar', () => {
     // Aprovada: o selo e o Reabrir; a tarefa diz a hora, e o cartão continua pendente: falta exportar
     await aprovar(page);
     await irPara(page, 'alu');
+    await irPara(page, 'proc');
     await tarefa(page, 'aprovada').click();
     await expect(botaoReabrir(page)).toBeFocused();
     await expect(page.locator('#anuncio')).toHaveText(/^Escala aprovada em \d\d\/\d\d às \d\d:\d\d/);
@@ -288,6 +362,9 @@ test.describe('O desenho da linha', () => {
     // A tarefa leva à tela dela, com o foco no título
     await page.locator('#linha a.tarefa[data-tarefa="recursos"]').click();
     await expect(page.locator('#s-rec h2')).toBeFocused();
+    // Fora da Escala, a linha some (linha-fix-polimento-da-tela); de volta nela, o botão a recolhe
+    await expect(page.locator('#linha')).toBeHidden();
+    await irPara(page, 'esc');
     await page.locator('#btn-linha').click();
     await expect(page.locator('#linha')).toHaveAttribute('data-estado', 'recolhida');
     await expect(page.locator('#linha .estagio-tarefas').first()).toBeHidden();
@@ -300,11 +377,59 @@ test.describe('O desenho da linha', () => {
   test('a 1280 × 720, recolhida numa fileira só, sem cortar o nome de nenhum cartão', async ({ page }) => {
     await abrirComExemplo(page);
     await expect(page.locator('#linha')).toHaveAttribute('data-estado', 'recolhida');
-    const caixas = await page.locator('#linha .linha-estagios, #linha .linha-mais, #btn-linha').evaluateAll(els => els.map(el => el.getBoundingClientRect().toJSON()));
+    // O botão das tarefas no fim da fileira dos cartões, da altura do título deles, com o texto (linha-fix-polimento-da-tela)
+    const caixas = await page.locator('#linha .estagio-titulo, #btn-linha').evaluateAll(els => els.map(el => el.getBoundingClientRect().toJSON()));
     const meio = c => (c.top + c.bottom) / 2;
-    expect(Math.max(...caixas.map(meio)) - Math.min(...caixas.map(meio))).toBeLessThan(8);
+    expect(Math.max(...caixas.map(meio)) - Math.min(...caixas.map(meio))).toBeLessThan(3);
+    expect(caixas.at(-1).left).toBeGreaterThan(Math.max(...caixas.slice(0, -1).map(c => c.right)));
+    await expect(page.locator('#btn-linha')).toHaveText('Tarefas');
+    await expect(page.locator('#btn-linha')).toHaveAccessibleName('Mostrar as tarefas das etapas');
     const cortados = await page.locator('#linha .estagio-nome').evaluateAll(els => els.filter(el => el.scrollWidth > el.clientWidth + 0.5).map(el => el.textContent));
     expect(cortados).toEqual([]);
+  });
+
+  // Entre 700 e 900 px de linha (o tablet, a janela estreita), o botão Tarefas desce para uma fileira dele, embaixo dos
+  // cartões e à direita: os cartões ficam com a largura toda, sem cortar o nome nem as tarefas (revisão do polimento)
+  test('a 800 px, o botão Tarefas desce para uma fileira dele, e nenhum cartão corta o nome ou as tarefas', async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 900 });
+    await abrirComExemplo(page);
+    const cortados = () => page.locator('#linha :is(.estagio-titulo, .estagio-nome, .tarefa-nome):visible')
+      .evaluateAll(els => els.filter(el => el.scrollWidth > el.clientWidth + 0.5).map(el => el.textContent.trim()));
+    await expect(page.locator('#linha')).toHaveAttribute('data-estado', 'recolhida');
+    const [ultimo, botao] = await Promise.all([page.locator('#linha .estagio').last().boundingBox(), page.locator('#btn-linha').boundingBox()]);
+    expect(botao.y).toBeGreaterThanOrEqual(ultimo.y + ultimo.height);
+    expect(Math.abs((botao.x + botao.width) - (ultimo.x + ultimo.width))).toBeLessThanOrEqual(1);
+    expect(await cortados()).toEqual([]);
+    await page.locator('#btn-linha').click();
+    await expect(page.locator('#linha')).toHaveAttribute('data-estado', 'aberta');
+    expect(await cortados()).toEqual([]);
+    // Logo acima, a 1000 px, o botão volta para a fileira dos cartões, e nada é cortado também (o nome da tarefa quebra)
+    await page.setViewportSize({ width: 1000, height: 900 });
+    expect(await cortados()).toEqual([]);
+    // A 1280 px, na mesma fileira dos cartões (o teste de 1280 × 720)
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const [card, btn] = await Promise.all([page.locator('#linha .estagio').last().boundingBox(), page.locator('#btn-linha').boundingBox()]);
+    expect(btn.x).toBeGreaterThan(card.x + card.width);
+  });
+
+  // A faixa que rola para o lado mostra que há mais: a ponta com links escondidos esmaece (a do topo e a das etapas, no
+  // celular), e a ponta sem nada a mais, não (revisão do polimento: o Rodízio e a Análise sumiam à direita)
+  test('no celular, a ponta da faixa com mais links esmaece; rolada até o fim, a outra ponta', async ({ page }) => {
+    for (const largura of [390, 320]) {
+      await page.setViewportSize({ width: largura, height: 844 });
+      await abrirComExemplo(page);
+      for (const seletor of ['#navegacao .topo-nav-lista', '#linha .linha-corpo']) {
+        const faixa = page.locator(seletor);
+        const pontas = () => faixa.evaluate(el => ({ antes: el.hasAttribute('data-mais-antes'), depois: el.hasAttribute('data-mais-depois'), mascara: getComputedStyle(el).maskImage !== 'none' }));
+        await faixa.evaluate(el => { el.scrollLeft = 0; });
+        await expect.poll(pontas, `${seletor} a ${largura} px`).toEqual({ antes: false, depois: true, mascara: true });
+        await faixa.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+        await expect.poll(pontas, `${seletor} a ${largura} px`).toEqual({ antes: true, depois: false, mascara: true });
+      }
+    }
+    // Na largura em que tudo cabe, nada esmaece
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await expect.poll(() => page.locator('#navegacao .topo-nav-lista').evaluate(el => getComputedStyle(el).maskImage)).toBe('none');
   });
 
   test('no celular (390 e 320 px), uma faixa que rola dentro de si, sem rolar a página', async ({ page }) => {
@@ -316,12 +441,16 @@ test.describe('O desenho da linha', () => {
       const faixa = await page.locator('#linha .linha-corpo').evaluate(el => ({ rola: el.scrollWidth > el.clientWidth, overflow: getComputedStyle(el).overflowX }));
       expect(faixa).toEqual({ rola: true, overflow: 'auto' });
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(largura);
-      await irPara(page, 'bi');
-      const bi = await botaoDaAba(page, 'bi').evaluate(a => {
-        const r = a.getBoundingClientRect(), f = a.closest('.linha-corpo').getBoundingClientRect();
+      // A navegação do topo também rola dentro de si: o link aberto vem inteiro para a parte à vista, com 44 px
+      const nav = await page.locator('#navegacao .topo-nav-lista').evaluate(el => ({ rola: el.scrollWidth > el.clientWidth, overflow: getComputedStyle(el).overflowX }));
+      expect(nav).toEqual({ rola: true, overflow: 'auto' });
+      await irPara(page, 'analise');
+      const analise = await botaoDaAba(page, 'analise').evaluate(a => {
+        const r = a.getBoundingClientRect(), f = a.closest('.topo-nav-lista').getBoundingClientRect();
         return r.left >= f.left - 0.5 && r.right <= f.right + 0.5 && r.height >= 44;
       });
-      expect(bi, `${largura} px`).toBe(true);
+      expect(analise, `${largura} px`).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(largura);
     }
   });
 });
@@ -337,6 +466,7 @@ test.describe('A moldura', () => {
     const [tela, lado] = await topos();
     expect(tela).toBe(lado);
     await botaoDoTrilho(page).click();
+    await trilhoParado(page);
     await expect(page.locator('body')).toHaveAttribute('data-trilho', 'recolhido');
     expect(await vao()).toBe(aoLado);
     const [tela2, lado2] = await topos();
@@ -373,6 +503,7 @@ test.describe('A moldura', () => {
     const listas = page.locator('#out .fids .fids-tabela');
     await expect(listas).toHaveCount(1);
     await botaoDoTrilho(page).click();
+    await trilhoParado(page);
     await expect(page.locator('body')).toHaveAttribute('data-trilho', 'recolhido');
     await page.waitForTimeout(200);
     await expect(listas).toHaveCount(1);
@@ -406,6 +537,7 @@ test.describe('A moldura', () => {
     expect((await medidas()).trilho.fundo).toBeLessThanOrEqual(704);
     // Recolhido, o trilho é uma faixa ao lado, e a página continua sem rolar
     await botaoDoTrilho(page).click();
+    await trilhoParado(page);
     await expect(page.locator('body')).toHaveAttribute('data-trilho', 'recolhido');
     const recolhido = await medidas();
     expect([recolhido.pagina, recolhido.lista, recolhido.noFundo]).toEqual([false, true, 703]);
@@ -413,15 +545,18 @@ test.describe('A moldura', () => {
     // continuam rolando cada um; com a trava, o calendário tiraria metade da altura deles); recolhido numa linha, a página
     // volta a ter a altura da janela
     await botaoDoTrilho(page).click();
+    await trilhoParado(page);
     await page.setViewportSize({ width: 1000, height: 720 });
     const emCima = await medidas();
     expect([emCima.pagina, emCima.lista]).toEqual([true, true]);
     expect(Math.abs((await page.locator('#s-alu').boundingBox()).height - (720 - 32))).toBeLessThanOrEqual(1);
     await botaoDoTrilho(page).click();
+    await trilhoParado(page);
     await expect(page.locator('body')).toHaveAttribute('data-trilho', 'recolhido');
     const linhaEmCima = await medidas();
     expect([linhaEmCima.pagina, linhaEmCima.lista]).toEqual([false, true]);
     await botaoDoTrilho(page).click();
+    await trilhoParado(page);
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.setViewportSize({ width: 1280, height: 560 });
     expect((await medidas()).pagina).toBe(true);

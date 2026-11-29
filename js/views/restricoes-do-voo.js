@@ -23,6 +23,7 @@ import { rejeicoesDosPedidos } from '../rejeicoes.js';
 import { opcoesDeTipoDoPedido, opcoesDeHorarioDoPedido, instrutoresDasRestricoes, horarioExatoDoPedido, pedidosDasRecusas } from '../restricoes.js';
 import { missaoDoCursoNasRestricoes } from './etapas.js';
 import { $, abrirGaveta, trocarConteudo, visivel } from '../dom.js';
+import { telaAberta as telaAbertaAgora } from './telas.js';
 
 // A gaveta aberta: o pedido (o aluno e a missão), a data e de onde ela abriu (o foco volta para lá). pendente: o tipo ou o
 // horário contra as limitações, esperando a confirmação ({ campo, valor, aviso })
@@ -158,20 +159,46 @@ export function desenharRestricoes() {
   trocarConteudo(painel.querySelector('.restricoes-corpo'), corpo);
 }
 
-// Abre a gaveta do pedido (o aluno e a missão) por cima das outras, com o foco no primeiro controle (as dicas "?" não
-// contam). origem: o elemento de
-// onde ela abriu (o foco volta para ele). Sem o pedido, nada
+// Onde as restrições ficam (linha-fix-polimento-da-tela): abertas pelo Processamento, na própria tela, embaixo do pedido
+// escolhido (dentro do detalhe dele, depois das ações: data-lugar="tela"); pelas outras entradas (o editor do voo, o item do
+// trilho), a gaveta por cima da página, como sempre. É o mesmo elemento, com os mesmos campos e o mesmo caminho de gravar
+function porNoLugar(painel, naTela) {
+  if (naTela) {
+    const detalhe = $('#det-proc');
+    if (painel.parentElement !== detalhe) detalhe.append(painel);
+    painel.dataset.lugar = 'tela';
+    painel.setAttribute('role', 'region');
+  } else {
+    if (painel.parentElement !== document.body) document.body.insertBefore(painel, $('#dlg-status'));
+    delete painel.dataset.lugar;
+    painel.removeAttribute('role');
+  }
+}
+// As restrições na tela do Processamento são do pedido escolhido nela: com outro escolhido (o detalhe sem o "Restrições"
+// deste pedido), com o detalhe fora da vista (no celular, uma vista só: "‹ Processamento" e Voltar levam à lista) ou com
+// outra tela aberta, elas fecham
+export function seguirOPedidoEscolhido() {
+  if (!aberta || aberta.daEscala) return;
+  const doPedido = document.querySelector(`#det-proc .det [data-act="restricoes"][data-id="${aberta.stuId}"][data-mid="${aberta.mid}"]`);
+  if (telaAbertaAgora() !== 'proc' || !doPedido || !visivel(doPedido)) fecharRestricoes({ devolverFoco: false });
+}
+
+// Abre as restrições do pedido (o aluno e a missão), com o foco no primeiro controle (as dicas "?" não contam): pelo
+// Processamento, na tela; pelas outras entradas, a gaveta por cima das outras. origem: o elemento de onde ela abriu (o foco
+// volta para ele). Sem o pedido, nada
 export function abrirRestricoes(stuId, mid, { origem = null } = {}) {
   if (!getMissionTarget(stuId, mid)) return false;
   if (!aberta || aberta.stuId !== stuId || aberta.mid !== mid) pendente = null;
   aberta = { stuId, mid, data: DATA, origem, daEscala: !(origem && origem.closest && origem.closest('#s-proc')) };
   const painel = $('#painel-restricoes');
   painel.innerHTML = '';
+  porNoLugar(painel, !aberta.daEscala);
   desenharRestricoes();
   abrirGaveta(painel);
   const primeiro = [...painel.querySelectorAll('.restricoes-campos select:not(:disabled), .restricoes-campos input:not(:disabled), .restricoes-campos button:not(.dica-btn)')].find(visivel)
     || $('#btn-fechar-restricoes');
   primeiro.focus();
+  if (!aberta.daEscala) painel.scrollIntoView({ block: 'nearest' });
   return true;
 }
 

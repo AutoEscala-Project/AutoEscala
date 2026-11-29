@@ -22,7 +22,7 @@ registrarDesenho('bi', rBI, { em: ['escala'], ordem: 90 });
 // A data base do BI volta para a data aberta a cada troca de data
 registrarDesenho('bi-data', () => { $('#bi-dt').value = DATA; }, { em: ['data-aberta'], ordem: 2 });
 // Aberto (também de novo, pelo link dele), o BI é desenhado e lido outra vez
-registrarTela('bi', { aoMostrar: () => { rBI(); carregarBI(); } });
+registrarTela('analise', { aoMostrar: () => { rBI(); carregarBI(); } });
 
 $('#bi-dt').onchange = () => carregarBI();
 $('#bi-flt-eq').onchange = () => rBI();
@@ -94,5 +94,5 @@ comConfirmacao('#btn-bi-clr', 'Confirmar limpeza', async () => {
   if (isGestor() || !ApiClient.backend.removerDiasSimulados) return;
   await ApiClient.backend.removerDiasSimulados();
   await carregarBI();
-  showToast('Dias simulados removidos do BI.', 'ok');
+  showToast('Dias simulados removidos da Análise.', 'ok');
 });

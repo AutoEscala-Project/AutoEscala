@@ -1,16 +1,53 @@
 /* A casca do app: a barra do topo, o menu da conta, o que cada perfil vê, as telas, o link que pula a barra, o
    login, o modo compartilhado, os avisos do alto e a impressão (a linha de produção fica em css/linha.css) */
-/* Topo, numa fileira: a marca e as ferramentas à direita (a data em uso fica no trilho: linha-fix-escala-sem-caixas) */
+/* Topo, numa fileira: a marca, a navegação das telas e as ferramentas à direita (a data em uso fica no trilho:
+   linha-fix-escala-sem-caixas). Abaixo de 1240 px, a navegação desce para uma fileira dela, de ponta a ponta */
 header.topo {
   background: var(--hd);
   color: var(--hdT);
-  padding: 8px 20px;
+  padding: 0 20px;
+  min-height: 52px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "marca ferramentas";
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "marca nav ferramentas";
   align-items: center;
-  column-gap: 12px;
-  row-gap: 4px;
+  column-gap: 16px;
+}
+/* A navegação das telas (linha-fix-polimento-da-tela): links na altura do topo; o da tela aberta (aria-current: "page", e
+   "true" na Escala, que tem as etapas embaixo) com o dourado e o sublinhado, uma borda de verdade (continua nas cores
+   forçadas). Rola dentro de si quando não cabe, sem rolar a página */
+.topo-nav { grid-area: nav; min-width: 0; align-self: stretch; display: flex; }
+.topo-nav-lista {
+  list-style: none; margin: 0; padding: 0; display: flex; align-items: stretch; gap: 2px; min-width: 0;
+  overflow-x: auto; scrollbar-width: none;
+}
+.topo-nav-lista::-webkit-scrollbar { display: none; }
+/* Na faixa que rola (abaixo de 1240 px), a ponta com mais links escondidos esmaece, para mostrar que há mais
+   (js/views/telas.js: data-mais-antes, data-mais-depois) */
+.topo-nav-lista[data-mais-depois] { mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+.topo-nav-lista[data-mais-antes] { mask-image: linear-gradient(to left, #000 calc(100% - 32px), transparent); }
+.topo-nav-lista[data-mais-antes][data-mais-depois] { mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
+.topo-nav-lista > li { display: flex; flex: none; }
+.topo-nav a {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 3px 10px 0;
+  color: var(--hdT); text-decoration: none; white-space: nowrap; opacity: .86;
+  font: 600 15.5px 'Barlow Semi Condensed', sans-serif; border-bottom: 3px solid transparent;
+}
+.topo-nav a:hover { opacity: 1; background: rgba(255,255,255,.08); }
+.topo-nav a[aria-current] { opacity: 1; color: var(--ye); border-bottom-color: var(--ye); }
+/* Dentro da faixa que rola, o anel do foco fica por dentro do link (fora, seria cortado) */
+header.topo .topo-nav a:focus-visible { outline-offset: -3px; }
+.nav-selo { min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px; font: 700 11px/18px 'Barlow', sans-serif; text-align: center; background: rgba(255,255,255,.18); color: var(--hdT); }
+.nav-selo.atencao { background: var(--ye); color: #12263A; }
+@media (forced-colors: active) {
+  .topo-nav a { border-bottom-color: Canvas; }
+  .topo-nav a[aria-current] { border-bottom-color: Highlight; }
+  .nav-selo { border: 1px solid CanvasText; }
+}
+@media (max-width: 1239px) {
+  body[data-login] header.topo { padding-bottom: 8px; }
+  header.topo { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "marca ferramentas" "nav nav"; min-height: 0; padding-top: 8px; }
+  .topo-nav { margin-inline: -20px; padding-inline: 12px; border-top: 1px solid rgba(255,255,255,.1); margin-top: 8px; }
 }
 /* Marca: a águia do ACPM e "AutoEscala", centralizados na mesma linha */
 .topo-marca { grid-area: marca; margin: 0; min-width: 0; display: flex; align-items: center; gap: 8px; font: 700 21px/1.2 'Barlow Semi Condensed', sans-serif; letter-spacing: .2px; }
@@ -83,7 +120,8 @@ body[data-perfil="secretaria"] #btn-open-log,
 body[data-perfil="secretaria"] #btn-share-link { display: none !important; }
 /* No celular, as ferramentas ficam só com os ícones, ao lado da marca */
 @media (max-width: 640px) {
-  header.topo { padding: 8px 12px; }
+  header.topo { padding: 8px 12px 0; }
+  .topo-nav { margin-inline: -12px; padding-inline: 4px; }
   .hd-sel { max-width: 110px; }
   .topo-marca { font-size: 18px; }
   .topo-logo { height: 20px; }
@@ -115,7 +153,13 @@ main#conteudo { grid-area: tela; min-width: 0; }
 @media (max-width: 1023px) { #trilho { margin-inline: -16px; } }
 @media (min-width: 1024px) {
   body:not([data-login]) .casca { grid-template-columns: minmax(0, 1fr) var(--lado); grid-template-areas: "avisos avisos" "linha linha" "tela trilho"; }
+  /* Recolher e abrir o calendário muda a largura da coluna dele aos poucos (linha-fix-polimento-da-tela); com o movimento
+     reduzido, na hora */
+  body[data-trilho-animando] .casca { transition: grid-template-columns .22s ease-out; }
   #trilho { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; }
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: reduce) {
+  body[data-trilho-animando] .casca { transition: none; }
 }
 /* As telas de lista e detalhe (F2), a partir de 800 × 600 px: a página tem a altura da janela, e os painéis e o trilho rolam
    cada um por conta própria. Abaixo de 1024 px, com o calendário aberto em cima da tela, a página rola, e a tela fica com
@@ -157,6 +201,7 @@ body[data-login] #s-login { display: block; }
 body[data-login] main#conteudo > section:not(#s-login),
 body[data-login] #linha,
 body[data-login] #trilho,
+body[data-login] .topo-nav,
 body[data-login] .hd-tools > :not(.menu-conta) { display: none !important; }
 body[data-backend="supabase"] #role-sel { display: none; }
 .login label { display: block; margin-bottom: 12px; font-weight: 600; }

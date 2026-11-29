@@ -1,6 +1,7 @@
-// A linha de produção no alto (nav#linha): os quatro cartões das etapas, com o estado, o valor e as tarefas, e os links dos
-// cadastros, do Rodízio e do BI. Os cartões e os links estão em index.html; aqui eles recebem o que vem de
-// js/linha-do-dia.js e somem para o perfil que não vê a tela deles
+// A linha de produção no alto da Escala (nav#linha): os quatro cartões das etapas, com o estado, o valor e as tarefas; e os
+// links da navegação do topo (nav#navegacao: a Escala, os cadastros, o Rodízio e a Análise, com o selo de Recursos). Os
+// cartões e os links estão em index.html; aqui eles recebem o que vem de js/linha-do-dia.js e somem para o perfil que não
+// vê a tela deles
 import { $, trocarConteudo } from '../dom.js';
 import { esc, hojeISO } from '../format.js';
 import { linhaDoDia, selosDosCadastros } from '../linha-do-dia.js';
@@ -85,21 +86,19 @@ export function rLinha() {
     tarefas.hidden = !aberta;
     trocarConteudo(tarefas, cartao.tarefas.map(linhaDaTarefa).join(''));
   }
-  // Os links dos cadastros, do Rodízio e do BI: só os das telas que o perfil vê; a divisória, só com algum link depois dela
-  for (const link of nav.querySelectorAll('.linha-mais a[data-nav]')) {
+  // Os links da navegação do topo: só os das telas que o perfil vê (a Escala, #/, todos veem)
+  for (const link of document.querySelectorAll('#navegacao a[data-nav]')) {
     const destino = destinoDoEndereco(link.getAttribute('href'));
-    link.hidden = !destino || !podeVer(destino.tela, perfil);
+    link.closest('li').hidden = Boolean(destino) && !podeVer(destino.tela, perfil);
   }
-  const sep = nav.querySelector('.linha-sep');
-  if (sep) sep.hidden = !nav.querySelector('.linha-sep ~ a[data-nav]:not([hidden])');
   // O selo de Recursos: os aviões parados ou perto da revisão de 50 horas (dito também ao leitor de tela)
   const selo = selosDosCadastros(ctx).rec;
-  const link = nav.querySelector('.linha-mais a[href="#/rec"]');
+  const link = document.querySelector('#navegacao a[href="#/rec"]');
   if (link) {
-    const marca = link.querySelector('.linha-selo'), dito = link.querySelector('.sr');
+    const marca = link.querySelector('.nav-selo'), dito = link.querySelector('.sr');
     marca.hidden = !selo;
     marca.textContent = selo ? selo.valor : '';
-    marca.className = `linha-selo${selo ? ` ${selo.estado}` : ''}`;
+    marca.className = `nav-selo${selo ? ` ${selo.estado}` : ''}`;
     dito.textContent = selo ? `, ${selo.dica}` : '';
     link.title = selo ? selo.dica : '';
   }
@@ -117,6 +116,5 @@ export function mostrarEstadoDaLinha(estado) {
     botao.setAttribute('aria-expanded', String(aberta));
     botao.setAttribute('aria-label', aberta ? 'Esconder as tarefas das etapas' : 'Mostrar as tarefas das etapas');
     botao.title = botao.getAttribute('aria-label');
-    trocarConteudo(botao, `<svg class="ico" aria-hidden="true"><use href="#${aberta ? 'i-cima' : 'i-baixo'}"/></svg>`);
   }
 }

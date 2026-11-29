@@ -1,6 +1,6 @@
 // Acessibilidade: cada botão e cada campo tem um nome para o leitor de tela, e nenhum se chama só "✕" (que o leitor
 // lê como "multiplicação"). Vale para todas as abas, o Histórico e o painel de habilitações.
-import { test, expect, abrir, abrirComExemplo, irPara, entrar, abrirEscala, abrirAvisosDaEscala, prepararContexto, vigiarErros, REGIOES, abasVisiveis, abrirHistorico, aprovar, botaoAprovar, botaoDoHistorico, botaoDoMenuDaConta, percorrerTelas, relativoDaData, rotuloDaData, semNome, alternarVem, botoesDasAbas, botaoDoTrilho, botaoDosAvisos, abrirOTrilho, mostrarAvisos, mudarData, contagemDoDia, diaDoCalendario, trilho, AMANHA, avisosDaData, contagemDosAvisos, editorDoVoo, refazer, abrirAluno, abrirInstrutor, DETALHE_DOS_INSTRUTORES } from './fixtures.js';
+import { test, expect, abrir, abrirComExemplo, irPara, entrar, abrirEscala, abrirAvisosDaEscala, prepararContexto, vigiarErros, REGIOES, abasVisiveis, abrirHistorico, aprovar, botaoAprovar, botaoDoHistorico, botaoDoMenuDaConta, percorrerTelas, relativoDaData, rotuloDaData, linhaDaData, semNome, alternarVem, botoesDasAbas, botaoDoTrilho, botaoDosAvisos, abrirOTrilho, mostrarAvisos, mudarData, contagemDoDia, diaDoCalendario, trilho, AMANHA, avisosDaData, contagemDosAvisos, editorDoVoo, refazer, abrirAluno, abrirInstrutor, DETALHE_DOS_INSTRUTORES } from './fixtures.js';
 import { instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { comExemplo } from '../helpers/exemplo.js';
 import { estadoSintetico } from '../helpers/estado.js';
@@ -154,17 +154,17 @@ test('na tela grande, na virada do ano, a data aparece inteira com o número de 
   await expect(contagemDosAvisos(page)).toBeVisible();
   const rotulo = rotuloDaData(page);
   expect(await rotulo.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // Aberto, a data fica na linha dela, em cima dos avisos, inteira (linha-fix-polimento-da-tela: sem o alto do trilho)
   await abrirOTrilho(page);
-  await expect(rotulo).toHaveText('sex., 01/01/2027', { useInnerText: true });
-  expect(await rotulo.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(rotulo).toBeHidden();
+  await expect(linhaDaData(page)).toContainText('2027');
+  expect(await linhaDaData(page).evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
 test('na tela grande, o dia da semana aparece por extenso', async ({ page }) => {
   await abrirComExemplo(page);
   await abrirOTrilho(page);
-  await expect(rotuloDaData(page).locator('.dt-semana')).toBeVisible();
-  await expect(rotuloDaData(page).locator('.dt-semana')).toHaveText('quarta-feira');
-  await expect(rotuloDaData(page).locator('.dt-semana-curta')).toBeHidden();
+  await expect(linhaDaData(page)).toHaveText('Amanhã · quarta-feira · 11 de novembro');
 });
 
 // Entre o celular e a tela grande, a barra do topo não pode sobrepor a data e as ferramentas. No modo compartilhado, as
@@ -605,10 +605,11 @@ test.describe('O leitor de tela e o teclado', () => {
       expect(await contrastesFracos([['disco falhou', disco]])).toEqual([]);
       const fundo = await page.locator('body').evaluate(el => getComputedStyle(el).backgroundColor);
       const fracos = [];
+      // (o da navegação do topo, sobre a barra azul dela: o anel branco)
       for (const link of await botoesDasAbas(page, { visiveis: true }).all()) {
         await link.focus();
-        const anel = await link.evaluate(el => getComputedStyle(el).outlineColor);
-        if (razaoDeContraste(anel, fundo) < 3) fracos.push(await link.getAttribute('href'));
+        const [anel, fundoDoTopo] = await link.evaluate(el => [getComputedStyle(el).outlineColor, el.closest('header') ? getComputedStyle(el.closest('header')).backgroundColor : null]);
+        if (razaoDeContraste(anel, fundoDoTopo || fundo) < 3) fracos.push(await link.getAttribute('href'));
       }
       expect(fracos).toEqual([]);
     });

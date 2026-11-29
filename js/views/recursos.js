@@ -80,6 +80,22 @@ function pontoDoRecurso(f) {
   return { ponto: '', pontoRotulo: '' };
 }
 
+// O alerta da linha (a etiqueta amarela ao lado da matrícula, linha-fix-polimento-da-tela): o recurso ativo fora desta data
+// (em manutenção, a sala ou o simulador indisponível), o avião parado para a revisão de 50 horas e o que está perto dela
+function alertaDoRecurso(f) {
+  if (inativoNaDataAberta(f)) return null;
+  if (!disponivel(f.reg)) {
+    return ehAviao(f) ? { texto: 'Manutenção', rotulo: 'em manutenção nesta data' } : { texto: 'Indisponível', rotulo: 'indisponível nesta data' };
+  }
+  if (!ehAviao(f)) return null;
+  const revisao = revisaoDe(f.reg);
+  if (revisao && revisao.paraAs !== null) return { texto: 'Revisão 50 h', rotulo: situacaoNaData(f.reg, 0) };
+  if (revisao && REVISAO_H - revisao.fim < PERTO_DA_REVISAO_H) {
+    return { texto: 'Perto da revisão', rotulo: `perto da revisão de 50 horas: termina a data com ${fmtH(horasDisponiveis(revisao.fim))} disponíveis` };
+  }
+  return null;
+}
+
 // O tipo e os atributos marcados ("C152 · Só Parafuso", "PA-34 · Exige Avião PR-VOM"): os atributos pelo nome e o que o
 // recurso exige do instrutor (a habilitação própria também), cada um com "Exige"
 const atributosDoRecurso = f => [
@@ -102,6 +118,7 @@ function itemDoRecurso(f, voadas) {
     linha3: `${diaMes()} · ${situacaoNaData(r, voadas[r] || 0)}`,
     icone: ICONE_DO_TIPO(f.tipo),
     ...pontoDoRecurso(f),
+    alerta: alertaDoRecurso(f),
     inativo: inativo(f),
     grupo: categoriaDoTipo(f.tipo),
     // O "Disponível" desta data (o mesmo campo do detalhe) e o "Ativo" do cadastro (a Sala Ground não é da frota)

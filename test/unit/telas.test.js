@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   TELAS, ESTAGIOS, podeVer, telaDeAbertura, dataDeAbertura, destinoDoEndereco, enderecoDoDestino, linhaAbertaPorPadrao,
-  lerPreferencias
+  lerPreferencias, ehDaEscala
 } from '../../js/telas.js';
 
 const PERFIS = ['operador', 'administrador', 'gestor', 'secretaria'];
@@ -28,8 +28,17 @@ describe('Quem vê cada tela', () => {
   it('o rótulo de cada tela é o nome dela hoje', () => {
     assert.deepEqual(Object.fromEntries(Object.entries(TELAS).map(([id, t]) => [id, t.rotulo])), {
       age: 'Pedidos', proc: 'Processamento', esc: 'Escala', apr: 'Aprovar', alu: 'Alunos', ins: 'INVAs', rec: 'Recursos',
-      cur: 'Cursos', rod: 'Rodízio', bi: 'BI', manual: 'Manual', conta: 'Minha conta'
+      cur: 'Cursos', rod: 'Rodízio', analise: 'Análise', manual: 'Manual', conta: 'Minha conta'
     });
+  });
+
+  // linha-fix-polimento-da-tela (Pedro, 28/11): a navegação do topo tem a Escala (as quatro etapas) e as outras telas; o BI
+  // virou a Análise
+  it('a Escala do topo são as quatro etapas; os cadastros, o Rodízio e a Análise são links da navegação do topo', () => {
+    assert.deepEqual(Object.keys(TELAS).filter(ehDaEscala), ['age', 'proc', 'esc', 'apr']);
+    assert.deepEqual(Object.keys(TELAS).filter(t => TELAS[t].grupo === 'navegacao'), ['alu', 'ins', 'rec', 'cur', 'rod', 'analise']);
+    assert.equal(ehDaEscala('analise'), false);
+    assert.equal(ehDaEscala('xyz'), false);
   });
 
   it('Operador, Administrador e Gestor veem todas as telas', () => {
@@ -65,6 +74,12 @@ describe('O endereço', () => {
     assert.deepEqual(destinoDoEndereco('#/esc/fora-1012_0_1'), { tela: 'esc', item: 'fora-1012_0_1' });
     assert.deepEqual(destinoDoEndereco('#/apr'), { tela: 'apr', item: null });
     assert.deepEqual(destinoDoEndereco('#/manual/manual-aba-rodizio'), { tela: 'manual', item: 'manual-aba-rodizio' });
+    assert.deepEqual(destinoDoEndereco('#/analise'), { tela: 'analise', item: null });
+  });
+
+  it('o endereço de antes do BI abre a Análise', () => {
+    assert.deepEqual(destinoDoEndereco('#/bi'), { tela: 'analise', item: null });
+    assert.equal(enderecoDoDestino(destinoDoEndereco('#/bi')), '#/analise');
   });
 
   it('recusa o que não é uma tela: a volta do login, o vazio, uma tela desconhecida, um item com espaço, acento ou longo', () => {
@@ -130,9 +145,44 @@ describe('O trilho em index.html', () => {
     assert.doesNotMatch(html, /id="btn-data"|id="btn-fixar-trilho"|id="btn-fechar-trilho"/);
   });
 
-  it('os dois botões que recolhem: o do calendário (no alto do trilho, com a data) e o dos avisos da data', () => {
-    assert.match(html, /id="btn-recolher-trilho" aria-expanded="true" aria-controls="trilho-corpo"/);
+  // linha-fix-polimento-da-tela (Pedro, 28/11): o botão do calendário fica ao lado das setas do mês, com o X (aberto); a
+  // linha da data fica em cima dos avisos, fora do que eles recolhem
+  it('os dois botões que recolhem: o do calendário (ao lado das setas do mês, com o X) e o dos avisos da data', () => {
+    assert.match(html, /id="btn-recolher-trilho" aria-expanded="true" aria-controls="trilho-corpo" aria-label="Recolher o calendário" title="Recolher o calendário"><svg class="ico" aria-hidden="true"><use href="#i-fechar"\/><\/svg><\/button>/);
     assert.match(html, /id="btn-avisos" aria-expanded="true" aria-controls="avisos-corpo"/);
+    const cab = html.slice(html.indexOf('<div class="trilho-cab">'), html.indexOf('<div class="trilho-corpo"'));
+    assert.deepEqual([...cab.matchAll(/<(?:button|h2)[^>]* id="([\w-]+)"/g)].map(m => m[1]), ['cal-mes', 'cal-mes-ant', 'cal-mes-prox', 'btn-recolher-trilho']);
     assert.ok(html.indexOf('id="trilho-rotulo"') < html.indexOf('id="btn-recolher-trilho"') && html.indexOf('id="btn-recolher-trilho"') < html.indexOf('id="trilho-corpo"'));
+    assert.ok(html.indexOf('id="trilho-data"') < html.indexOf('id="btn-avisos"') && html.indexOf('id="trilho-data"') < html.indexOf('id="avisos-corpo"'));
+    // Os dois símbolos do botão estão no sprite
+    for (const simbolo of ['i-fechar', 'i-calendario']) assert.match(html, new RegExp(`<symbol id="${simbolo}"`));
+  });
+
+  it('a navegação do topo: a Escala primeiro e as outras telas, sem "Cadastros"; a linha só com as etapas', () => {
+    const topo = html.slice(html.indexOf('<header class="topo"'), html.indexOf('</header>'));
+    const nav = topo.slice(topo.indexOf('<nav class="topo-nav" id="navegacao" aria-label="Telas">'), topo.indexOf('</nav>'));
+    assert.deepEqual([...nav.matchAll(/<a href="([^"]+)"[^>]*><span class="nav-rotulo">([^<]+)<\/span>/g)].map(m => [m[1], m[2]]), [
+      ['#/', 'Escala'], ['#/alu', 'Alunos'], ['#/ins', 'INVAs'], ['#/rec', 'Recursos'], ['#/cur', 'Cursos'], ['#/rod', 'Rodízio'], ['#/analise', 'Análise']
+    ]);
+    const linha = html.slice(html.indexOf('<nav class="linha"'), html.indexOf('</nav>', html.indexOf('<nav class="linha"')));
+    assert.deepEqual([...linha.matchAll(/<a class="estagio-titulo" href="([^"]+)"/g)].map(m => m[1]), ['#/age', '#/proc', '#/esc', '#/apr']);
+    assert.doesNotMatch(html, /Cadastros|linha-cadastros|linha-mais|#\/bi"/);
+    // O botão das tarefas, no fim da fileira dos cartões, com o texto
+    assert.match(linha, /<\/ol>\s*<button type="button" class="btn sec linha-alternar" id="btn-linha"[^>]*>.*<span class="linha-alternar-texto">Tarefas<\/span>/);
+  });
+
+  // Revisão do polimento: a página abre na Escala (a seção #s-esc já à vista), então o <body> já diz a área dela; sem isso,
+  // no modo compartilhado, a Escala aparece sem a linha das etapas até a sessão abrir, e a linha empurra a tela depois
+  it('o <body> abre na área da Escala, como a seção que abre à vista', () => {
+    assert.match(html, /<body [^>]*data-area="escala"/);
+    assert.match(html, /<section id="s-esc" class="tela on"/);
+  });
+
+  // Revisão do polimento: o "+ Novo" das listas é o mesmo botão em Pedidos, INVAs, Alunos e Recursos (o cheio, do destaque)
+  it('o "+ Novo" das barras das listas é o mesmo botão em todas as telas', () => {
+    const novos = [...html.matchAll(/<button type="button" class="([^"]*\blista-novo\b[^"]*)"[^>]*>([^<]+)<\/button>/g)]
+      .map(m => [m[2], m[1].split(' ').filter(c => ['btn', 'sec', 'quiet'].includes(c)).join(' ')]);
+    assert.deepEqual(novos.map(n => n[0]).sort(), ['+ Novo aluno', '+ Novo instrutor', '+ Novo pedido', '+ Novo recurso']);
+    assert.deepEqual([...new Set(novos.map(n => n[1]))], ['btn']);
   });
 });

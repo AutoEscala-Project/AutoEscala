@@ -4,7 +4,8 @@
 // e os vizinhos. Quem lê o estado e desenha é js/views/lista.js; o modelo de cada tela, o módulo dela (js/views/alunos.js).
 //
 // O item (uma linha): { id, titulo, linha2, meta, linha3, ponto ('', 'ok', 'aviso', 'erro', 'info'), pontoRotulo,
-//   iniciais, icone, inativo, apagado, bloco (HTML só de leitura embaixo das três linhas), chave (o "Ativo" do cadastro:
+//   iniciais, icone, inativo, apagado, alerta (a etiqueta amarela com o triângulo ao lado do título: { texto, rotulo }, o
+//   texto curto e o motivo inteiro, dito ao leitor de tela), bloco (HTML só de leitura embaixo das três linhas), chave (o "Ativo" do cadastro:
 //   { marcado, texto, rotulo, atributos }), rapida (a chave desta data: a mesma forma), acao ({ texto, rotulo, atributos },
 //   no lugar da chave), grupo, atributos (os do li: data-k e data-id), busca (os textos que a busca compara), valores (o que
 //   os filtros de vários valores comparam) }
@@ -101,6 +102,14 @@ const acaoHtml = (a, parada) => `<button type="button" class="btn quiet lista-ac
 const avatarHtml = (item, classe = '') => `<span class="lista-avatar${classe} ${corDoAvatar(item.id)}" aria-hidden="true">${item.icone
   ? `<svg class="ico" aria-hidden="true"><use href="#${esc(item.icone)}"/></svg>` : esc(item.iniciais || iniciais(item.titulo || ''))}</span>`;
 
+// O título da linha e, com um alerta, a etiqueta amarela ao lado dele: o triângulo, o texto curto e o motivo inteiro só para
+// o leitor de tela
+const alertaHtml = a => `<span class="lista-alerta"><svg class="ico" aria-hidden="true"><use href="#i-aviso"/></svg>${esc(a.texto)}<span class="sr">: ${esc(a.rotulo)}</span></span>`;
+const tituloHtml = item => {
+  const titulo = `<b class="lista-titulo">${esc(item.titulo || '')}</b>`;
+  return item.alerta ? `<span class="lista-cabeca">${titulo}${alertaHtml(item.alerta)}</span>` : titulo;
+};
+
 // Uma linha: o li (com os atributos da tela) tem o botão que escolhe (o ponto, o avatar e as três linhas) e, ao lado
 // dele, os controles (nada interativo um dentro do outro). Só a linha da parada fica no Tab
 export function linhaHtml(lista, item, { selecionado = false, parada = false, prefixo = 'i' } = {}) {
@@ -114,10 +123,11 @@ export function linhaHtml(lista, item, { selecionado = false, parada = false, pr
   return `<li class="${classes}" data-chave="${chaveDoItem(prefixo, esc(item.id))}"${atributos(item.atributos)}>`
     + `<button type="button" class="lista-botao" id="lin-${lista}-${esc(item.id)}" data-item="${esc(item.id)}"${selecionado ? ' aria-current="true"' : ''} tabindex="${tab(parada)}">`
     + ponto + avatarHtml(item)
-    + `<span class="lista-texto"><b class="lista-titulo">${esc(item.titulo || '')}</b>${l2}`
+    + `<span class="lista-texto">${tituloHtml(item)}${l2}`
     + (item.linha3 ? `<small class="lista-l3">${esc(item.linha3)}</small>` : '')
     + (item.bloco ? `<span class="lista-bloco">${item.bloco}</span>` : '')
-    + (item.pontoRotulo ? `<span class="sr">${esc(item.pontoRotulo)}</span>` : '')
+    // O motivo do ponto, para o leitor de tela (com a etiqueta do alerta, é ela que o diz)
+    + (item.pontoRotulo && !item.alerta ? `<span class="sr">${esc(item.pontoRotulo)}</span>` : '')
     + `</span></button>${controles}</li>`;
 }
 
