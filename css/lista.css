@@ -27,13 +27,34 @@ section.tela[data-forma="lista-detalhe"] { --lista: clamp(300px, 38%, 480px); }
   ul.lista { border: 1px solid var(--ln); border-radius: 12px; background: var(--pn); overflow: hidden; }
 }
 
-/* A barra: a busca com a lupa, o filtro, "Mostrar inativos", "+ Novo" (à direita) e a contagem embaixo */
-.lista-barra { margin: 6px 0 8px; }
+/* A barra (linha-fix-polimento-da-tela: a mesma em Pedidos, no Processamento, em INVAs, em Alunos e em Recursos), com os
+   controles do mesmo tamanho (css/base.css: --ctl-h): na primeira fileira, a busca com a lupa e o "+ Novo" à direita; na
+   segunda (.lista-filtros), os filtros (cada um cresce para a fileira ficar cheia), "Mostrar inativos", "Aprovar todos" e
+   o "Mais", com o painel do filtro aberto embaixo deles; por último, a contagem. A ordem na tela é a do HTML (e do Tab) */
+.lista-barra { margin: 6px 0 8px; gap: 8px; }
 .lista-busca { position: relative; display: flex; flex: 1 1 180px; min-width: 0; }
 .lista-busca > .ico { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--mu); pointer-events: none; }
 .lista-busca > input { flex: 1; min-width: 0; padding-left: 32px; }
-.lista-barra .lista-novo { margin-left: auto; }
+.lista-barra .lista-novo { flex: none; margin-left: auto; }
+.lista-filtros { flex: 1 0 100%; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* Sem nada à vista (Recursos, sem inativos; quem só consulta, sem "Aprovar todos"), a fileira não ocupa lugar */
+.lista-filtros:not(:has(> :not([hidden], .filtro-painel))),
+body[data-role="gestor"] .lista-filtros:not(:has(> :not([hidden], .filtro-painel, .edit-only))) { display: none; }
+/* O filtro vai até a borda da fileira (sem o máximo de 24em do filtro das outras barras) */
+.lista-filtros > .filtro-botao { flex: 1 1 auto; max-width: none; }
+.lista-filtros > .filtro-botao .filtro-resumo { flex: 1; text-align: left; }
+.lista-filtros > .menu-mais, .lista-filtros > .lista-inativos, .lista-barra > .menu-mais { flex: none; }
+/* No Processamento, os três filtros com a mesma base: cada um numa fileira na coluna da lista (e no celular), lado a lado
+   e da mesma largura quando a coluna é larga (o "Mais" fica ao lado da busca) */
+#s-proc .lista-filtros > .filtro-botao { flex: 1 1 14em; }
 .lista-barra .contagem { flex: 1 0 100%; }
+/* O painel do filtro aberto, na coluna da lista: rola dentro de si, para a lista continuar à vista embaixo dele */
+/* Os grupos do painel na coluna da lista: colunas do mesmo tamanho, o rótulo inteiro (o texto quebra) */
+.md-lista .filtro-grupos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); }
+.md-lista .filtro-opcao { white-space: normal; }
+@media (min-width: 800px) {
+  .md-lista .lista-filtros > .filtro-painel { max-height: min(46vh, 340px); overflow-y: auto; overscroll-behavior: contain; }
+}
 .lista-inativos[aria-pressed="true"] { background: var(--info-bg); }
 .lista-aviso { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: var(--wa-bg); color: var(--ink); }
 
@@ -71,6 +92,16 @@ ul.lista > li:first-child { border-top: 0; }
 .lista-texto { display: flex; flex-direction: column; min-width: 0; }
 .lista-titulo, .lista-l3, .lista-l2-texto { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lista-titulo { font-weight: 600; color: var(--ink); }
+/* O título com o alerta ao lado (Recursos: a matrícula e a etiqueta amarela com o triângulo, linha-fix-polimento-da-tela).
+   O amarelo do app com o texto escuro, nos dois temas; nas cores forçadas, o contorno */
+.lista-cabeca { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lista-cabeca > .lista-titulo { min-width: 0; }
+.lista-alerta {
+  display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 1px 8px 1px 6px; border-radius: 10px;
+  background: var(--ye); color: #12263A; font: 700 12px/18px 'Barlow', sans-serif; white-space: nowrap;
+}
+.lista-alerta .ico { width: 13px; height: 13px; stroke-width: 2.4; vertical-align: 0; }
+@media (forced-colors: active) { .lista-alerta { border: 1px solid CanvasText; } }
 .lista-l2 { display: flex; align-items: baseline; gap: 6px; min-width: 0; color: var(--ac); font-weight: 600; font-size: 13.5px; }
 .lista-l2-texto { min-width: 0; }
 .lista-meta { margin-left: auto; color: var(--ac); font-variant-numeric: tabular-nums; white-space: nowrap; }

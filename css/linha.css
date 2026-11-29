@@ -1,14 +1,16 @@
 /* A linha de produção (nav#linha, js/views/linha.js): quatro cartões das etapas ligados por uma linha, cada um com o
-   estado, o valor e (aberta) as tarefas; os links dos cadastros, do Rodízio e do BI; o botão que abre e recolhe. Tudo pela
-   largura da própria linha (container linha): abaixo de 700 px, uma faixa que rola para o lado */
+   estado, o valor e (aberta) as tarefas, e no fim da fileira o botão das tarefas. Só na Escala (as telas das etapas:
+   body[data-area="escala"]; os cadastros, o Rodízio e a Análise ficam na navegação do topo). Tudo pela largura da própria
+   linha (container linha): abaixo de 700 px, uma faixa que rola para o lado */
+body:not([data-area="escala"]) #linha { display: none; }
 #linha { container: linha / inline-size; margin: 0 0 14px; }
 /* position: o texto só para o leitor de tela (.sr, em posição absoluta) fica dentro da faixa e é cortado com ela */
-#linha .linha-corpo { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+#linha .linha-corpo { position: relative; display: flex; align-items: flex-start; gap: 16px; }
 
 /* Os cartões, numa fileira, ligados por uma linha atrás deles (o fundo da lista); um ponto em cada ponta do cartão. Os
    pontos são pseudo-elementos com box-sizing próprio (o * da base não chega a eles): 12 px com a borda */
 #linha .linha-estagios {
-  flex: 1 1 100%; min-width: 0; list-style: none; margin: 0; padding: 0;
+  flex: 1 1 0; min-width: 0; list-style: none; margin: 0; padding: 0;
   display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); column-gap: 24px; align-items: start;
   background: linear-gradient(var(--ln2), var(--ln2)) left 21px / 100% 2px no-repeat;
 }
@@ -56,58 +58,39 @@
 #linha a.tarefa:hover { background: var(--pn2); }
 #linha .tarefa .estado { width: 16px; height: 16px; }
 #linha .tarefa .estado .ico { width: 11px; height: 11px; }
-#linha .tarefa-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* O nome da tarefa quebra em vez de ser cortado (o cartão estreito, no tablet: "aprovados fora da escala" inteiro) */
+#linha .tarefa-nome { min-width: 0; overflow-wrap: break-word; line-height: 1.25; padding-block: 2px; }
 #linha .tarefa-valor { margin-left: auto; font-weight: 600; color: var(--mu); white-space: nowrap; }
 #linha a.tarefa:focus-visible { outline-offset: -2px; }
 
-/* Os cadastros, o Rodízio e o BI: links numa fileira, depois dos cartões (ou ao lado deles, quando cabem) */
-#linha .linha-mais { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; flex: 1 1 auto; min-width: 0; }
-#linha .linha-cadastros { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
-#linha .linha-grupo { font: 600 11.5px 'Barlow', sans-serif; text-transform: uppercase; letter-spacing: .4px; color: var(--mu); margin-right: 2px; }
-#linha .linha-mais a {
-  display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 6px; color: var(--ink);
-  text-decoration: none; font: 600 14.5px 'Barlow Semi Condensed', sans-serif; white-space: nowrap;
-}
-#linha .linha-mais a:hover { background: var(--pn2); }
-/* O link da tela aberta: o destaque do cartão aberto (a borda de 2 px na cor de destaque, o fundo do cartão), no lugar do
-   padding, para nada mudar de tamanho. Uma borda de verdade (não uma sombra): ela continua nas cores forçadas
-   (linha-fix-escala-sem-caixas) */
-#linha .linha-mais a[aria-current="page"] { padding: 4px 8px; border: 2px solid var(--ac); border-radius: 8px; background: var(--pn); }
-#linha .linha-mais a:focus-visible { outline-offset: -2px; }
-/* No link aberto, o anel do foco fica fora da borda (da mesma cor: em cima dela, não se veria) */
-#linha .linha-mais a[aria-current="page"]:focus-visible { outline-offset: 2px; }
-#linha .linha-sep { width: 1px; height: 20px; background: var(--ln2); margin: 0 6px; flex: none; }
-#linha .linha-selo { min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px; font: 700 11px/18px 'Barlow', sans-serif; text-align: center; background: var(--neutro-bg); color: var(--ink); }
-#linha .linha-selo.atencao { background: var(--wa); color: var(--waT); }
-#linha .linha-alternar { flex: none; margin-left: auto; min-width: 36px; min-height: 36px; display: inline-grid; place-items: center; }
-
-/* Recolhida, a partir de 1200 px de linha: os cartões, os links e o botão numa fileira só. Aberta, a fileira só a partir
-   de 1540 px (com menos, os links e o botão vão para a fileira de baixo) */
-@container linha (min-width: 1200px) {
-  #linha[data-estado="recolhida"] .linha-estagios { flex: 1 1 0; }
-  #linha[data-estado="recolhida"] .linha-mais { flex: none; }
-}
-@container linha (min-width: 1540px) {
-  #linha .linha-estagios { flex: 1 1 0; }
-  #linha .linha-mais { flex: none; }
+/* O botão das tarefas, no fim da fileira dos cartões, da altura do título deles (42 px), com o texto: ele mostra e esconde
+   as tarefas dos quatro cartões; a seta vira com elas abertas */
+#linha .linha-alternar { flex: none; min-height: 44px; border-radius: 8px; gap: 6px; }
+#linha .linha-alternar .seta { transition: transform .15s; }
+#linha .linha-alternar[aria-expanded="true"] .seta { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { #linha .linha-alternar .seta { transition: none; } }
+/* De 700 a 899 px de linha (o tablet, a janela estreita), o botão desce para uma fileira dele, embaixo dos cartões e à
+   direita: na fileira deles, ele tiraria uns 35 px de cada cartão, e o nome e as tarefas seriam cortados */
+@container linha (min-width: 700px) and (max-width: 899px) {
+  #linha .linha-corpo { flex-wrap: wrap; row-gap: 8px; }
+  #linha .linha-estagios { flex-basis: 100%; }
+  #linha .linha-alternar { margin-left: auto; }
 }
 
-/* Abaixo de 700 px de linha: uma faixa que rola para o lado, com as etapas (o estado e o nome), uma divisória, os
-   cadastros, o Rodízio e o BI; sem as tarefas, os pontos e o botão. Alvos de 44 px */
+/* Abaixo de 700 px de linha: uma faixa que rola para o lado, com as etapas (o estado e o nome); sem as tarefas, os pontos
+   e o botão. Alvos de 44 px */
 @container linha (max-width: 699px) {
   #linha .linha-corpo { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 4px; }
   #linha .linha-corpo::-webkit-scrollbar { display: none; }
+  /* A ponta com mais etapas escondidas esmaece (js/views/telas.js: data-mais-antes, data-mais-depois) */
+  #linha .linha-corpo[data-mais-depois] { mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+  #linha .linha-corpo[data-mais-antes] { mask-image: linear-gradient(to left, #000 calc(100% - 32px), transparent); }
+  #linha .linha-corpo[data-mais-antes][data-mais-depois] { mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
   #linha .linha-estagios { display: flex; flex: none; gap: 4px; background: none; }
   #linha .estagio { border: 0; background: transparent; container-type: normal; }
   #linha .estagio:has(> .estagio-titulo[aria-current="page"]) { border: 0; }
-  #linha .estagio::before, #linha .estagio::after, #linha .estagio-valor, #linha .estagio-tarefas, #linha .linha-alternar, #linha .linha-grupo { display: none; }
+  #linha .estagio::before, #linha .estagio::after, #linha .estagio-valor, #linha .estagio-tarefas, #linha .linha-alternar { display: none; }
   #linha .estagio-titulo { min-height: 44px; padding: 0 10px; background: var(--pn); border: 1px solid var(--ln); border-radius: 22px; }
   #linha .estagio-titulo[aria-current="page"] { border: 2px solid var(--ac); }
-  #linha .estagio-titulo:focus-visible, #linha .linha-mais a:focus-visible { outline-offset: -4px; }
-  #linha .linha-mais, #linha .linha-cadastros { flex-wrap: nowrap; flex: none; }
-  #linha .linha-mais a { min-height: 44px; min-width: 44px; justify-content: center; }
-  #linha .linha-mais a[aria-current="page"] { border-radius: 22px; }
-  /* Na faixa que rola, o anel fica dentro do link (fora, seria cortado), sem tocar a borda */
-  #linha .linha-mais a[aria-current="page"]:focus-visible { outline-offset: -4px; }
-  #linha .linha-sep { align-self: center; }
+  #linha .estagio-titulo:focus-visible { outline-offset: -4px; }
 }

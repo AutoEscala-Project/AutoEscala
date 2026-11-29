@@ -18,7 +18,9 @@ function estadoGuardado() {
   }
 }
 
-mostrarEstadoDaLinha(estadoGuardado() || (linhaAbertaPorPadrao($('#linha').clientWidth, window.innerHeight) ? 'aberta' : 'recolhida'));
+// A largura da linha: a da moldura (a linha só aparece na Escala, e pode estar escondida na abertura)
+const larguraDaLinha = () => { const casca = $('.casca'); return casca.clientWidth - parseFloat(getComputedStyle(casca).paddingLeft) - parseFloat(getComputedStyle(casca).paddingRight); };
+mostrarEstadoDaLinha(estadoGuardado() || (linhaAbertaPorPadrao(larguraDaLinha(), window.innerHeight) ? 'aberta' : 'recolhida'));
 
 $('#btn-linha').onclick = () => {
   const estado = $('#linha').dataset.estado === 'aberta' ? 'recolhida' : 'aberta';

@@ -113,8 +113,8 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     await expect(campoDaAgenda(page, 'excecao')).toBeHidden();
 
     // Ela vê a Agenda, a Escala e os Cursos (que só consulta) e, pelos dados pessoais, Instrutores e Alunos
-    await expect(rotulosDasAbas(page, { visiveis: true })).toHaveText(['Pedidos', 'Escala', 'Aprovar', 'Alunos', 'INVAs', 'Cursos']);
-    await botaoDaAba(page, 'esc').click();
+    await expect(rotulosDasAbas(page, { visiveis: true })).toHaveText(['Escala', 'Alunos', 'INVAs', 'Cursos', 'Pedidos', 'Escala', 'Aprovar']);
+    await irPara(page, 'esc');
     await expect(page.locator('body')).toHaveAttribute('data-role', 'gestor');
     expect(servidor.gravacoes).toEqual([]);
   });
@@ -122,7 +122,7 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
   test('o Operador registra fora do prazo pela exceção da coordenação', async ({ page, context }) => {
     const servidor = await instalarSupabaseFalso(context, comAlunos());
     await entrar(page, CONTAS.operador);
-    await botaoDaAba(page, 'age').click();
+    await irPara(page, 'age');
     await campoDaAgenda(page, 'data').selectOption('2026-11-10');
     await campoDaAgenda(page, 'aluno').selectOption({ label: 'Aluno 1000' });
     await campoDaAgenda(page, 'missao').selectOption('Navegação');
@@ -148,7 +148,7 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
       await erro;
       await route.fulfill({ status: 200, contentType: 'application/json', body: '{' });
     });
-    await botaoDaAba(page, 'age').click();
+    await irPara(page, 'age');
     await expect(page.locator('#age')).toHaveText('Nenhum pedido para esta data.');
     await diaSeguinte(page);
     await expect(page.locator('#age')).toHaveText('Lendo os pedidos desta data…');
@@ -158,7 +158,7 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     doDia12 = false;
     servidor.solicitacoes.push({ id: 1, data: '2026-11-12', aluno: 1000, aluno_nome: 'Aluno 1000', missao: 'Voo Local', janela: 'horario', horario: '08:20', horas: 1,
       observacao: null, registrado_por: 'Maria', registrado_em: '2026-11-10T14:00:00.000Z', conta: 'Secretaria de Teste', excecao: false, cancelada_em: null, cancelada_por: null });
-    await botaoDaAba(page, 'age').click();
+    await irPara(page, 'age');
     await expect(linhasDosPedidos(page)).toHaveCount(1);
   });
 
@@ -233,7 +233,7 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
       pedidoDe(2, AMANHA, { aluno: 1001, aluno_nome: 'Aluno 1001', horario: '18:00', recurso: 'C152', ...APROVADO }));
     const erros = vigiarErros(page);
     await entrar(page, CONTAS.operador);
-    await botaoDaAba(page, 'proc').click();
+    await irPara(page, 'proc');
     await atualizarAEscala(page);
     await expect(page.locator('#toast-box')).toContainText('Escala atualizada: entraram Aluno 1000, Aluno 1001 · 2 pedidos fora dos horários exatos do dia (das 06:30 às 17:30), ' +
       'sem o horário exato (qualquer horário): Voo Local às 06:00 no C152; Voo Local às 18:00 no C152 · qua 11/11.');
@@ -260,7 +260,7 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     const erros = vigiarErros(page, { statusEsperados: [503] });
     await entrar(page, CONTAS.operador);
     await expect(page.locator('#aviso-dados')).toBeVisible();
-    await botaoDaAba(page, 'proc').click();
+    await irPara(page, 'proc');
     await atualizarAEscala(page);
     await expect(page.locator('#toast-box')).toContainText('Escala atualizada: entrou Aluno 1001 · 1 pedido com a missão do curso espera os programas dos cursos, que não foram lidos: atualize de novo depois de lê-los · qua 11/11.');
     await expect.poll(() => servidor.dias.get(AMANHA).conteudo.importadas).toEqual([2]);
@@ -429,7 +429,7 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     servidor.solicitacoes.push({ id: 1, data: AMANHA, aluno: 1000, aluno_nome: 'Aluno 1000', missao: 'Voo Local', janela: 'manha', horario: null,
       observacao: null, registrado_por: 'Maria', registrado_em: '2026-11-10T14:00:00.000Z', conta: 'Secretaria de Teste', excecao: false, cancelada_em: null, cancelada_por: null });
     await entrar(page, CONTAS.gestor);
-    await botaoDaAba(page, 'age').click();
+    await irPara(page, 'age');
     await expect(linhasDosPedidos(page)).toHaveCount(1);
     // O pedido de antes, sem o recurso: só a missão; de um período, sem horário
     await expect(linhasDosPedidos(page).first().locator('.lista-l2-texto')).toHaveText('Voo Local · 1 h');
@@ -493,7 +493,7 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
       registrado_por: 'Secretaria', registrado_em: '2026-11-10T12:00:00.000Z', excecao: false, cancelada_em: null, cancelada_por: null, ...APROVADO
     });
     await entrar(page, CONTAS.operador);
-    await botaoDaAba(page, 'proc').click();
+    await irPara(page, 'proc');
     const liberar = servidor.segurar('/rest/v1/solicitacoes');
     await botaoAtualizarAEscala(page).click();
     await diaSeguinte(page);
@@ -871,7 +871,7 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
     await cancelar.click();
     await cancelar.click();
     await expect(page.locator('#toast-box')).toContainText('Pedido cancelado. O voo fica na escala: com o status Cancelado.');
-    await botaoDaAba(page, 'proc').click();
+    await irPara(page, 'proc');
     await expect(situacaoNoProcessamento(page, '1000_0_1')).toHaveText('Pedido cancelado por Maria; o voo fica na escala: com o status Cancelado');
     await expect(botaoAtualizarAEscala(page)).toHaveCount(0);
     expect(servidor.gravacoes).toEqual([]);
@@ -895,7 +895,7 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
     const servidor = await instalarSupabaseFalso(context, documentosAtuais({ ...estadoSintetico(), stu: [aluno(1000, { fly: false })] }, AMANHA));
     servidor.solicitacoes.push(noServidor(7, { aluno: 4242, aluno_nome: 'Fora do Cadastro' }));
     await entrar(page, CONTAS.operador);
-    await botaoDaAba(page, 'proc').click();
+    await irPara(page, 'proc');
     await expect(situacaoNoProcessamento(page, 'p:7')).toHaveText('O aluno não está no cadastro: entra depois de cadastrado');
     await expect(botaoAtualizarAEscala(page)).toHaveCount(0);
     expect(servidor.gravacoes).toEqual([]);

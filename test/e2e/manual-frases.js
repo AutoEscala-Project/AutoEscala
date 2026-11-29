@@ -12,7 +12,12 @@ const ANTIGAS = {
   // A data aberta é escolhida no calendário do trilho (sem as setas e sem o calendário da Agenda), e um domingo não abre
   casca: ['setas ‹ ›', 'use as setas', 'com um calendário', 'o app pula o domingo',
     // linha-fix-escala-sem-caixas: sem a data no topo e sem "Fixar ao lado"
-    'Fixar o calendário ao lado da tela', 'botão da data', 'Confira a data no topo', '(em cima dela no celular)'],
+    'Fixar o calendário ao lado da tela', 'botão da data', 'Confira a data no topo', '(em cima dela no celular)',
+    // linha-fix-polimento-da-tela: a data sai do alto do trilho aberto; os cadastros, o Rodízio e o BI saem da linha
+    'Confira a data no alto do trilho', 'o botão no alto do trilho', 'O número no alto do trilho', 'o Rodízio e o BI',
+    // Revisão do polimento: o link Escala abre os Pedidos (não a última etapa)
+    'volta para a última etapa aberta',
+    'Ao lado dela (ou embaixo, quando não cabe) ficam os cadastros', 'Restrições é a gaveta', 'é a gaveta com o que o app lê'],
   // O "+" do mapa fica ao lado do nome do recurso; o mapa abre com os recursos nas colunas, e o Manual não fala dele
   // como linhas
   escala: ['no fim de cada linha', 'ao lado do nome de cada linha', 'as linhas livres', 'de uma linha do mapa', 'a linha dele não agenda',
@@ -60,9 +65,13 @@ const ANTIGAS = {
 
 // Os nomes dos botões e das vistas, e as regras em vigor
 const NOVAS = {
-  casca: ['menu da conta', 'Confira a data no alto do trilho', 'em cima dela nas telas mais estreitas, como o celular e o tablet',
+  casca: ['menu da conta', 'Confira a data no trilho, em cima dos avisos', 'em cima dela nas telas mais estreitas, como o celular e o tablet',
     'começa recolhido numa linha só, com a data e o número de avisos', 'os grupos da escala com dois itens ou mais têm um resumo', 'Recolher o calendário', 'Recolher os avisos da data', 'fica guardado neste navegador', 'os avisos da data',
-    'os aviões parados ou perto da revisão de 50 horas, os pedidos', 'leva à tela onde se resolve, quando você a vê'],
+    'os aviões parados ou perto da revisão de 50 horas, os pedidos', 'leva à tela onde se resolve, quando você a vê',
+    // linha-fix-polimento-da-tela: a navegação do topo, a linha só na Escala, o botão das tarefas, o X do calendário e a Análise
+    'A navegação fica no topo, na barra azul com o nome do app: Escala, Alunos, INVAs, Recursos, Cursos, Rodízio e Análise',
+    'a tela aberta fica em dourado, sublinhada', 'Na Escala, embaixo do topo, a linha segue as etapas do dia', 'Tarefas, no fim da fileira dos cartões',
+    'O link Escala abre os Pedidos, com os que aguardam aprovação', 'o X ao lado das setas do mês', 'o botão do calendário, no mesmo lugar, abre de novo', 'Análise'],
   perfis: ['na primeira data que ainda aceita pedidos'],
   escala: ['Atualizada às', 'Ver todos', 'Compartilhar', 'Por recurso',
     // linha-fix-escala-sem-caixas: os alertas da escala nos avisos da data, no trilho
@@ -85,7 +94,7 @@ const NOVAS = {
     'Onde foram a Demanda, o botão de importar os pedidos e as Janelas de operação?', 'O botão que importava os pedidos da agenda virou Atualizar a escala',
     // G1: as restrições do pedido, de onde abrem, o que mostram (o horário exato da agenda, o tipo e o horário contra as
     // limitações, o INVA de Não escalar com desligado) e a regra que solta o voo agendado
-    'é a gaveta com o que o app lê para encaixar o pedido na escala',
+    'é o painel com o que o app lê para encaixar o pedido na escala', 'ele abre na própria tela, embaixo do pedido escolhido',
     'do aviso da missão que não entrou (no trilho)', 'Usar C152 mesmo assim', 'ficam na lista, desligados',
     'sem as preferências: o app só o escala nele', 'A missão que não entrou tem Restrições, embaixo do aviso',
     'a mesma missão, o mesmo tipo e as mesmas horas', 'Restrições, no editor, abre o que o app lê'],
@@ -138,6 +147,10 @@ const NOVAS = {
   recursos: ['Novo recurso', 'Retirar da frota…', 'Horários de decolagem', 'de 30 em 30 minutos', 'divide as horas do dia',
     'A lista dos recursos fica à esquerda, por categoria', 'um clique no nome da categoria abre o detalhe dela', 'Buscar matrícula', '3 de 27 recursos',
     'desligue Disponível, na linha do recurso', 'Agendar voo no PR-VOB', 'Mostrar inativos', 'o ponto da linha',
+    // linha-fix-polimento-da-tela: a etiqueta amarela ao lado da matrícula
+    'a etiqueta amarela com o triângulo, ao lado da matrícula', 'Perto da revisão',
+    // Revisão do polimento: o número no link Recursos conta as etiquetas
+    'O número no link Recursos, no topo, é o de recursos com a etiqueta amarela',
     'Veja em Recursos se ele está disponível nesta data', 'Exigir também…', 'Quem pode operar',
     // A categoria sem recurso à vista continua na lista (linha-fix-categorias-vazias)
     'A categoria sem recurso à vista (todos inativos, ou nenhum na frota) continua na lista',

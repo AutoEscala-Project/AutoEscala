@@ -1,6 +1,6 @@
 // No celular (390 px): nenhuma aba rola para o lado e os alvos têm 44 px. Os testes de uma tela no celular estão no
 // spec dela.
-import { test, expect, abrirComExemplo, irPara, alvosPequenos, botaoDaAba, larguraDaPagina, paineisQueRolamParaOLado, percorrerTelas } from './fixtures.js';
+import { test, expect, abrirComExemplo, irPara, alvosPequenos, botaoDaAba, botaoDaEscala, larguraDaPagina, paineisQueRolamParaOLado, percorrerTelas } from './fixtures.js';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -28,26 +28,28 @@ test.describe('Celular', () => {
     await percorrerTelas(page, async tela => expect(await alvosPequenos(page), tela).toEqual([]));
   });
 
-  // A linha vira uma faixa que rola para o lado no celular: a tela aberta por um link de dentro de uma tela (o "Abrir o
-  // Processamento" de um aviso; Alunos não tem mais o dele desde o passo A) aparece nela, com a marca da tela aberta à
-  // vista (sem isso, a faixa continuava onde estava, e nenhum link à vista parecia aberto)
-  test('um link de dentro de uma tela traz o Processamento para a parte à vista da faixa da linha', async ({ page }) => {
+  // As navegações viram faixas que rolam para o lado no celular (a do topo e a das etapas, linha-fix-polimento-da-tela): a
+  // tela aberta por um link de dentro de uma tela (o "Abrir o Processamento" de um aviso) aparece nelas, com a marca da tela
+  // aberta à vista (sem isso, a faixa continuava onde estava, e nenhum link à vista parecia aberto)
+  test('um link de dentro de uma tela traz a Escala e o Processamento para a parte à vista das faixas', async ({ page }) => {
     await abrirComExemplo(page);
     await irPara(page, 'alu');
-    const naFaixa = aba => botaoDaAba(page, aba).evaluate(b => {
-      const r = b.getBoundingClientRect(), faixa = b.closest('.linha-corpo').getBoundingClientRect();
+    const naFaixa = link => link.evaluate(b => {
+      const r = b.getBoundingClientRect(), faixa = b.closest('.linha-corpo, .topo-nav-lista').getBoundingClientRect();
       return r.left >= faixa.left - 0.5 && r.right <= faixa.right + 0.5;
     });
-    expect(await naFaixa('alu')).toBe(true);
-    // A faixa rolada até o fim, como depois de tocar num dos últimos links: o Processamento fica fora, à esquerda
-    await page.locator('#linha .linha-corpo').evaluate(faixa => { faixa.scrollLeft = faixa.scrollWidth; });
-    expect(await naFaixa('proc')).toBe(false);
+    expect(await naFaixa(botaoDaAba(page, 'alu'))).toBe(true);
+    // A faixa do topo rolada até o fim, como depois de tocar num dos últimos links: a Escala fica fora, à esquerda
+    await page.locator('#navegacao .topo-nav-lista').evaluate(faixa => { faixa.scrollLeft = faixa.scrollWidth; });
+    expect(await naFaixa(botaoDaEscala(page))).toBe(false);
     // O link como os de dentro das telas (href="#/proc", data-focar), na tela aberta
     await page.locator('#s-alu').evaluate(tela => tela.insertAdjacentHTML('afterbegin', '<a class="btn quiet" href="#/proc" data-focar>Abrir o Processamento</a>'));
     await page.getByRole('link', { name: 'Abrir o Processamento' }).click();
     await expect(page.locator('#s-proc h2')).toBeFocused();
     await expect(botaoDaAba(page, 'proc')).toHaveAttribute('aria-current', 'page');
-    await expect.poll(() => naFaixa('proc')).toBe(true);
+    await expect(botaoDaEscala(page)).toHaveAttribute('aria-current', 'true');
+    await expect.poll(() => naFaixa(botaoDaEscala(page))).toBe(true);
+    await expect.poll(() => naFaixa(botaoDaAba(page, 'proc'))).toBe(true);
     expect(await larguraDaPagina(page)).toBeLessThanOrEqual(390);
   });
 });

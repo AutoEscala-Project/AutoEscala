@@ -2,7 +2,7 @@
 // cursos desligados, o que continua e o que fica guardado (ligar de novo traz tudo de volta). Com elas ligadas, os testes
 // de cada tela (hangar.spec.js, cursos-no-dia.spec.js, agendamento.spec.js, cursos.spec.js e os outros com comHangar ou
 // comProgresso). A prioridade, desligada e ligada: prioridade.spec.js
-import { test, comTodasAsFuncionalidades, expect, irPara, abrirEscala, abrirHistorico, diaSeguinte, entrar, prepararContexto, appPronto, vigiarErros, atualizarAEscala, linhaDoProcessamento, alternarDisponivel, mudarData, trilho, avisosDaData, contagemDosAvisos, contagemDoDia, AMANHA, confirmarAgendamento, refazer, campoDoAluno, textoDoProgresso, abrirRecursos, abrirHangar, ordemNoHangar, itemDoHangar, primeiraDaLista, mostrarAvisos, linhasDosPedidos } from './fixtures.js';
+import { test, comTodasAsFuncionalidades, expect, irPara, abrirEscala, abrirHistorico, diaSeguinte, entrar, prepararContexto, appPronto, vigiarErros, atualizarAEscala, linhaDoProcessamento, alternarDisponivel, mudarData, trilho, avisosDaData, contagemNosAvisos, contagemDoDia, AMANHA, confirmarAgendamento, refazer, campoDoAluno, textoDoProgresso, abrirRecursos, abrirHangar, ordemNoHangar, itemDoHangar, primeiraDaLista, mostrarAvisos, linhasDosPedidos } from './fixtures.js';
 import { FRASES_DAS_FUNCIONALIDADES, FRASES_SEM_AS_FUNCIONALIDADES } from './manual-frases.js';
 import { instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { montarGlossario } from '../../js/glossario.js';
@@ -136,7 +136,7 @@ test.describe('O hangar desligado', () => {
     await abrirEscala(page);
     await expect(page.locator('#tempo-parado > div')).toHaveCount(2);
     await expect(page.locator('#tempo-parado')).not.toContainText('hangar');
-    for (const tela of ['age', 'proc', 'esc', 'apr', 'alu', 'ins', 'rec', 'cur', 'rod', 'bi']) await irPara(page, tela);
+    for (const tela of ['age', 'proc', 'esc', 'apr', 'alu', 'ins', 'rec', 'cur', 'rod', 'analise']) await irPara(page, tela);
     expect(await textoDaPagina(page)).not.toMatch(/hangar/i);
     expect(await page.locator('[aria-label*="hangar" i], [title*="hangar" i]').count()).toBe(0);
     await expect(page.locator('#glossario-hangar')).toHaveCount(0);
@@ -446,7 +446,7 @@ test.describe('Os dois desligados, na linha, no trilho e no endereço', () => {
     await expect(contagemDoDia(page, AMANHA)).toHaveText('2');
     // Os pedidos de antes da aprovação, convertidos neste navegador: aprovados por quem anotou (D1, regra b)
     await expect(avisosDaData(page, '2 pedidos aprovados fora da escala')).toHaveCount(1);
-    await expect(contagemDosAvisos(page)).toBeVisible();
+    await expect(contagemNosAvisos(page)).toBeVisible();
     for (const [nome, alvo] of [['trilho', trilho(page)]]) {
       expect(await dito(alvo), nome).not.toMatch(/hangar|progresso|próxima|aprovado\b|reprovado/i);
     }

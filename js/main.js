@@ -59,7 +59,7 @@ import { dadosPessoaisPendentes } from './views/editor-de-dados-pessoais.js';
 import { rOut } from './views/escala.js';
 import { lerSolicitacoesDaData } from './solicitacoes-da-data.js';
 import { diaAbrindo } from './views/trilho.js';
-import { ligarEndereco, mostrarTela, telaAberta, telaFoiEscolhida, destinoDoHash } from './views/telas.js';
+import { ligarEndereco, ligarAsFaixas, mostrarTela, telaAberta, telaFoiEscolhida, destinoDoHash } from './views/telas.js';
 import { telaDeAbertura, dataDeAbertura } from './telas.js';
 
 // Fechar ou recarregar a página com alterações esperando a conexão, com o programa de um curso ainda sendo gravado, ou com
@@ -81,6 +81,8 @@ window.addEventListener('beforeunload', e => {
   // O endereço: os links #/<tela>, Voltar e Avançar. A tela do endereço aparece já (no modo compartilhado, o login fica por
   // cima dela até a sessão abrir)
   ligarEndereco();
+  // As faixas da navegação que rolam para o lado (no celular): a ponta com mais links esmaece
+  ligarAsFaixas();
   const doEndereco = destinoDoHash(window.location.hash);
   if (doEndereco) mostrarTela(doEndereco.tela, { item: doEndereco.item, nativo: Boolean(doEndereco.nativo), historico: 'nenhum', ler: false });
   // As dicas dos termos e a tela só de consulta do Gestor
