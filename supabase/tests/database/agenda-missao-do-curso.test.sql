@@ -1,5 +1,6 @@
 -- O pedido da agenda com a missão do curso e a confirmação do 7º voo local (a migração
--- 20261127100000_missao_do_curso_e_limite_do_pedido): as colunas, a função de 13 argumentos e as de 11 e de 10, que ficam.
+-- 20261127100000_missao_do_curso_e_limite_do_pedido): as colunas e as regras dela, hoje na função de 16 argumentos (a de
+-- 13 e as de 11 e de 10 saíram no passo I, a migração #5).
 -- Cada caso de test/helpers/casos-da-agenda.js é uma verificação daqui, com o nome do caso na descrição
 -- (test/unit/espelho-do-banco.test.js confere), partindo do curso ZZ1 e da agenda com os voos locais do caso às 08:20.
 -- Roda dentro de uma transação desfeita no final.
@@ -7,7 +8,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(36);
+select plan(35);
 
 delete from public.solicitacoes;
 insert into auth.users (id, email, created_at, updated_at) values
@@ -38,12 +39,12 @@ create function pg_temp.d()
 -- coordenação não registra num domingo nem numa data que já passou, e o current_date do servidor (UTC) pode ser um domingo
 create function pg_temp.fechada() returns date language sql as $$
   select (now() at time zone 'America/Sao_Paulo')::date + case when extract(isodow from (now() at time zone 'America/Sao_Paulo')::date) = 7 then 1 else 0 end $$;
--- Um pedido pela função de 13 argumentos, como o app mandava antes do passo D1 (desde ele, um atalho da de 16)
+-- Um pedido pela função de 16 argumentos, sem a 2ª preferência, sem aprovar e sem a lista de espera
 create function pg_temp.registrar(p_missao text, p_recurso text, p_horario text default '08:20', p_horas numeric default 1,
   p_missao_do_curso uuid default null, p_confirmar boolean default false, p_aluno integer default 1000)
   returns bigint language sql as $$
   select public.registrar_solicitacao(pg_temp.d(), p_aluno, 'Aluno de teste', p_missao, 'horario', p_horario, p_horas, 'Maria', null, false,
-    p_recurso, p_missao_do_curso, p_confirmar)
+    p_recurso, p_missao_do_curso, p_confirmar, null, false, false)
 $$;
 -- O código e a dica da recusa ("22023 recurso"; só o código quando não há dica), ou "sem erro". Nada fica gravado
 create function pg_temp.erro(p_sql text)
@@ -74,33 +75,31 @@ select has_column('public', 'solicitacoes', 'missao_do_curso', 'a agenda guarda 
 select has_column('public', 'solicitacoes', 'limite_confirmado_por', 'a agenda guarda quem confirmou o 7º voo local');
 select has_column('public', 'solicitacoes', 'limite_confirmado_em', 'a agenda guarda quando o 7º voo local foi confirmado');
 select has_function('public', 'registrar_solicitacao',
+  array['date', 'integer', 'text', 'text', 'text', 'text', 'numeric', 'text', 'text', 'boolean', 'text', 'uuid', 'boolean', 'text', 'boolean', 'boolean'],
+  'a função de 16 argumentos, com a missão do curso e a confirmação');
+select hasnt_function('public', 'registrar_solicitacao',
   array['date', 'integer', 'text', 'text', 'text', 'text', 'numeric', 'text', 'text', 'boolean', 'text', 'uuid', 'boolean'],
-  'a função nova, com a missão do curso e a confirmação');
-select has_function('public', 'registrar_solicitacao', array['date', 'integer', 'text', 'text', 'text', 'text', 'numeric', 'text', 'text', 'boolean', 'text'],
-  'a função de 11 argumentos continua');
-select has_function('public', 'registrar_solicitacao', array['date', 'integer', 'text', 'text', 'text', 'text', 'numeric', 'text', 'text', 'boolean'],
-  'a função de 10 argumentos continua');
-select ok(not has_function_privilege('anon', 'public.registrar_solicitacao(date, integer, text, text, text, text, numeric, text, text, boolean, text, uuid, boolean)', 'execute'),
-  'o anônimo não chama a função nova');
-select ok(has_function_privilege('authenticated', 'public.registrar_solicitacao(date, integer, text, text, text, text, numeric, text, text, boolean, text, uuid, boolean)', 'execute'),
-  'quem está conectado chama a função nova');
-select ok((select prosecdef from pg_proc where oid = 'public.registrar_solicitacao(date, integer, text, text, text, text, numeric, text, text, boolean, text, uuid, boolean)'::regprocedure),
-  'a função nova é security definer');
-select is((select proconfig from pg_proc where oid = 'public.registrar_solicitacao(date, integer, text, text, text, text, numeric, text, text, boolean, text, uuid, boolean)'::regprocedure),
+  'a função de 13 argumentos saiu');
+select ok(not has_function_privilege('anon', 'public.registrar_solicitacao(date, integer, text, text, text, text, numeric, text, text, boolean, text, uuid, boolean, text, boolean, boolean)', 'execute'),
+  'o anônimo não chama a função de 16 argumentos');
+select ok(has_function_privilege('authenticated', 'public.registrar_solicitacao(date, integer, text, text, text, text, numeric, text, text, boolean, text, uuid, boolean, text, boolean, boolean)', 'execute'),
+  'quem está conectado chama a função de 16 argumentos');
+select ok((select prosecdef from pg_proc where oid = 'public.registrar_solicitacao(date, integer, text, text, text, text, numeric, text, text, boolean, text, uuid, boolean, text, boolean, boolean)'::regprocedure),
+  'a função de 16 argumentos é security definer');
+select is((select proconfig from pg_proc where oid = 'public.registrar_solicitacao(date, integer, text, text, text, text, numeric, text, text, boolean, text, uuid, boolean, text, boolean, boolean)'::regprocedure),
   array['search_path=""'], 'com o search_path vazio');
 select ok(has_column_privilege('authenticated', 'public.solicitacoes', 'missao_do_curso', 'select'), 'quem lê a agenda lê a missão do curso');
 
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-d400-000000000001","role":"authenticated"}', true);
 
--- Com as três funções, a chamada pelos nomes acha uma só: os 11 nomes, a de 11 (que não confere o horário do Voo Solo),
--- e os 10, a de 10
-select lives_ok($$ select public.registrar_solicitacao(p_data => pg_temp.d(), p_aluno => 4001, p_aluno_nome => 'Aluno', p_missao => 'Voo Solo',
+-- Sem as de 11 e de 10, a chamada pelos nomes delas (a das abas do app de antes) não acha nenhuma função
+select throws_ok($$ select public.registrar_solicitacao(p_data => pg_temp.d(), p_aluno => 4001, p_aluno_nome => 'Aluno', p_missao => 'Voo Solo',
   p_janela => 'horario', p_horario => '12:40', p_horas => 1, p_registrado_por => 'Maria', p_observacao => null, p_excecao => false, p_recurso => 'C152') $$,
-  'a chamada pelos 11 nomes acha a função de 11, com as três instaladas');
-select lives_ok($$ select public.registrar_solicitacao(p_data => pg_temp.d(), p_aluno => 4002, p_aluno_nome => 'Aluno', p_missao => 'Navegação',
+  '42883', null, 'a chamada pelos 11 nomes não acha nenhuma função');
+select throws_ok($$ select public.registrar_solicitacao(p_data => pg_temp.d(), p_aluno => 4002, p_aluno_nome => 'Aluno', p_missao => 'Navegação',
   p_janela => 'horario', p_horario => '12:40', p_horas => 1, p_registrado_por => 'Maria', p_observacao => null, p_excecao => false) $$,
-  'a chamada pelos 10 nomes acha a função de 10, com as três instaladas');
+  '42883', null, 'a chamada pelos 10 nomes não acha nenhuma função');
 
 -- O recurso
 select is(pg_temp.erro($$ select pg_temp.registrar('Navegação', null) $$), '22023 recurso', 'sem recurso: recusado (recurso)');
@@ -151,9 +150,9 @@ select results_eq($$ select * from pg_temp.guardado(3009) $$, $$ values (1::nume
 -- O prazo e quem pode continuam: a exceção é do operador; o gestor não registra
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-d400-000000000002","role":"authenticated"}', true);
 select lives_ok($$ select public.registrar_solicitacao(pg_temp.fechada(), 5000, 'Aluno', 'Navegação', 'horario', '07:30', 3, 'Coordenação', null, true,
-  'PA-34', '00000000-0000-4000-9102-000000000001', false) $$, 'o operador registra pela exceção da coordenação, com a missão do curso');
+  'PA-34', '00000000-0000-4000-9102-000000000001', false, null, false, false) $$, 'o operador registra pela exceção da coordenação, com a missão do curso');
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-d400-000000000003","role":"authenticated"}', true);
-select is(pg_temp.erro($$ select pg_temp.registrar('Navegação', 'C152', '08:20', 1, null, false, 5001) $$), '42501', 'o gestor não registra pela função nova');
+select is(pg_temp.erro($$ select pg_temp.registrar('Navegação', 'C152', '08:20', 1, null, false, 5001) $$), '42501', 'o gestor não registra');
 
 select * from finish();
 rollback;

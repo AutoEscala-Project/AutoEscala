@@ -118,10 +118,8 @@ npm run test:e2e       # aplicação no navegador (Playwright)
   fica sem eles, e rodar de novo grava só as que faltam). O script recusa a produção antes de qualquer consulta.
 - O ensaio da Onda 3 (o item 9 da lista dela, no plano): `node scripts/reiniciar-ensaio-previa.mjs` apaga as datas do
   ensaio (2098: os dias, os pedidos e o Histórico delas) e nada mais (o formato do cadastro e das outras datas fica como
-  está; o `--ref`, se dado, só aceita o da prévia); numa repetição, depois da semeadura e dos CSVs, `--converter` chama a regra (a) da migração do
-  G2 e não apaga nada. A regra (a) vale para o banco da prévia inteiro, não só para 2098: aprova todo pedido aguardando de
-  qualquer data que esteja em `importadas` (numa data passada, todos; de hoje em diante, os que um registro da data leva).
-  `SECO=1` só mostra. Recusa a produção, e qualquer projeto que não seja o da prévia, antes de qualquer consulta.
+  está; o `--ref`, se dado, só aceita o da prévia). O `--converter` (a regra (a) da migração do G2 de novo) saiu com a
+  conversão, que a migração #5 tira do banco: pedido, é recusado sem nenhuma consulta. `SECO=1` só mostra. Recusa a produção, e qualquer projeto que não seja o da prévia, antes de qualquer consulta.
 - Os testes do banco que tocam a agenda (`agenda*.test.sql`, `contas.test.sql`, `painel.test.sql`) contam os dias pelo
   horário de São Paulo: o `current_date` do servidor é o de UTC, e um pedido num domingo ou numa data que já passou é
   recusado mesmo pela exceção da coordenação.
@@ -209,7 +207,7 @@ de 10 argumentos ficam como estavam, para as abas abertas do app de antes. As re
 **A ordem:** a migração na prévia (`supabase db push --remote`) com `npm run test:db`, e só então o merge: o app novo só
 chama a função de 13 argumentos, e não tenta outra quando o servidor não a tem (o pedido não é registrado, e o app diz que
 não foi possível registrar). Ela só acrescenta: o app no ar continua igual com ela. Depois, com nenhuma aba de antes aberta,
-outra migração pode tirar as funções de 10 e de 11 argumentos.
+outra migração pode tirar as funções de 10 e de 11 argumentos: a #5 (abaixo) tira as de 10, 11 e 13.
 
 ## A aprovação dos pedidos da agenda (o passo D1)
 
@@ -219,7 +217,9 @@ cancelado, tirada das colunas (sem coluna de situação). Ela acrescenta sete co
 última retirada da aprovação; aprovado ou retirado, nunca os dois) e `horario2`, a 2ª preferência: outro horário exato, só
 no pedido num horário específico e diferente do 1º (o pedido é um horário exato: não há disponibilidade).
 
-As funções (todas `security definer` com o `search_path` vazio, menos a contagem; só quem está conectado as chama):
+As funções (todas `security definer` com o `search_path` vazio, menos a contagem; só quem está conectado as chama). A
+migração `20261130100000_agenda_sem_a_versao_anterior.sql` (#5, o passo I, aplicada só depois do lançamento: veja
+`docs/LANCAMENTO.md`) tira os atalhos de 13, 11 e 10 argumentos e a conversão; ficam a de 16 e a interna:
 
 - `registrar_solicitacao` de 16 argumentos (a de 13 com `p_horario2`, `p_aprovar` e `p_esperar`, nenhum com valor padrão),
   a que o app chama. As de 13, 11 e 10 argumentos ficam como atalhos para as abas abertas do app de antes, e as quatro
@@ -245,7 +245,7 @@ As funções (todas `security definer` com o `search_path` vazio, menos a contag
 - `aprovar_solicitacoes_de_antes_da_aprovacao(dos_operadores)`, interna: a conversão dos pedidos de antes, que a migração
   roda uma vez (com `true`) e a do passo G2, `20261129100100_importados_ja_aprovados.sql`, de novo (com `false`: o que
   uma aba de antes do D2 importou depois do D1 e ainda aguarda; os casos em `test/helpers/casos-dos-importados.js`, no
-  pgTAP `importados-ja-aprovados.test.sql`, que a roda duas vezes, e no modo local). Aprova o que a importação levou para o dia (numa
+  pgTAP `importados-ja-aprovados.test.sql`, que a roda duas vezes e saiu com ela na migração #5, e no modo local). Aprova o que a importação levou para o dia (numa
   data que já passou, todo id em `importadas`; de hoje em diante, só o que um registro da data ainda leva, voando ou não:
   "importação anterior") e, só com `true`, o que um operador ou administrador registrou de hoje em diante sem ter sido
   importado. Nunca o cancelado nem o de aprovação retirada; rodar de novo não muda nada.
