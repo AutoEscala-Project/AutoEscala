@@ -477,7 +477,7 @@ describe('O banco espelha o app: a agenda sem a versão anterior (a migração #
   ];
   const assinatura = ([nome, tipos]) => `${nome}(${tipos.join(', ')})`;
   const D1 = ler('supabase/migrations/20261129100000_aprovacao_dos_pedidos.sql');
-  const MIGRACAO_5 = ler('supabase/migrations/20261130100000_agenda_sem_a_versao_anterior.sql');
+  const MIGRACAO_5 = ler('supabase/migrations/20261201200000_agenda_sem_a_versao_anterior.sql');
   const PASTA = 'supabase/tests/database';
   const TESTES = Object.fromEntries(readdirSync(new URL(`../../${PASTA}/`, import.meta.url)).filter(n => n.endsWith('.test.sql')).map(n => [n, ler(`${PASTA}/${n}`)]));
 

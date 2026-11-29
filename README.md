@@ -218,7 +218,7 @@ cancelado, tirada das colunas (sem coluna de situação). Ela acrescenta sete co
 no pedido num horário específico e diferente do 1º (o pedido é um horário exato: não há disponibilidade).
 
 As funções (todas `security definer` com o `search_path` vazio, menos a contagem; só quem está conectado as chama). A
-migração `20261130100000_agenda_sem_a_versao_anterior.sql` (#5, o passo I, aplicada só depois do lançamento: veja
+migração `20261201200000_agenda_sem_a_versao_anterior.sql` (#5, o passo I, aplicada só depois do lançamento: veja
 `docs/LANCAMENTO.md`) tira os atalhos de 13, 11 e 10 argumentos e a conversão; ficam a de 16 e a interna:
 
 - `registrar_solicitacao` de 16 argumentos (a de 13 com `p_horario2`, `p_aprovar` e `p_esperar`, nenhum com valor padrão),

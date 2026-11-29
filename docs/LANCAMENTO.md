@@ -523,7 +523,7 @@ fecha o intervalo é a trava do formato depois da varredura.
 
 ## Depois do lançamento: a migração #5
 
-`20261130100000_agenda_sem_a_versao_anterior.sql` (o passo I, o PR `linha-i-migracao`) tira do banco as funções de 13,
+`20261201200000_agenda_sem_a_versao_anterior.sql` (o passo I, o PR `linha-i-migracao`) tira do banco as funções de 13,
 11 e 10 argumentos do `registrar_solicitacao` (os atalhos das abas da v1) e a conversão
 `aprovar_solicitacoes_de_antes_da_aprovacao(boolean)`. **Nunca no mesmo push das seis de hoje.** Ela só vai quando:
 
@@ -536,7 +536,7 @@ Os passos, na prévia primeiro (o Claude aplica; o Pedro, na produção):
 
 ```sh
 supabase migration list --remote=<ref>      # a última no remoto: 20261129200000
-supabase db push --dry-run --remote=<ref>   # exatamente uma: 20261130100000_agenda_sem_a_versao_anterior.sql
+supabase db push --dry-run --remote=<ref>   # exatamente uma: 20261201200000_agenda_sem_a_versao_anterior.sql
 supabase db push --remote=<ref>
 npm run test:db                             # na prévia, com o pgTAP da migração
 ```
