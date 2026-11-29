@@ -171,9 +171,7 @@ function usosInternos(arvore, nome) {
 // Um módulo puro que chega num PR antes da tela que o usa (um PR pequeno, revisado sozinho): enquanto estiver aqui, o que
 // só os testes ou só o próprio módulo usam não conta, mas o que ninguém usa conta. A lista se esvazia no PR da tela: um
 // módulo aqui que o app já usa inteiro é um erro (tire-o da lista). Chave: o caminho a partir da raiz; valor: o PR que o usa
-const A_ESPERA_DA_TELA = new Map([
-  ['js/valor.js', 'a Análise com o custo (#116, PR 4)'],
-]);
+const A_ESPERA_DA_TELA = new Map();
 const esperando = new Map([...A_ESPERA_DA_TELA.keys()].map(m => [m, 0]));
 
 const problemas = [];

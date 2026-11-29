@@ -23,8 +23,9 @@
    e INVA, o que fica fora e o painel "Valores por hora". As tabelas cabem na largura (sem a largura mínima das outras);
    no celular, cada linha vira um cartão, com o nome da coluna (data-r) ao lado do valor */
 table.valor-tabela { min-width: 0; }
-.valor-tabela td { text-align: right; }
-.valor-tabela td:first-of-type, .valor-digitar td { text-align: left; }
+.valor-tabela td, .valor-tabela thead th:not(:first-child) { text-align: right; }
+.valor-digitar td, .valor-digitar thead th:not(:first-child) { text-align: left; }
+.valor .nota { margin: 8px 0 0; color: var(--mu); font-size: 13px; }
 .valor-tabela tbody th { font: 600 14px 'Barlow', sans-serif; letter-spacing: normal; text-align: left; background: none; color: var(--ink); position: static; border-bottom: 0; border-top: 1px solid var(--ln); }
 .valor-tabela th small, .valor-tabela td small { color: var(--mu); font-weight: 400; }
 .valor-tabela tr.valor-total > * { font-weight: 700; border-top: 2px solid var(--ln2); }
@@ -45,6 +46,7 @@ table.valor-tabela { min-width: 0; }
   .valor-tabela tbody th { display: block; padding: 0 0 4px; border: 0; }
   .valor-tabela td, .valor-digitar td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 3px 0; border: 0; text-align: right; }
   .valor-tabela td::before { content: attr(data-r); color: var(--mu); text-align: left; }
+  .valor-tabela td:empty { display: none; }
   .valor-tabela tr.valor-total > * { border: 0; }
   .valor-campo[type="text"] { width: 8em; }
 }

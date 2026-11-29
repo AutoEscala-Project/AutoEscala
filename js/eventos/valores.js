@@ -1,10 +1,17 @@
-// O dinheiro da Análise (js/views/valores.js, com a funcionalidade 'valores'): o painel "Valores por hora" (digitar,
-// acrescentar um valor próprio de INVA, salvar, ver os anteriores) e a leitura ao abrir a Análise. Importado por
+// O dinheiro da Análise (js/views/valores.js, com a funcionalidade 'valores'): o mês da conta (anterior e seguinte), o
+// painel "Valores por hora" (digitar, acrescentar um valor próprio de INVA, salvar, ver os anteriores) e a leitura ao abrir
+// a Análise. Importado por
 // js/eventos/bi.js, o módulo da tela (js/main.js é congelado). Os eventos ficam no documento: com a funcionalidade
 // desligada, o bloco #valores sai da página e nada daqui acontece
-import { acrescentarValorProprio, alternarAnteriores, carregarValores, digitarValor, podeVerValores, salvarValores } from '../views/valores.js';
+import { acrescentarValorProprio, alternarAnteriores, carregarValores, digitarValor, mudarMesDaConta, podeVerValores, salvarValores } from '../views/valores.js';
 
 const doPainel = e => e.target instanceof Element && e.target.closest('#valores-painel');
+
+// O mês da conta: o anterior e o seguinte (o seguinte, até o de hoje)
+document.addEventListener('click', e => {
+  const botao = e.target instanceof Element && e.target.closest('#valor-mes-anterior, #valor-mes-seguinte');
+  if (botao && !botao.disabled) mudarMesDaConta(botao.id === 'valor-mes-anterior' ? -1 : 1, botao.id);
+});
 
 // O que é digitado fica guardado até salvar (o campo de reais e a data; o Encerrar trava o campo de reais da linha)
 document.addEventListener('input', e => {
