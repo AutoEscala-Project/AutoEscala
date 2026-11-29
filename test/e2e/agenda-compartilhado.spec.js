@@ -2,7 +2,7 @@
 // Operador usa a exceção da coordenação e o Gestor só consulta. O servidor falso aplica o mesmo prazo do banco.
 import { test, expect, entrar, preencherLogin, irPara, abrirMenuDaConta, AMANHA, URL_APP, botaoDaAba, campoDaAgenda, dataAberta, diaSeguinte, escolherNoCalendario, registrarPedido, contagemDoDia, prepararContexto, vigiarErros, atualizarAEscala, botaoAtualizarAEscala, avisoDoProcessamento, situacaoNoProcessamento, rotuloDaData, rotulosDasAbas,
   missaoDoCursoNaAgenda, enviarDaAgenda, estadoDoFormulario, linhasDosPedidos, linhaDaLista, grupoDosPedidos, aprovarNaLinha, botaoDosPedidos, escolherPedido, campoDoDetalhe,
-  acaoDoPedido, detalheDoPedido, avisoDosPedidos, abrirHistorico, abrirOTrilho, diaDoCalendario, aguardandoEmOutrasDatas } from './fixtures.js';
+  acaoDoPedido, detalheDoPedido, avisoDosPedidos, abrirHistorico, abrirOTrilho, diaDoCalendario, aguardandoEmOutrasDatas, appPronto, AGORA } from './fixtures.js';
 import { instalarSupabaseFalso, criarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { semAprovarNaDataAberta, semAprovarEmOutraData, SABADO_AO_MEIO_DIA } from './telas/pedido-sem-aprovar.js';
 import { estadoSintetico } from '../helpers/estado.js';
@@ -499,7 +499,7 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     await irPara(page, 'age');
     servidor.perderRespostas('registrar_solicitacao');
     await registrarPedido(page, { aluno: 'Aluno 1001', horario: '14:30', por: 'Coordenação' });
-    await expect(page.locator('#toast-box')).toContainText('A resposta do servidor não chegou, mas o pedido já estava registrado: não foi registrado de novo.');
+    await expect(page.locator('#toast-box')).toContainText('A resposta do servidor não chegou, mas o pedido foi registrado (conferido na lista de pedidos).');
     await expect(page.locator('#toast-box')).toContainText('Aluno 1001');
     await expect(campoDaAgenda(page, 'erro')).toHaveText('');
     expect(doAluno()).toHaveLength(1);
@@ -514,6 +514,46 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     await expect(page.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: Aluno 1001/);
     expect(doAluno()).toHaveLength(2);
     expect(erros).toEqual([]);
+    await contexto.close();
+  });
+
+  // D5, revisão: a lista dos pedidos da data que esta aba tem pode ser de antes (a vigia lê a cada minuto). O mesmo pedido,
+  // registrado por outra aba (a mesma conta, a mesma pessoa) antes do clique e que esta aba não leu, não é o pedido sem
+  // resposta: registrado antes do clique (pelo relógio do servidor), ele pode ser de antes, e o app não diz que registrou;
+  // o aviso pede para conferir a lista, que é lida de novo
+  test('a resposta perdida depois do mesmo pedido de outra aba, que esta não leu: o app não diz que registrou e pede para conferir a lista', async ({ browser }) => {
+    const contexto = await browser.newContext({ baseURL: test.info().project.use.baseURL, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
+    await prepararContexto(contexto);
+    const servidor = await instalarSupabaseFalso(contexto, comAlunos());
+    const page = await contexto.newPage();
+    const erros = vigiarErros(page, { ignorar: [/ERR_CONNECTION_RESET/, /Failed to fetch/] });
+    const doAluno = () => servidor.solicitacoes.filter(p => p.aluno === 1001 && !p.cancelada_em);
+    await entrar(page, CONTAS.operador);
+    await irPara(page, 'age');
+    // A outra aba (a mesma sessão) registra o pedido; esta ainda não o leu
+    const outra = await contexto.newPage();
+    const errosDaOutra = vigiarErros(outra);
+    await outra.goto(URL_APP);
+    await appPronto(outra);
+    await irPara(outra, 'age');
+    await registrarPedido(outra, { aluno: 'Aluno 1001', horario: '14:30', por: 'Coordenação' });
+    await expect(outra.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: Aluno 1001/);
+    expect(doAluno()).toHaveLength(1);
+    await expect(linhaDaLista(page, doAluno()[0].id)).toHaveCount(0);
+
+    // Um minuto depois, nesta aba, o mesmo pedido, e a conexão cai antes de chegar ao servidor
+    const depois = new Date(AGORA).getTime() + 60000;
+    await contexto.clock.setFixedTime(depois);
+    servidor.acertarRelogio(depois);
+    await page.route('**/rest/v1/rpc/registrar_solicitacao', rota => rota.abort('connectionreset'));
+    await registrarPedido(page, { aluno: 'Aluno 1001', horario: '14:30', por: 'Coordenação' });
+    await expect(campoDaAgenda(page, 'erro')).toHaveText('Sem resposta do servidor: não se sabe se o pedido foi registrado. Verifique a conexão e confira a lista de pedidos antes de registrar de novo.');
+    await expect(page.locator('#toast-box')).not.toContainText('o pedido foi registrado');
+    expect(doAluno()).toHaveLength(1);
+    // A lista, lida de novo, mostra o pedido da outra aba
+    await expect(linhaDaLista(page, doAluno()[0].id)).toBeVisible();
+    expect(erros).toEqual([]);
+    expect(errosDaOutra).toEqual([]);
     await contexto.close();
   });
 

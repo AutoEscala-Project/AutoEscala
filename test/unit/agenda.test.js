@@ -441,7 +441,7 @@ describe('Os pedidos em dia (D3)', () => {
 // servidor fora: sem o código de uma recusa) e acha o pedido igual que esta conta acabou de registrar; e confere o pedido
 // igual que já está na data antes de registrar outro (o aviso e a confirmação)
 describe('O registro sem resposta e o pedido igual (D5)', async () => {
-  const { resultadoIncerto, mesmoPedido, registradoSemResposta } = await import('../../js/agenda.js');
+  const { resultadoIncerto, mesmoPedido, registradoSemResposta, registradoDepoisDoClique } = await import('../../js/agenda.js');
   const pedido = { aluno: 1031, data: '2026-11-11', missao: 'Voo Local', recurso: 'C152', horario: '14:30', horario2: null, missaoDoCurso: null, registrado_por: 'Coordenação' };
   const linha = (id, extra = {}) => ({
     id, data: '2026-11-11', aluno: 1031, aluno_nome: 'Aluno 1031', missao: 'Voo Local', janela: 'horario', horario: '14:30', horario2: null, horas: 1, recurso: 'C152',
@@ -477,5 +477,16 @@ describe('O registro sem resposta e o pedido igual (D5)', async () => {
     assert.equal(registradoSemResposta([linha(7, { conta: null })], pedido, { ...opcoes, conta: null }).id, 7);
     // Dois: o mais recente
     assert.equal(registradoSemResposta([linha(7), linha(8, { registrado_em: '2026-11-10T15:00:40.000Z' })], pedido, opcoes).id, 8);
+  });
+
+  // Revisão: a lista de antes do clique é a que a aba tinha (a vigia lê a cada minuto), e o mesmo pedido registrado por outra
+  // aba antes pode não estar nela. Só o registrado desde o clique (pelo relógio do servidor, com 10 s para a diferença dos
+  // relógios) é certamente o do clique; o da folga de minutos do relógio pode ser de antes, e o app pede para conferir a lista
+  it('o registrado desde o clique (10 s de folga) é o do clique; o da folga de minutos do relógio não é certo', () => {
+    assert.equal(registradoDepoisDoClique(linha(7), desde), true);
+    assert.equal(registradoDepoisDoClique(linha(7, { registrado_em: desde.toISOString() }), desde), true);
+    assert.equal(registradoDepoisDoClique(linha(7, { registrado_em: '2026-11-10T14:59:50.000Z' }), desde), true);
+    assert.equal(registradoDepoisDoClique(linha(7, { registrado_em: '2026-11-10T14:59:49.000Z' }), desde), false);
+    assert.equal(registradoDepoisDoClique(linha(7, { registrado_em: '2026-11-10T14:56:00.000Z' }), desde), false);
   });
 });
