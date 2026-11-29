@@ -12,13 +12,17 @@ import { documentosAtuais } from '../supabase-falso.js';
 import { estadoSintetico } from '../../helpers/estado.js';
 import { comExemplo } from '../../helpers/exemplo.js';
 import { juntar } from '../../../js/dias.js';
-import { runAllocationEngine } from '../../../js/engine.js';
+import { montarComOAlmoco, runAllocationEngine } from '../../../js/engine.js';
 
 // Os testes de fumaça percorrem um dia inteiro: o dobro do tempo padrão de cada teste
 test.describe.configure({ timeout: 60_000 });
 
 // Os orçamentos, em ms (as medidas locais ficam bem abaixo; ver o corpo do PR)
 const ORCAMENTO = { atualizar: 4000, motorFora: 1500, tela: 2500, aprovar: 3000, tarefaMaisLonga: 2000, abrir: 6000 };
+
+// As vezes que a busca do almoço monta a escala do dia de 60 pedidos: o trabalho do motor, que não depende da máquina (hoje
+// são 115; a folga do tempo no CI esconde o motor que trabalha o dobro)
+const MONTAGENS = 120;
 
 test('carga: 60 pedidos no modo compartilhado: o tempo do motor e a resposta da página cabem no orçamento', async ({ browser }) => {
   test.setTimeout(90_000);
@@ -38,6 +42,11 @@ test('carga: 60 pedidos no modo compartilhado: o tempo do motor e a resposta da 
   await medir('telaEscala', () => abrirEscala(o));
   const voos = await lerVoos(o);
   expect(voos.length).toBeGreaterThanOrEqual(50);
+  // Antes de aprovar: na data aprovada, o motor só confere os fixos
+  const paraAprovar = juntar(await fonte.cadastro(), await fonte.dia());
+  const inicio = performance.now();
+  const { montagens } = montarComOAlmoco(paraAprovar);
+  Object.assign(medidas, { montagens, motorAntesDeAprovar: Math.round(performance.now() - inicio) });
   await conferirInvariantes(o, fonte);
   for (const aba of ['age', 'proc', 'ins', 'rec', 'alu']) await medir(`tela-${aba}`, () => irPara(o, aba));
   await abrirEscala(o);
@@ -55,6 +64,7 @@ test('carga: 60 pedidos no modo compartilhado: o tempo do motor e a resposta da 
   test.info().annotations.push({ type: 'medidas', description: JSON.stringify(medidas) });
   console.log('carga (60 pedidos):', JSON.stringify(medidas));
   expect(medidas.atualizar, '"Atualizar a escala" com 60 pedidos').toBeLessThan(ORCAMENTO.atualizar);
+  expect(medidas.montagens, 'as montagens da busca do almoço').toBeLessThanOrEqual(MONTAGENS);
   expect(medidas.motorFora, 'o motor no dia de 60 pedidos').toBeLessThan(ORCAMENTO.motorFora);
   expect(medidas.aprovar, 'aprovar a data').toBeLessThan(ORCAMENTO.aprovar);
   for (const [nome, ms] of Object.entries(medidas).filter(([n]) => n.startsWith('tela'))) expect(ms, `abrir ${nome}`).toBeLessThan(ORCAMENTO.tela);
