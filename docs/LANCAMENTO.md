@@ -121,7 +121,7 @@ migrações da produção e dados no formato da v1 (e de novo depois das cinco m
 - [ ] O `npm run test:db` das cinco migrações na prévia já está registrado verde (issues #80, #67, #71, #77 e #81:
   626/626). Nada a refazer.
 - [ ] O `npm run test:db` com a sexta (`exportacoes.test.sql`, as planilhas temporárias) aplicada na prévia, verde e
-  registrado na issue dela (#___).
+  registrado no PR #126 (666/666, 29/11).
 - [ ] O Excel na prévia (Aprovar › Excel, com uma conta de Operador): a aba nova abre com a planilha, **Baixar** salva
   `escala-acpm-<data>.xlsx`, e **Copiar link** abre a mesma planilha numa janela anônima (sem entrar).
 
