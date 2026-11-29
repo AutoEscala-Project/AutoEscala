@@ -18,13 +18,13 @@
 .tabela-escala .nw { white-space: nowrap; }
 .tabela-escala .perto { color: var(--wa); font-weight: 700; }
 /* Status discreto quando confirmado; colorido só nas exceções */
-.tabela-escala .st-sel.st-Confirmado { border-color: transparent; color: var(--mu); background: transparent; }
+.tabela-escala .st-sel.st-Confirmado { border-color: transparent; color: var(--mu); background-color: transparent; }
 .tabela-escala tr:hover .st-sel.st-Confirmado, .tabela-escala .st-sel.st-Confirmado:focus { border-color: var(--ln2); }
-.tabela-escala .st-sel.st-EmVoo { background: var(--info-bg); }
-.tabela-escala .st-sel.st-Pousou { background: var(--ok-bg); }
-.tabela-escala .st-sel.st-Pendente { background: var(--neutro-bg); }
-.tabela-escala .st-sel.st-Atrasado { background: var(--wa-bg); }
-.tabela-escala .st-sel.st-Cancelado { background: var(--er-bg); }
+.tabela-escala .st-sel.st-EmVoo { background-color: var(--info-bg); }
+.tabela-escala .st-sel.st-Pousou { background-color: var(--ok-bg); }
+.tabela-escala .st-sel.st-Pendente { background-color: var(--neutro-bg); }
+.tabela-escala .st-sel.st-Atrasado { background-color: var(--wa-bg); }
+.tabela-escala .st-sel.st-Cancelado { background-color: var(--er-bg); }
 /* O instrutor do voo: o nome, como texto, é o botão que troca; o escolhido pelo operador fica em destaque */
 .ins-btn { font: inherit; color: inherit; background: none; border: 1px dashed transparent; border-radius: 4px; padding: 1px 4px; margin: -2px -5px; cursor: pointer; }
 .ins-btn:hover, .ins-btn:focus-visible { border-color: var(--ln2); }
@@ -161,14 +161,17 @@ button.st-detalhe:hover { color: var(--ink); }
   border-top: 1px solid var(--ln2);
 }
 .resultado { display: flex; align-items: center; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
-.res-sel { font-size: 13px; padding: 2px 4px; }
+/* A seta da lista na cor do resultado (css/base.css) */
+.res-sel { font-size: 13px; padding: 2px var(--ctl-seta-px) 2px 4px; --seta-cor: currentColor; }
 .res-sel.res-aprovado, .res.res-aprovado { color: var(--ok); font-weight: 600; }
 .res-sel.res-reprovado, .res.res-reprovado { color: var(--er); font-weight: 600; }
-/* Status Operacional do Voo */
+/* Status Operacional do Voo: a seta da lista na cor do status (css/base.css); o fundo de cada status (.tabela-escala, no
+   alto), em background-color, que não apaga a seta */
 .st-sel {
   font: 600 13px 'Barlow', sans-serif;
-  padding: 2px 6px;
+  padding: 2px var(--ctl-seta-px) 2px 6px;
   border-radius: 6px;
+  --seta-cor: currentColor;
 }
 .st-Confirmado { border-color: var(--ok); color: var(--ok); }
 .st-EmVoo { border-color: var(--fly); color: var(--fly); }

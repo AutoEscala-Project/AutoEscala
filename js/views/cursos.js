@@ -172,8 +172,8 @@ function exigeDaMissao(m, abertas) {
 
 // Uma missão da fase, para quem muda: o número na fase, o código (travado com resultados ou com a Demanda da data aberta
 // levando o código, com o cadeado e o motivo), o nome, o tipo de missão, o recurso, as horas, quando voar (com a caixa
-// "Depois de…"), as marcas e os botões (subir, descer, tirar) com a fase dela. onde: "do PP" (o curso com uma fase só)
-// ou "da Fase 6"
+// "Depois de…"), as marcas e os botões (subir e descer, a fase dela e tirar, na ordem do Tab: o X fica no canto de cima, à
+// direita). onde: "do PP" (o curso com uma fase só) ou "da Fase 6"
 function linhaQueEdita(curso, fase, m, i, total, fases, onde, abertas) {
   const ground = Boolean(MIS[m.mis].isGround), trava = travaDoCodigo(curso.sigla, m), codigo = esc(m.codigo);
   const botao = (act, texto, desligado) => `<button type="button" class="x" data-act="${act}" aria-label="${esc(rotuloDoBotao(act, curso.sigla, m))}"${desligado ? ' disabled' : ''}>${texto}</button>`;
@@ -188,8 +188,8 @@ function linhaQueEdita(curso, fase, m, i, total, fases, onde, abertas) {
     <td class="c-eq"><select data-cf="eq" aria-label="Recurso de ${codigo}"${ground ? ' disabled' : ''}>${opcoesDoRecurso(m)}</select></td>
     <td class="c-nb"><input type="number" class="duracao" data-cf="nb" min="0.1" max="${DURACAO_MAXIMA_H}" step="0.1" inputmode="decimal" value="${esc(m.nb)}" aria-label="Horas de ${codigo}"${ground ? ' disabled' : ''}></td>
     <td class="c-quando"><select data-cf="regra" aria-label="Quando voar ${codigo}">${opcoesDaRegra(QUANDO_VOAR, m.regra, semAnteriores)}</select>${m.regra === 'depois' ? requisitosDaMissao(curso, m, abertas) : ''}</td>
-    <td class="c-marcas"><label class="chk"><input type="checkbox" data-cf="dispensada" aria-label="${codigo} dispensada"${m.dispensada ? ' checked' : ''}> Dispensada</label> <label class="chk"><input type="checkbox" data-cf="avaliacao" aria-label="${codigo} de avaliação"${m.avaliacao ? ' checked' : ''}> Avaliação</label>${exigeDaMissao(m, abertas)}</td>
-    <td class="acoes"><div class="acoes-da-missao">${botao('missao-subir', '↑', i === 0)}${botao('missao-descer', '↓', i === total - 1)}${botao('missao-retirar', '✕', false)}${outraFase}</div></td>
+    <td class="c-marcas"><div class="marcas-da-missao"><label class="chk"><input type="checkbox" data-cf="dispensada" aria-label="${codigo} dispensada"${m.dispensada ? ' checked' : ''}> Dispensada</label><label class="chk"><input type="checkbox" data-cf="avaliacao" aria-label="${codigo} de avaliação"${m.avaliacao ? ' checked' : ''}> Avaliação</label></div>${exigeDaMissao(m, abertas)}</td>
+    <td class="acoes"><div class="acoes-da-missao">${botao('missao-subir', '↑', i === 0)}${botao('missao-descer', '↓', i === total - 1)}${outraFase}${botao('missao-retirar', '✕', false)}</div></td>
   </tr>`;
 }
 

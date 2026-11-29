@@ -49,6 +49,8 @@
   --ctl-px: 12px;
   --ctl-fs: 14.5px;
   --ctl-raio: 6px;
+  /* O recuo à direita das listas (select), com a seta desenhada (css/base.css, embaixo) */
+  --ctl-seta-px: 28px;
   box-sizing: border-box;
   padding-top: env(safe-area-inset-top, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -101,6 +103,22 @@ select, input:not([type=checkbox]) {
   border-radius: var(--ctl-raio);
   padding: 4px 8px;
   max-width: 100%;
+}
+/* A seta das listas (linha-fix-cursos-compacto): a nativa do Chrome fica a uns 4 px da borda, e o recuo à direita não a
+   move. A desenhada (dois triângulos de 6 px, na cor de --seta-cor: o texto discreto de cada tema; o topo troca a cor)
+   termina a 10 px da borda, com --ctl-seta-px de recuo para o texto não passar por baixo dela. O peso de select deixa
+   cada tela mudar; quem muda o fundo usa background-color (o atalho background apagaria a seta). Nas cores forçadas, o
+   fundo desenhado some: a lista volta à seta do sistema */
+select:where(:not([multiple], [size])) {
+  appearance: none;
+  padding-right: var(--ctl-seta-px);
+  background-image: linear-gradient(45deg, transparent 50%, var(--seta-cor, var(--mu)) 50%), linear-gradient(135deg, var(--seta-cor, var(--mu)) 50%, transparent 50%);
+  background-position: right 16px center, right 10px center;
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
+}
+@media (forced-colors: active) {
+  select:where(:not([multiple], [size])) { appearance: auto; padding-right: 8px; }
 }
 /* A altura dos campos de texto e das listas: a de todo controle (o seletor fraco deixa cada tela mudar) */
 :where(select, input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file])) { min-height: var(--ctl-h); }

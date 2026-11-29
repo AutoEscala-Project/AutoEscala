@@ -195,8 +195,10 @@ ul.lista > .lista-vazia:first-child { border-top: 0; }
 .det-rotulo:not(:has(label)):has(.dica-btn)::after { content: none; }
 .det-valor { min-width: 0; }
 .det-valor > input, .det-valor > select {
-  width: 100%; max-width: 360px; border: 0; border-bottom: 1px solid var(--ln); border-radius: 0; background: transparent; padding-inline: 2px;
+  width: 100%; max-width: 360px; border: 0; border-bottom: 1px solid var(--ln); border-radius: 0; background-color: transparent; padding-inline: 2px;
 }
+/* A lista com o recuo da seta (css/base.css) */
+.det-valor > select { padding-right: var(--ctl-seta-px); }
 .det-valor > input:focus, .det-valor > select:focus { border-bottom-color: var(--ac); box-shadow: 0 1px 0 var(--ac); }
 .det-valor > input.falta { border-bottom-color: var(--wa); background: var(--wa-bg); }
 .det-valor > input[aria-invalid="true"] { border-bottom-color: var(--er); }
