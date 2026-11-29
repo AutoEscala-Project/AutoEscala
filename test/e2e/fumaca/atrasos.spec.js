@@ -71,19 +71,23 @@ test('(C9) fora da escala aprovada, o voo seguinte sai do horário novo do atras
   await conferirInvariantes(page, fonte);
 });
 
-// O mapa (Por recurso e Por instrutor) desenha cada voo em o.a–o.b, o horário da escala (js/views/escala.js,
-// buildTimelineGroup): o atrasado continua no horário de antes, e fora da escala aprovada o motor põe outro voo no mesmo
-// avião nesse horário (o atrasado ocupa o horário novo): duas barras, uma por cima da outra, na linha do avião
-test.fixme('(C9) fora da escala aprovada, o mapa desenha o voo atrasado no horário da escala, por cima do voo que o motor pôs no lugar dele no mesmo avião', async ({ page }) => {
+// Fora da escala aprovada, o motor refaz a escala em volta do horário novo do atrasado e pode pôr outro voo no horário de
+// antes dele: o mapa (Por recurso e Por instrutor) desenha o atrasado no horário novo (intervaloEfetivo), com a marca do
+// atraso, como a Lista o diz, e nenhuma barra fica por cima da dele
+test('(C9) fora da escala aprovada, o mapa desenha o voo atrasado no horário novo, nos dois eixos, com a marca do atraso, e nenhuma barra fica por cima da dele', async ({ page }) => {
   await abrirLocal(page, { estado: frotaCurta(), agenda: pedidosDaFrotaCurta() });
+  const fonte = fonteLocal(page);
   await atualizarAEscala(page);
   const [x] = seguidos(await lerVoos(page));
   const nova = x.a + 60;
   await mudarStatus(page, x.aluno, 'Atrasado', { decolagem: hm(nova) });
   await refazer(page);
-  const linha = (await lerMapa(page, 'eq')).find(l => l.chave === x.recurso);
-  const barra = linha.barras.find(b => b.chave === x.fKey);
-  expect([barra.inicio, barra.fim], 'a barra do atrasado no horário novo').toEqual([hm(nova), hm(nova + x.b - x.a)]);
-  const juntas = linha.barras.filter(b => b !== barra && b.status !== 'Cancelado' && b.a < barra.b && barra.a < b.b);
-  expect(juntas.map(b => b.t1), 'nenhuma barra por cima da dele').toEqual([]);
+  for (const [vista, chave] of [['eq', x.recurso], ['ins', null]]) {
+    const linha = (await lerMapa(page, vista)).find(l => (chave ? l.chave === chave : l.rotulo === x.instrutor));
+    const barra = linha.barras.find(b => b.chave === x.fKey);
+    expect([barra.inicio, barra.fim, barra.status], `${vista}: a barra do atrasado no horário novo, com a marca`).toEqual([hm(nova), hm(nova + x.b - x.a), 'Atrasado']);
+    const juntas = linha.barras.filter(b => b !== barra && b.status !== 'Cancelado' && b.a < barra.b && barra.a < b.b);
+    expect(juntas.map(b => b.t1), `${vista}: nenhuma barra por cima da dele`).toEqual([]);
+  }
+  await conferirInvariantes(page, fonte);
 });
