@@ -135,7 +135,7 @@ const NOVAS = {
     // Os bugs da fumaça (D5): o mesmo pedido já na data, e a resposta do registro que se perde
     'já tem este mesmo pedido', 'A resposta do servidor não chegou, mas o pedido foi registrado', 'confira a lista de pedidos antes de registrar de novo'],
   // As perguntas frequentes. Os bugs da fumaça (B2): duas abas deste navegador na mesma data, no modo local
-  perguntas: ['Apareceu “Outra aba deste navegador alterou a escala”', 'edite numa aba só'],
+  perguntas: ['Apareceu “Outra aba deste navegador alterou a escala”', 'edite numa aba só', 'Apareceu “Algo deu errado no servidor: a alteração não foi salva”', 'a tela volta ao que está gravado'],
   // A busca sem acentos, quantos aparecem e o "Limpar filtros"; o "Vem" (a data aberta não é sempre hoje); o filtro das
   // habilitações, com várias marcas e a regra ("todas as marcadas"). C: INVAs como lista e detalhe, as faixas ("Pode
   // decolar de … até …"), as pausas ("+ Pausa", "Almoço"), os três turnos, meio dia digitado, a tira, a regra de antes do C

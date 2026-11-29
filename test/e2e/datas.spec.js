@@ -50,7 +50,9 @@ test.describe('Escala por data', () => {
       };
     });
     await irPara(page, 'rec');
-    await alternarDisponivel(page, 'PR-BTB', false);
+    // (um clique só: a tela volta ao que está gravado, e a caixa, a marcada)
+    await expect(caixaDisponivel(page, 'PR-BTB')).toBeChecked();
+    await caixaDisponivel(page, 'PR-BTB').click();
     await expect(page.locator('#aviso-sync-texto')).toHaveText(
       'Algo deu errado ao salvar neste navegador (o espaço de armazenamento pode ter acabado): a alteração não foi salva. Tente de novo mais tarde.');
     await expect(caixaDisponivel(page, 'PR-BTB')).toBeChecked();

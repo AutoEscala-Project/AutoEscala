@@ -91,25 +91,53 @@ export async function lerDadosDeNovo() {
   redesenhar('releitura');
 }
 
+// A gravação recusada de vez (C13, Pedro, 29/11: "show an error saying something is wrong with the server and to try again
+// later"): a faixa do alto diz, em português simples, que a alteração não foi salva e para tentar de novo mais tarde, e a
+// tela volta ao que está gravado (a data é lida de novo: a aprovação recusada não deixa "Reabrir a escala" nem os pinos).
+// O conflito (409: outra pessoa gravou antes) é outro caminho (aposConflito)
+const ALGO_DEU_ERRADO = 'Algo deu errado no servidor: a alteração não foi salva. Tente de novo mais tarde.';
+const ALGO_DEU_ERRADO_NO_NAVEGADOR = 'Algo deu errado ao salvar neste navegador (o espaço de armazenamento pode ter acabado): a alteração não foi salva. Tente de novo mais tarde.';
+
 // Uma gravação que não deu certo. Sem conexão, o aviso conta as alterações esperando (as entradas "gravando…" do
-// histórico), que são gravadas sozinhas; uma recusa definitiva do servidor pede para recarregar
+// histórico), que são gravadas sozinhas; a recusa definitiva do servidor, a faixa de que algo deu errado, e a tela volta
+// ao que está gravado (a do registro no histórico só diz: a alteração foi gravada)
 export function avisarFalhaDeGravacao(erro, documento, { definitivo = false } = {}) {
   if (avisoAberto() === 'conflito') return;
   if (definitivo) {
-    const motivo = erro && erro.code === '42501' ? 'a sua conta não tem permissão' : (erro && erro.message) || 'erro desconhecido';
-    mostrarAviso('erro', documento === 'historico'
-      ? `O servidor recusou o registro da última alteração no histórico (${motivo}).`
-      : `O servidor recusou a última alteração (${motivo}): ela não foi salva. Recarregue a página para voltar à escala gravada.`);
+    if (documento === 'historico') {
+      mostrarAviso('erro', 'Algo deu errado no servidor: a última alteração foi salva, mas não entrou no Histórico. Tente de novo mais tarde.', { recarregar: false, fechar: true });
+      return;
+    }
+    voltarAoQueEstaGravado(ALGO_DEU_ERRADO);
     return;
   }
   avisarAlteracoesEsperando();
 }
 
 // Neste navegador (sem servidor), a gravação recusada pelo armazenamento (o espaço pode ter acabado: js/backends/local.js,
-// aoErro). A recusa por outra aba ter gravado antes é o conflito (aposConflito), como no servidor
+// aoErro): como a recusa do servidor. A recusa por outra aba ter gravado antes é o conflito (aposConflito), como no servidor
 export function avisarFalhaNoNavegador() {
   if (avisoAberto() === 'conflito') return;
-  mostrarAviso('erro', 'Não foi possível salvar neste navegador (o espaço de armazenamento pode ter acabado): a última alteração não foi salva. Exporte o CSV para não perder a escala.', { recarregar: false });
+  voltarAoQueEstaGravado(ALGO_DEU_ERRADO_NO_NAVEGADOR);
+}
+
+// A faixa na hora; depois da gravação que falhou (o backend ainda está nela), a data aberta é lida de novo e redesenhada,
+// e a faixa continua. A leitura que falha deixa a faixa pedindo para recarregar
+function voltarAoQueEstaGravado(texto) {
+  mostrarAviso('erro', texto, { recarregar: false, fechar: true });
+  const data = DATA;
+  setTimeout(async () => {
+    try {
+      if (data !== DATA || !await lerData(data)) return;
+    } catch {
+      mostrarAviso('erro', `${texto} Recarregue a página para voltar à escala gravada.`);
+      return;
+    }
+    $('#escala-atualizada').hidden = true;
+    redesenhar('dados');
+    lerSolicitacoesDaData({ dataLida: true });
+    if (avisoAberto() !== 'conflito') mostrarAviso('erro', texto, { recarregar: false, fechar: true });
+  });
 }
 
 function avisarAlteracoesEsperando() {

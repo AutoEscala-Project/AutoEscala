@@ -96,7 +96,7 @@ test('(C13) a aprovação da data recusada pelo servidor não fica gravada: o av
   // A aprovação recusada (400): a faixa diz que algo deu errado no servidor, e a tela volta ao que está gravado; o servidor
   // e o Histórico não a têm; recarregada, a data não está aprovada, e a aprovação de novo vale
   servidor.falharGravacoes(1, 400);
-  await aprovar(o);
+  await aprovar(o, { voltar: false });
   await expect(avisoDoConflito(o)).toBeVisible();
   await expect(textoDoConflito(o)).toHaveText(ALGO_DEU_ERRADO);
   await expect(botaoAprovar(o)).toBeVisible();
@@ -144,7 +144,7 @@ test('(C13) a aprovação recusada pelo servidor: a faixa diz que algo deu errad
   await abrirEscala(o);
   const antes = await lerVoos(o);
   servidor.falharGravacoes(1, 400);
-  await aprovar(o);
+  await aprovar(o, { voltar: false });
   await expect(textoDoConflito(o)).toHaveText(ALGO_DEU_ERRADO);
   expect((servidor.dias.get(DIA).conteudo || {}).aprovacao ?? null).toBeNull();
   await expect(botaoAprovar(o), 'a data não aprovada: o "Aprovar" de volta').toBeVisible();
@@ -153,7 +153,7 @@ test('(C13) a aprovação recusada pelo servidor: a faixa diz que algo deu errad
   expect(await lerVoos(o)).toEqual(antes);
   await conferirInvariantes(o, fonte);
   // Com o servidor de volta, aprovar grava
-  await comHistorico(fonte, () => aprovar(o));
+  await comHistorico(fonte, () => aprovar(o, { voltar: false }));
   expect((servidor.dias.get(DIA).conteudo || {}).aprovacao).toBeTruthy();
   await expect(botaoReabrir(o)).toBeVisible();
   await fecharContas(operador);
