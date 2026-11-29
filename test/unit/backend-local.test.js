@@ -212,6 +212,74 @@ describe('Backend local: agenda de solicitações', () => {
     assert.equal(await backendLocal.diaMudou('2026-11-23'), false);
   });
 
+  // B2 (fumaça, C15): duas abas deste navegador gravam a mesma data. Como no servidor (o PT409 de salvar_dia e de
+  // salvar_documento, js/backends/supabase.js), a gravação da aba que não leu a mudança da outra é recusada: nada é gravado
+  // por cima, e o app decide (aoConflito: a tela só para consulta, ou a releitura do cadastro). A versão é o texto que esta
+  // aba leu ou gravou por último (o mesmo de diaMudou)
+  describe('duas abas gravando a mesma data', () => {
+    const conflitos = [];
+    let resposta = 'travar';
+    beforeEach(() => {
+      conflitos.length = 0;
+      resposta = 'travar';
+      backendLocal.aoConflito = (documento, opcoes) => { conflitos.push([documento, opcoes]); return resposta; };
+    });
+    afterEach(() => { delete backendLocal.aoConflito; delete backendLocal.aoErro; });
+
+    it('a gravação da aba que não leu o dia gravado pela outra é recusada, sem gravar nada por cima', async () => {
+      assert.equal(await backendLocal.gravar('dia:2026-11-24', { esquema: 1, fStatus: {} }), true);
+      // A outra aba grava a data: Aluno 1002 Em Voo
+      const daOutra = JSON.stringify({ esquema: 1, fStatus: { '1002_0_1': 'Em Voo' } });
+      localStorage.setItem('acpm4_dia_2026-11-24', daOutra);
+      assert.equal(await backendLocal.gravar('dia:2026-11-24', { esquema: 1, fStatus: { '1000_0_1': 'Em Voo' } }), false);
+      assert.equal(localStorage.getItem('acpm4_dia_2026-11-24'), daOutra, 'a mudança da outra aba continua gravada');
+      assert.deepEqual(conflitos, [['dia:2026-11-24', { formato: false }]]);
+      // Lida de novo (a página recarregada), a data grava
+      await backendLocal.ler('dia:2026-11-24');
+      assert.equal(await backendLocal.gravar('dia:2026-11-24', { esquema: 1, fStatus: { '1002_0_1': 'Em Voo', '1000_0_1': 'Em Voo' } }), true);
+      assert.equal(conflitos.length, 1);
+    });
+
+    it('a data lida sem dia guardado e gravada depois pela outra aba: também é recusada', async () => {
+      assert.equal(await backendLocal.ler('dia:2026-11-25'), null);
+      localStorage.setItem('acpm4_dia_2026-11-25', JSON.stringify({ de: 'outra aba' }));
+      assert.equal(await backendLocal.gravar('dia:2026-11-25', { de: 'esta aba' }), false);
+      assert.deepEqual(JSON.parse(localStorage.getItem('acpm4_dia_2026-11-25')), { de: 'outra aba' });
+    });
+
+    it('o cadastro gravado pela outra aba: recusado, e com a releitura (aoConflito responde "releitura") a gravação seguinte vale', async () => {
+      await backendLocal.ler('cadastro');
+      localStorage.setItem('acpm4_cadastro', JSON.stringify({ stu: [{ id: 1, kg: 70 }] }));
+      resposta = 'releitura';
+      assert.equal(await backendLocal.gravar('cadastro', { stu: [{ id: 1, kg: 60 }] }), false);
+      assert.deepEqual(conflitos, [['cadastro', { formato: false }]]);
+      assert.deepEqual(JSON.parse(localStorage.getItem('acpm4_cadastro')), { stu: [{ id: 1, kg: 70 }] });
+      await backendLocal.ler('cadastro');
+      assert.equal(await backendLocal.gravar('cadastro', { stu: [{ id: 1, kg: 70 }, { id: 2 }] }), true);
+    });
+
+    it('a consulta que não guarda a versão (a véspera) não vale como leitura: a gravação continua recusada', async () => {
+      await backendLocal.gravar('dia:2026-11-26', { v: 1 });
+      localStorage.setItem('acpm4_dia_2026-11-26', JSON.stringify({ v: 2 }));
+      await backendLocal.ler('dia:2026-11-26', { guardarVersao: false });
+      assert.equal(await backendLocal.gravar('dia:2026-11-26', { v: 3 }), false);
+    });
+
+    it('sem espaço no navegador: a recusa do armazenamento vai para aoErro (definitivo), como a do servidor', async () => {
+      const erros = [];
+      backendLocal.aoErro = (erro, documento, opcoes) => erros.push([erro.name, documento, opcoes]);
+      const gravar = localStorage.setItem;
+      localStorage.setItem = () => { throw Object.assign(new Error('O espaço acabou'), { name: 'QuotaExceededError' }); };
+      try {
+        assert.equal(await backendLocal.gravar('dia:2026-11-27', { v: 1 }), false);
+      } finally {
+        localStorage.setItem = gravar;
+      }
+      assert.deepEqual(erros, [['QuotaExceededError', 'dia:2026-11-27', { definitivo: true }]]);
+      assert.deepEqual(conflitos, []);
+    });
+  });
+
   // A conversão dos pedidos de antes, uma vez (a marca acpm4_agenda_aprovacoes): a regra (a) do banco, sobre os dias deste
   // navegador, e a (b) para todos os pedidos (não há contas: quem usa tem os direitos de operador)
   it('os pedidos de antes da aprovação: convertidos uma vez, pelas regras do banco', async () => {

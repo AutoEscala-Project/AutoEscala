@@ -1,7 +1,7 @@
 // A gravação vem antes dos desenhos (js/actions.js, save): um desenho que falha (uma tela pela metade durante o redesenho,
 // um elemento que saiu da página) vai para o console, e a alteração continua gravada e no histórico. Antes, a escala era
 // redesenhada antes de gravar, e um desenho que falhava deixava a alteração só na tela
-import { test, expect, abrirSintetico, irPara, alternarDisponivel, prepararContexto, vigiarErros, AMANHA } from './fixtures.js';
+import { test, expect, abrirSintetico, irPara, alternarDisponivel, caixaDisponivel, prepararContexto, vigiarErros, AMANHA } from './fixtures.js';
 
 const diaGravado = page => page.evaluate(chave => localStorage.getItem(chave) || '', `acpm4_dia_${AMANHA}`);
 const historicoGravado = page => page.evaluate(() => JSON.parse(localStorage.getItem('acpm4_historico') || '[]').map(e => e.descricao));
@@ -42,5 +42,45 @@ test.describe('A gravação antes dos desenhos', () => {
     await expect(page.locator('#log-cnt')).toHaveText('1');
     expect(erros).toEqual([]);
     await contexto.close();
+  });
+});
+
+// B2 (fumaça, C15): no modo local, duas abas deste navegador abertas na mesma data. A aba que grava sem ter lido a mudança da
+// outra tem a gravação recusada, como no modo compartilhado (o 409 do servidor): a tela fica só para consulta, com o aviso,
+// e nada é gravado por cima da outra aba; recarregada, ela mostra a mudança da outra e volta a gravar
+test.describe('Duas abas deste navegador na mesma data (modo local)', () => {
+  const avAgora = async page => JSON.parse(await diaGravado(page)).av;
+
+  test('a segunda aba a gravar fica só para consulta, sem apagar a mudança da primeira; recarregada, segue', async ({ page, context }) => {
+    await abrirSintetico(page);
+    const outra = await context.newPage();
+    const errosDaOutra = vigiarErros(outra);
+    await outra.goto('./');
+    await expect(outra.locator('body[data-pronto]')).toBeAttached();
+
+    // A primeira aba grava: o PR-BTB em manutenção
+    await irPara(page, 'rec');
+    await alternarDisponivel(page, 'PR-BTB', false);
+    await expect.poll(async () => (await avAgora(page))['PR-BTB']).toBe(false);
+
+    // A outra aba, sem ter lido isso, muda o PR-IGU: a gravação é recusada, e a tela trava com o aviso
+    await irPara(outra, 'rec');
+    await alternarDisponivel(outra, 'PR-IGU', false);
+    await expect(outra.locator('#aviso-sync-texto')).toContainText('Outra pessoa alterou a escala enquanto você editava. A tela ficou só para consulta');
+    expect(await avAgora(page)).toMatchObject({ 'PR-BTB': false });
+    expect((await avAgora(page))['PR-IGU']).not.toBe(false);
+    await expect(outra.locator('body')).toHaveAttribute('data-role', 'gestor');
+    expect(await historicoGravado(page)).toEqual(['PR-BTB: Manutenção']);
+
+    // Recarregada, a outra aba mostra o PR-BTB em manutenção e volta a gravar
+    await outra.reload();
+    await expect(outra.locator('body[data-pronto]')).toBeAttached();
+    await irPara(outra, 'rec');
+    await expect(caixaDisponivel(outra, 'PR-BTB')).not.toBeChecked();
+    await alternarDisponivel(outra, 'PR-IGU', false);
+    await expect.poll(async () => avAgora(page)).toMatchObject({ 'PR-BTB': false, 'PR-IGU': false });
+    await expect.poll(() => historicoGravado(page)).toEqual(['PR-BTB: Manutenção', 'PR-IGU: Manutenção']);
+    expect(errosDaOutra).toEqual([]);
+    await outra.close();
   });
 });
