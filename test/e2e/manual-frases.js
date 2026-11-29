@@ -20,6 +20,8 @@ const ANTIGAS = {
     'Ao lado dela (ou embaixo, quando não cabe) ficam os cadastros', 'Restrições é a gaveta', 'é a gaveta com o que o app lê'],
   // O "+" do mapa fica ao lado do nome do recurso; o mapa abre com os recursos nas colunas, e o Manual não fala dele
   // como linhas
+  // A planilha na aba nova: as linhas seguem os horários do dia (sem a linha do almoço) e o Excel não baixa direto
+  planilha: ['O voo das 11:30 vai na linha do almoço', 'vai na linha anterior com o horário real ao lado do nome', 'Baixar a escala no modelo Excel'],
   escala: ['no fim de cada linha', 'ao lado do nome de cada linha', 'as linhas livres', 'de uma linha do mapa', 'a linha dele não agenda',
     // linha-fix-escala-sem-caixas: sem as caixas do resumo (o que não entrou, os conflitos e os avisos ficam no trilho)
     'caixa vermelha', 'caixa amarela', 'As caixas abrem recolhidas',
@@ -79,6 +81,7 @@ const NOVAS = {
   perfis: ['na primeira data que ainda aceita pedidos'],
   // H: a tela Aprovar
   aprovar: ['Nenhuma pendência impede a aprovação', 'fixa exatamente os voos da tela', 'A escala mudou depois da exportação', 'Copiar o link',
+    'O Excel abre numa aba nova, para conferir', 'vale por 1 hora', 'uma linha por horário de decolagem da categoria', 'quando a aba nova mostrou a planilha',
     'Aprovar: confira as pendências', 'CSV gera o arquivo do lançamento no portal'],
   escala: ['Atualizada às', 'Ver todos', 'Restrições do operador', 'Soltar, só na escala ainda não aprovada', 'Por recurso',
     // linha-fix-escala-sem-caixas: os alertas da escala nos avisos da data, no trilho

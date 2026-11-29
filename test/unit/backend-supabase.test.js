@@ -828,3 +828,134 @@ describe('Backend Supabase: o programa dos cursos', () => {
     assert.equal(await backend.gravar('dia:2026-11-11', { v: 2 }), true, 'as gravações continuam');
   });
 });
+
+// O Excel aberto numa aba nova: o arquivo vai para o bucket privado (js/planilha-temporaria.js) e volta o link assinado de
+// 1 h; a limpeza das antigas (as de mais de 2 h) é do operador, a cada envio, sem esperar e sem atrapalhar o envio
+describe('A planilha temporária no servidor', () => {
+  const AGORA = Date.parse('2026-11-30T15:00:00Z');
+  // O Storage do supabase-js (storage.from(bucket)): o que foi chamado e o que ele responde
+  function clienteDoArmazenamento({ objetos = [], falhaNoEnvio = null, falhaNaAssinatura = null, falhaNaLista = null, falhaNaRemocao = null, travaNoEnvio = false, travaNaAssinatura = false } = {}) {
+    const chamadas = [];
+    const nunca = () => new Promise(() => {});
+    const armazem = {
+      async upload(caminho, corpo, opcoes) {
+        chamadas.push(['upload', caminho, corpo, opcoes]);
+        if (travaNoEnvio) return nunca();
+        return falhaNoEnvio ? { data: null, error: falhaNoEnvio } : { data: { path: caminho, id: 'x', fullPath: `exportacoes/${caminho}` }, error: null };
+      },
+      async createSignedUrl(caminho, segundos, opcoes) {
+        chamadas.push(['createSignedUrl', caminho, segundos, opcoes]);
+        if (travaNaAssinatura) return nunca();
+        return falhaNaAssinatura ? { data: null, error: falhaNaAssinatura }
+          : { data: { signedUrl: `https://acpm-teste.supabase.invalid/storage/v1/object/sign/exportacoes/${caminho}?token=t&download=${opcoes.download}` }, error: null };
+      },
+      async list(prefixo, opcoes) {
+        chamadas.push(['list', prefixo, opcoes]);
+        return falhaNaLista ? { data: null, error: falhaNaLista } : { data: objetos, error: null };
+      },
+      async remove(nomes) {
+        chamadas.push(['remove', nomes]);
+        return falhaNaRemocao ? { data: null, error: falhaNaRemocao } : { data: nomes.map(name => ({ name })), error: null };
+      }
+    };
+    return { chamadas, cliente: { storage: { from: bucket => { chamadas.push(['from', bucket]); return armazem; } } } };
+  }
+  const objeto = (horasAtras, n) => ({ name: `escala-acpm-2026-11-30-00000000-0000-4000-8000-00000000000${n}.xlsx`, created_at: new Date(AGORA - horasAtras * 3600e3).toISOString() });
+  const limpezaTerminou = () => new Promise(r => setTimeout(r, 10));
+
+  it('envia sem trocar outro arquivo (upsert false), com o tipo do Excel, e devolve o link assinado de 1 h com o nome para baixar', async () => {
+    const { cliente, chamadas } = clienteDoArmazenamento();
+    const backend = criarBackendSupabase(cliente, { agora: () => AGORA });
+    const bytes = new Uint8Array([80, 75, 3, 4]);
+    const { url, expiraEm } = await backend.publicarPlanilha(bytes, '2026-11-30');
+    const [, bucket] = chamadas.find(c => c[0] === 'from');
+    assert.equal(bucket, 'exportacoes');
+    const [, caminho, corpo, opcoes] = chamadas.find(c => c[0] === 'upload');
+    assert.match(caminho, /^escala-acpm-2026-11-30-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.xlsx$/);
+    assert.equal(corpo, bytes);
+    assert.deepEqual(opcoes, { contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', upsert: false, cacheControl: '0' });
+    assert.deepEqual(chamadas.find(c => c[0] === 'createSignedUrl').slice(1), [caminho, 3600, { download: 'escala-acpm-2026-11-30.xlsx' }]);
+    assert.match(url, /\/storage\/v1\/object\/sign\/exportacoes\//);
+    assert.equal(expiraEm, AGORA / 1000 + 3600);
+    await limpezaTerminou();
+    assert.ok(!chamadas.some(c => c[0] === 'list'), 'sem limpar: quem chamou não pediu');
+  });
+
+  it('o operador limpa as de mais de 2 h, sem esperar a limpeza; as recentes ficam', async () => {
+    const { cliente, chamadas } = clienteDoArmazenamento({ objetos: [objeto(5, 1), objeto(2.5, 2), objeto(1.5, 3), objeto(0.1, 4)] });
+    const backend = criarBackendSupabase(cliente, { agora: () => AGORA });
+    await backend.publicarPlanilha(new Uint8Array([1]), '2026-11-30', { limpar: true });
+    await limpezaTerminou();
+    assert.deepEqual(chamadas.find(c => c[0] === 'list').slice(1), ['', { limit: 100, sortBy: { column: 'created_at', order: 'asc' } }]);
+    assert.deepEqual(chamadas.find(c => c[0] === 'remove')[1], [objeto(5, 1).name, objeto(2.5, 2).name]);
+  });
+
+  it('sem nada antigo, não pede para apagar; e o erro da limpeza fica só no console (o envio já deu certo)', async () => {
+    const recente = clienteDoArmazenamento({ objetos: [objeto(1, 1)] });
+    await criarBackendSupabase(recente.cliente, { agora: () => AGORA }).publicarPlanilha(new Uint8Array([1]), '2026-11-30', { limpar: true });
+    await limpezaTerminou();
+    assert.ok(!recente.chamadas.some(c => c[0] === 'remove'));
+    const avisos = [];
+    const aviso = console.warn;
+    console.warn = (...x) => avisos.push(x);
+    try {
+      for (const falha of [{ falhaNaLista: { message: 'fora do ar', statusCode: '503' } }, { objetos: [objeto(3, 1)], falhaNaRemocao: { message: 'sem permissão', statusCode: '403' } }]) {
+        const { cliente } = clienteDoArmazenamento(falha);
+        const r = await criarBackendSupabase(cliente, { agora: () => AGORA }).publicarPlanilha(new Uint8Array([1]), '2026-11-30', { limpar: true });
+        assert.ok(r.url);
+        await limpezaTerminou();
+      }
+    } finally {
+      console.warn = aviso;
+    }
+    assert.equal(avisos.length, 2);
+  });
+
+  it('o envio ou a assinatura recusados dão erro com o código (quem chamou manda o arquivo sem link)', async () => {
+    const envio = clienteDoArmazenamento({ falhaNoEnvio: { message: 'Bucket not found', statusCode: '404', status: 400 } });
+    await assert.rejects(criarBackendSupabase(envio.cliente).publicarPlanilha(new Uint8Array([1]), '2026-11-30', { limpar: true }), e => e.code === '404' && /Bucket not found/.test(e.message));
+    assert.ok(!envio.chamadas.some(c => ['createSignedUrl', 'list'].includes(c[0])), 'nem assina, nem limpa');
+    const assinatura = clienteDoArmazenamento({ falhaNaAssinatura: { message: 'Object not found', status: 400 } });
+    await assert.rejects(criarBackendSupabase(assinatura.cliente).publicarPlanilha(new Uint8Array([1]), '2026-11-30'), e => e.code === '400');
+  });
+
+  it('o envio ou a assinatura que não respondem (sinal fraco, portal cativo): erro "prazo" depois do prazo, sem limpar nada', async () => {
+    for (const trava of [{ travaNoEnvio: true }, { travaNaAssinatura: true }]) {
+      const { cliente, chamadas } = clienteDoArmazenamento(trava);
+      const inicio = Date.now();
+      await assert.rejects(criarBackendSupabase(cliente, { prazoDoArmazenamento: 30 }).publicarPlanilha(new Uint8Array([1]), '2026-11-30', { limpar: true }),
+        e => e.code === 'prazo' && /não respondeu/.test(e.message));
+      assert.ok(Date.now() - inicio < 1000);
+      await limpezaTerminou();
+      assert.ok(!chamadas.some(c => c[0] === 'list'), 'nem limpa');
+    }
+  });
+
+  it('o prazo padrão do Storage é de 20 s (o mesmo do modelo da planilha)', async () => {
+    const { PRAZO_DO_ARMAZENAMENTO_MS } = await import('../../js/planilha-temporaria.js');
+    assert.equal(PRAZO_DO_ARMAZENAMENTO_MS, 20000);
+  });
+
+  it('a planilha maior que o limite do bucket nem é enviada (o erro 413: a aba recebe o arquivo direto)', async () => {
+    const { cliente, chamadas } = clienteDoArmazenamento();
+    await assert.rejects(criarBackendSupabase(cliente).publicarPlanilha(new Uint8Array(1048577), '2026-11-30'), e => e.code === '413');
+    assert.ok(!chamadas.some(c => c[0] === 'upload'));
+  });
+
+  it('o ApiClient pede a limpeza para todo perfil que envia (cada conta só vê e apaga as planilhas dela)', async () => {
+    const { ApiClient } = await import('../../js/storage.js');
+    const backend = ApiClient.backend, perfil = ApiClient.perfil;
+    const pedidos = [];
+    try {
+      ApiClient.backend = { publicarPlanilha: async (bytes, data, opcoes) => { pedidos.push(opcoes); return { url: 'u', expiraEm: 1 }; } };
+      for (const p of ['operador', 'administrador', 'gestor', 'secretaria']) {
+        ApiClient.perfil = p;
+        await ApiClient.publicarPlanilha(new Uint8Array([1]), '2026-11-30');
+      }
+    } finally {
+      ApiClient.backend = backend;
+      ApiClient.perfil = perfil;
+    }
+    assert.deepEqual(pedidos.map(o => o.limpar), [true, true, true, true]);
+  });
+});

@@ -391,6 +391,11 @@ export const backendLocal = {
     return r.retorno;
   },
 
+  // O Excel aberto numa aba nova: sem o servidor não há link (a aba recebe o arquivo direto)
+  async publicarPlanilha() {
+    return null;
+  },
+
   async importarHistorico(data, entradas) {
     const lista = lerJson(CHAVE_HISTORICO) || [];
     if (lista.some(e => e.importado)) return 0;

@@ -75,8 +75,36 @@ export const pendencias = (page, texto) => page.locator('#pendencias > li', text
 // que não chega, o segundo clique)
 const BOTOES_DE_EXPORTAR = { csv: '#exp', pdf: '#pdf', xlsx: '#xlsx' };
 export const botaoExportar = (page, tipo) => page.locator(BOTOES_DE_EXPORTAR[tipo]);
-// Baixa um arquivo da escala: devolve [o download], como o Promise.all do clique
-export const exportar = (page, tipo, opcoes) => emAprovar(page, () => Promise.all([page.waitForEvent('download'), botaoExportar(page, tipo).click()]), opcoes);
+
+// A aba da planilha (planilha.html): o Excel abre nela para conferir e baixar
+export const tabelaDaPlanilha = aba => aba.locator('#rolagem table');
+export const botaoBaixarDaAba = aba => aba.locator('#baixar');
+export const botaoCopiarDaAba = aba => aba.locator('#copiar');
+export const estadoDaAba = aba => aba.locator('#estado');
+export const erroDaAba = aba => aba.locator('#erro');
+// O clique no Excel abre a aba (a página nova do contexto) e espera a planilha aparecer nela
+export async function abrirPlanilhaNaAba(page) {
+  const [aba] = await Promise.all([page.context().waitForEvent('page'), botaoExportar(page, 'xlsx').click()]);
+  await expect(tabelaDaPlanilha(aba)).toBeVisible();
+  return aba;
+}
+// Baixa pela aba ("Baixar"): devolve o download
+export async function baixarPelaAba(aba) {
+  const [download] = await Promise.all([aba.waitForEvent('download'), botaoBaixarDaAba(aba).click()]);
+  return download;
+}
+// Baixa um arquivo da escala: devolve [o download], como o Promise.all do clique. O Excel abre numa aba nova e é baixado
+// por ela (depois a aba fecha): [o download]
+export const exportar = (page, tipo, opcoes) => emAprovar(page, async () => {
+  if (tipo !== 'xlsx') return Promise.all([page.waitForEvent('download'), botaoExportar(page, tipo).click()]);
+  const aba = await abrirPlanilhaNaAba(page);
+  const download = await baixarPelaAba(aba);
+  await download.path();
+  // O app soube que a aba mostrou a planilha (a exportação conta daí) antes de a aba fechar
+  await expect(page.locator('#toast-box .toast', { hasText: 'Planilha aberta numa aba nova' })).toBeVisible();
+  await aba.close();
+  return [download];
+}, opcoes);
 // A situação das exportações da data e o registro de um arquivo, ao lado do botão dele
 export const situacaoDasExportacoes = page => page.locator('#exportacoes-situacao');
 export const registroDaExportacao = (page, tipo) => page.locator(`#exportacao-${tipo}`);

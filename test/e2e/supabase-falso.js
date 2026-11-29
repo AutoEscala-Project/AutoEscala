@@ -3,12 +3,14 @@
 // documentos e escalas por data com versão (salvar_documento e salvar_dia respondem 409 / PT409 em conflito e
 // 403 sem perfil de operador), histórico que só cresce (registrar_historico e importar_historico) e o programa dos
 // cursos nas tabelas (programa_dos_cursos, salvar_curso e importar_cursos, com as regras da gravação de js/programa.js,
-// as mesmas do modo local). Este arquivo é o roteador; a agenda e os dados pessoais ficam em test/e2e/falso/.
+// as mesmas do modo local). Este arquivo é o roteador; a agenda, os dados pessoais e o Storage (o bucket das planilhas
+// temporárias) ficam em test/e2e/falso/.
 import { createHash } from 'node:crypto';
 import { separar } from '../../js/dias.js';
 import { migrarCadastro, migrarDia } from '../../js/migracoes.js';
 import { criarAgenda, FUNCOES_DA_AGENDA } from './falso/agenda.js';
 import { criarDadosPessoais, veDadosPessoais, soAsColunas } from './falso/dados-pessoais.js';
+import { criarArmazenamento } from './falso/armazenamento.js';
 import { quadroDoDia } from '../../js/quadro.js';
 import { acumularHoras } from '../../js/limites.js';
 import { situacaoPorMissao, validarRegistro } from '../../js/resultados.js';
@@ -154,6 +156,8 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
   const { solicitacoes } = agenda;
   const pessoais = criarDadosPessoais({ agora, historico, cadastro: () => banco.get('cadastro') });
   const { dadosPessoais } = pessoais;
+  // O Storage: o bucket das planilhas temporárias (o Excel aberto numa aba nova), no relógio do servidor
+  const armazenamento = criarArmazenamento({ agora });
   // Resultados das missões dos cursos: só acréscimo
   const resultados = [];
   // O programa dos cursos (cursos, fases e missões), com o padrão das colunas no que faltar (ordem 0, ativo, versão 1;
@@ -253,9 +257,14 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
     const recusaDosCursos = e => responder({ PT409: 409, 23505: 409, P0002: 404 }[e.code] || 400, { code: e.code, message: e.message, hint: e.campo ?? null });
     if (desconectado) return route.abort('internetdisconnected');
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    for (const [caminho, espera] of seguradas) if (url.pathname.endsWith(caminho)) await espera;
+    // O caminho terminado em "/" vale para tudo o que começa com ele; com o método, só os pedidos dele
+    for (const [chave, espera] of seguradas) {
+      const [metodo, caminho] = chave.includes(' ') ? chave.split(' ') : [null, chave];
+      if ((!metodo || metodo === req.method()) && (caminho.endsWith('/') ? url.pathname.startsWith(caminho) : url.pathname.endsWith(caminho))) await espera;
+    }
+    // O caminho terminado em "/" vale para tudo o que começa com ele (ex.: '/storage/v1/object/')
     for (const [caminho, n] of falhas) {
-      if (!url.pathname.endsWith(caminho) || n <= 0) continue;
+      if (!(caminho.endsWith('/') ? url.pathname.startsWith(caminho) : url.pathname.endsWith(caminho)) || n <= 0) continue;
       falhas.set(caminho, n - 1);
       return route.fulfill({ status: 503, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'Service Unavailable' }) });
     }
@@ -270,6 +279,14 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
     const veDados = veDadosPessoais(conta);
     // Os perfis da escala leem os documentos, os dias, o histórico e a agenda (a TV, perfil "painel", não)
     const leEscala = conta && ['operador', 'administrador', 'gestor', 'secretaria'].includes(conta.perfil);
+
+    // O Storage (test/e2e/falso/armazenamento.js): a resposta JSON, ou os bytes do link assinado
+    if (url.pathname.startsWith('/storage/v1/object/')) {
+      const resposta = armazenamento.atender(req, url, conta || null);
+      if (!resposta) return responder(404, { statusCode: '404', error: 'not_found', message: `rota não simulada: ${req.method()} ${url.pathname}` });
+      if (Array.isArray(resposta)) return responder(...resposta);
+      return route.fulfill({ status: 200, headers: { ...cors, ...resposta.cabecalhos }, body: resposta.bytes });
+    }
 
     if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password') {
       const { email, password } = req.postDataJSON();
@@ -507,6 +524,12 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
     get cursos() { return cursos; },
     contasCriadas,
     trocasDeEmail,
+    // As planilhas temporárias (nome → { bytes, criadaEm, dono }), as chamadas ao Storage, uma planilha enviada há tantas
+    // horas e o relógio do servidor que anda (o link assinado vence)
+    planilhas: armazenamento.planilhas,
+    chamadasAoArmazenamento: armazenamento.chamadas,
+    semearPlanilha: armazenamento.semearPlanilha,
+    avancarRelogio: armazenamento.avancarRelogio,
     senhaDe,
     gravacoes,
     saidas,
@@ -533,10 +556,12 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
     // As próximas n requisições a um caminho recebem 503 (servidor fora do ar)
     falhar(caminho, n = 1) { falhas.set(caminho, n); },
     // Segura as requisições a um caminho (ex.: '/rpc/registrar_resultado') até chamar a função devolvida
-    segurar(caminho) {
+    // metodo: só os pedidos dele (ex.: 'GET'); o caminho terminado em "/" segura tudo o que começa com ele
+    segurar(caminho, { metodo = null } = {}) {
       let liberar;
-      seguradas.set(caminho, new Promise(resolve => { liberar = resolve; }));
-      return () => { seguradas.delete(caminho); liberar(); };
+      const chave = metodo ? `${metodo} ${caminho}` : caminho;
+      seguradas.set(chave, new Promise(resolve => { liberar = resolve; }));
+      return () => { seguradas.delete(chave); liberar(); };
     },
     // A função meteorologia: as chamadas (o método e o perfil de quem chamou) e o que ela passa a entregar (null: sem a
     // função publicada)

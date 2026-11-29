@@ -1,7 +1,7 @@
 // Aprovar (H, #s-apr): as pendências da data, cada uma um link para onde se resolve (nada impede a aprovação), a Aprovação
 // (as contagens ao lado do botão, o texto armado fixo), as exportações com o registro de cada uma e "Copiar o link". Quem
 // só consulta lê e baixa, sem registrar. Aprovar, reabrir e "Fixar os N voos novos" em detalhe: aprovacao.spec.js
-import { test, expect, abrir, irPara, entrar, prepararContexto, AMANHA, REGIOES, alternarVem, alvosPequenos, aprovar, abrirRestricoesDaData, instrutorAutomatico, refazer, soltarVoo, botaoAprovar, botaoReabrir, botaoDaAba, botaoDoLink, botaoExportar, botaoFixarNovos, contagemDasPendencias, dataAberta, diaSeguinte, estadoDaAprovacao, exportar, larguraDaPagina, mudarData, pendencias, reabrir, registroDaExportacao, semNome, situacaoDasExportacoes } from './fixtures.js';
+import { test, expect, abrir, irPara, entrar, prepararContexto, AMANHA, REGIOES, alternarVem, alvosPequenos, aprovar, abrirRestricoesDaData, instrutorAutomatico, refazer, soltarVoo, botaoAprovar, botaoReabrir, botaoDaAba, botaoDoLink, botaoExportar, botaoFixarNovos, contagemDasPendencias, dataAberta, diaSeguinte, estadoDaAprovacao, exportar, larguraDaPagina, mudarData, pendencias, reabrir, registroDaExportacao, semNome, situacaoDasExportacoes, tabelaDaPlanilha } from './fixtures.js';
 import { textoDoConflito } from './telas/operacao.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 import { estadoSintetico } from '../helpers/estado.js';
@@ -171,12 +171,11 @@ test.describe('As exportações', () => {
     let liberar;
     const segurado = new Promise(resolve => { liberar = resolve; });
     await page.route('**/modelos/escala-cavok.xlsx', async rota => { await segurado; await rota.continue(); });
-    const baixado = page.waitForEvent('download');
-    await botaoExportar(page, 'xlsx').click();
+    const [aba] = await Promise.all([context.waitForEvent('page'), botaoExportar(page, 'xlsx').click()]);
     await mudarData(page, '2026-11-12');
     liberar();
-    await baixado;
-    await expect(page.locator('#toast-box .toast', { hasText: 'Planilha exportada' })).toBeVisible();
+    await expect(tabelaDaPlanilha(aba)).toBeVisible();
+    await expect(page.locator('#toast-box .toast', { hasText: 'Planilha aberta numa aba nova' })).toBeVisible();
     await expect(registroDaExportacao(page, 'xlsx')).toHaveText('Ainda não exportado.');
     expect(servidor.dias.get(AMANHA).conteudo.exportacoes || {}).toEqual({});
     await mudarData(page, AMANHA);

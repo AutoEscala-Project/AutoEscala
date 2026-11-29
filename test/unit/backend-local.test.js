@@ -669,3 +669,17 @@ describe('ApiClient com outro backend', () => {
     assert.deepEqual(chamadas.map(c => c[0]), ['ler']);
   });
 });
+
+describe('A planilha na aba nova, sem o servidor', () => {
+  it('o backend local não publica a planilha (a aba a recebe direto, sem link), e o ApiClient repassa', async () => {
+    assert.equal(await backendLocal.publicarPlanilha(new Uint8Array([1, 2, 3]), '2026-11-30'), null);
+    const { ApiClient } = await import('../../js/storage.js');
+    const backend = ApiClient.backend;
+    try {
+      ApiClient.backend = backendLocal;
+      assert.equal(await ApiClient.publicarPlanilha(new Uint8Array([1]), '2026-11-30'), null);
+    } finally {
+      ApiClient.backend = backend;
+    }
+  });
+});

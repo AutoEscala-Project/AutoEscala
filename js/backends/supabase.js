@@ -11,6 +11,8 @@
 // - Sessão expirada (401): a alteração espera o novo login (aoSessaoExpirada devolve quando a pessoa entrou de novo) e é
 //   gravada depois
 
+import { BUCKET, VALIDADE_DO_LINK_S, LIMPEZA_DEPOIS_DE_H, LIMITE_BYTES, MIME, PRAZO_DO_ARMAZENAMENTO_MS, caminhoDaPlanilha, nomeDaPlanilha } from '../planilha-temporaria.js';
+
 const DOCUMENTO_DIA = /^dia:(\d{4}-\d{2}-\d{2})$/;
 
 // Sem resposta (status 0), servidor fora do ar (5xx), tempo esgotado (408) ou muitas requisições (429): vale tentar de novo
@@ -30,10 +32,18 @@ const esperaPadrao = tentativa => new Promise(resolve => {
 const TEMPO_DA_METEOROLOGIA = 25000;
 
 const erroComCodigo = error => Object.assign(new Error(error.message), { code: error.code || String(error.status || '') });
+// O erro do Storage (StorageApiError: o statusCode do corpo, ou o status HTTP), com o código
+const erroDoArmazenamento = error => Object.assign(new Error(error.message || 'Storage indisponível'), { code: String(error.statusCode || error.status || '') });
+// O Storage que não responde: o pedido (que pode seguir pendurado) perde para o prazo, com o código 'prazo'
+const comPrazo = (promessa, ms) => new Promise((resolve, reject) => {
+  const relogio = setTimeout(() => reject(Object.assign(new Error('O Storage não respondeu a tempo.'), { code: 'prazo' })), ms);
+  promessa.then(v => { clearTimeout(relogio); resolve(v); }, e => { clearTimeout(relogio); reject(e); });
+});
 // Com o campo recusado, que o servidor manda na dica (hint)
 const erroComCampo = error => Object.assign(erroComCodigo(error), { campo: error.hint || null });
 
-export function criarBackendSupabase(cliente, { aoConflito = () => {}, aoErro = () => {}, aoGravar = () => {}, aoSessaoExpirada = null, esperar = esperaPadrao } = {}) {
+export function criarBackendSupabase(cliente, { aoConflito = () => {}, aoErro = () => {}, aoGravar = () => {}, aoSessaoExpirada = null, esperar = esperaPadrao, agora = () => Date.now(),
+  prazoDoArmazenamento = PRAZO_DO_ARMAZENAMENTO_MS } = {}) {
   // A sessão expirou (401): espera o novo login, quando o app sabe pedir; senão, conta como recusa definitiva
   const sessaoExpirada = status => status === 401 && aoSessaoExpirada !== null;
   const versoes = {};
@@ -88,6 +98,21 @@ export function criarBackendSupabase(cliente, { aoConflito = () => {}, aoErro = 
     } finally {
       delete emAndamento[documento];
     }
+  }
+
+  // As planilhas temporárias da conta que passaram de LIMPEZA_DEPOIS_DE_H (o link delas já venceu): as mais antigas
+  // primeiro, até 100 por vez. O servidor só mostra e só deixa apagar as da conta, e só o que passou do prazo no relógio
+  // dele. Devolve os nomes apagados
+  async function limparPlanilhasAntigas() {
+    const armazem = cliente.storage.from(BUCKET);
+    const { data: lista, error } = await armazem.list('', { limit: 100, sortBy: { column: 'created_at', order: 'asc' } });
+    if (error) throw erroDoArmazenamento(error);
+    const limite = agora() - LIMPEZA_DEPOIS_DE_H * 3600e3;
+    const antigas = (lista || []).filter(o => o && typeof o.name === 'string' && Date.parse(o.created_at) < limite).map(o => o.name);
+    if (!antigas.length) return [];
+    const { error: recusa } = await armazem.remove(antigas);
+    if (recusa) throw erroDoArmazenamento(recusa);
+    return antigas;
   }
 
   async function conferirSenha(email, senha) {
@@ -362,6 +387,29 @@ export function criarBackendSupabase(cliente, { aoConflito = () => {}, aoErro = 
       }
       return data;
     },
+
+    // O Excel aberto numa aba nova: a planilha (os bytes do .xlsx) vai para o bucket privado, com um nome que não troca outra
+    // (upsert false), e volta o link assinado de VALIDADE_DO_LINK_S, que baixa com o nome da planilha ({ url, expiraEm, em
+    // segundos }). O envio ou a assinatura recusados dão erro com o código, e sem resposta em prazoDoArmazenamento, o código
+    // 'prazo' (quem chamou manda o arquivo sem link). limpar: depois do envio, sem esperar, apaga as antigas da conta; o
+    // erro da limpeza fica no console
+    async publicarPlanilha(bytes, data, { limpar = false } = {}) {
+      // O bucket recusaria (413): nem tenta
+      if (bytes.length > LIMITE_BYTES) throw Object.assign(new Error('A planilha passa do limite do servidor.'), { code: '413' });
+      const armazem = cliente.storage.from(BUCKET);
+      const caminho = caminhoDaPlanilha(data, globalThis.crypto.randomUUID());
+      const assinado = await comPrazo((async () => {
+        const enviado = await armazem.upload(caminho, bytes, { contentType: MIME, upsert: false, cacheControl: '0' });
+        if (enviado.error) throw erroDoArmazenamento(enviado.error);
+        const resposta = await armazem.createSignedUrl(caminho, VALIDADE_DO_LINK_S, { download: nomeDaPlanilha(data) });
+        if (resposta.error) throw erroDoArmazenamento(resposta.error);
+        return resposta;
+      })(), prazoDoArmazenamento);
+      if (limpar) limparPlanilhasAntigas().catch(e => console.warn('A limpeza das planilhas antigas não terminou.', e));
+      return { url: assinado.data.signedUrl, expiraEm: Math.floor(agora() / 1000) + VALIDADE_DO_LINK_S };
+    },
+
+    limparPlanilhasAntigas,
 
     async importarHistorico(data, entradas) {
       const { data: importadas, error } = await cliente.rpc('importar_historico', { p_data: data, p_entradas: entradas });

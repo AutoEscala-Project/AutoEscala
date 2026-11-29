@@ -1,5 +1,5 @@
 // Exportação da escala do dia em CSV, PDF (jsPDF + AutoTable carregados no index.html) e na planilha do modelo do
-// aeroclube (Excel, js/planilha.js).
+// aeroclube (Excel, js/planilha.js), que abre numa aba nova (planilha.html) para a operadora conferir e baixar.
 import { hm, rotuloDoInicio, fmtH, pesoBr } from './format.js';
 import { sumUniqueOperationalHours, consolidateTimelineSlots } from './engine.js';
 import { S, RES, DATA, inativoNaDataAberta, estadoDaEscala } from './state.js';
@@ -9,6 +9,9 @@ import { montarCsv, nomeDoCsv } from './csv.js';
 import { textoDoStatus } from './status.js';
 import { statusDoVoo } from './voo.js';
 import { MODELO, nomeDaPlanilha, montarPlanilha } from './planilha.js';
+import { MIME } from './planilha-temporaria.js';
+import { ApiClient } from './storage.js';
+import { fechamentosDoEstado } from './fechamentos.js';
 
 // Baixa o arquivo pelo navegador; o navegador que não deixar recebe um aviso (o que é: "o CSV", "o PDF", "a planilha")
 function baixar(nome, dados, oQue) {
@@ -121,44 +124,163 @@ function navegadorMontaPlanilha() {
 
 // A planilha no modelo do aeroclube, para o lançamento no CAVOK. A escala, os dados e a data são os do clique (copiados
 // na hora): o modelo chega depois (fetch), e a data aberta ou o status de um voo podem ter mudado. Um segundo clique
-// enquanto a planilha é montada não baixa outra
+// enquanto a planilha é montada não abre outra.
+// A planilha abre numa aba nova (planilha.html, js/visualizador.js), onde a operadora confere e baixa. A aba abre no
+// clique, antes de qualquer espera (o navegador só deixa abrir uma aba a partir do clique), e espera a planilha; as duas
+// páginas conversam por postMessage, cada mensagem com o número da conversa (nonce), só entre as duas (a mesma origem e a
+// aba aberta aqui). No modo compartilhado o arquivo vai para o servidor por pouco tempo (js/planilha-temporaria.js) e a
+// aba o lê pelo link assinado, que serve também em outro computador (o do CAVOK); o envio só começa com a aba aberta e
+// esperando. Sem o servidor, ou se o envio falhar ou não responder a tempo, os bytes vão direto para a aba (sem link, e o
+// app avisa). A exportação conta (o registro do H) quando a aba mostrou a planilha; com a aba bloqueada pelo navegador
+// (window.open sem aba, ou com a aba já fechada, ou fechada antes de responder), a planilha é baixada como antes
 let montando = false;
+const ABA_DA_PLANILHA = 'planilha.html';
+const ESPERA_DA_ABA_MS = 30000, ESPERA_DA_ABERTURA_MS = 60000;
 export async function planilha() {
   if (!RES) { showToast('Não há escala para exportar nesta data.'); return false; }
   if (!navegadorMontaPlanilha()) { showToast('Este navegador não monta a planilha do Excel. Atualize o navegador ou use o CSV.'); return false; }
   if (montando) return false;
   montando = true;
   try {
-    // O recurso inativo no cadastro solta a coluna dele (um com voo na escala continua com a sua)
-    return await baixarPlanilha(RES, DATA, { frota: S.frota ? S.frota.filter(f => !inativoNaDataAberta(f)) : undefined, av: { ...estadoDaEscala().av }, fStatus: { ...S.fStatus }, fObs: { ...S.fObs } });
+    // O recurso inativo no cadastro solta a coluna dele (um com voo na escala continua com a sua). As linhas de cada bloco
+    // são os horários do cadastro abertos na data (os fechamentos dela)
+    const estado = {
+      frota: S.frota ? S.frota.filter(f => !inativoNaDataAberta(f)) : undefined, av: { ...estadoDaEscala().av }, fStatus: { ...S.fStatus }, fObs: { ...S.fObs },
+      horarios: S.horarios ? structuredClone(S.horarios) : undefined, fechamentos: structuredClone(fechamentosDoEstado(S))
+    };
+    const nonce = crypto.randomUUID();
+    let aba = null;
+    try {
+      aba = window.open(`${ABA_DA_PLANILHA}#espera=${nonce}`, '_blank');
+    } catch {
+      aba = null;
+    }
+    // O bloqueador que devolve a aba e a fecha na hora conta como o que não deixa abrir
+    if (!aba || aba.closed) return await baixarPlanilha(RES, DATA, estado);
+    return await abrirNaAba(aba, nonce, RES, DATA, estado);
   } finally {
     montando = false;
   }
 }
 
-async function baixarPlanilha(res, data, estado) {
+// O modelo e a planilha montada: { bytes, foraDoModelo } ou { erro } (o texto do aviso)
+async function montar(res, data, estado) {
   let modelo;
   try {
     const resposta = await fetch(MODELO, { signal: AbortSignal.timeout(20000) });
     if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
     modelo = new Uint8Array(await resposta.arrayBuffer());
   } catch {
-    showToast('O modelo da planilha não carregou. Verifique a conexão e tente de novo.');
-    return false;
+    return { erro: 'O modelo da planilha não carregou. Verifique a conexão e tente de novo.' };
   }
-  let pronta;
   try {
-    pronta = await montarPlanilha(modelo, res, estado, data);
+    return await montarPlanilha(modelo, res, estado, data);
   } catch (e) {
     // O modelo que chegou não é o esperado (uma página no lugar dele, um arquivo estragado ou mudado)
     console.warn(e);
-    showToast('Não foi possível montar a planilha: o modelo que chegou não é o esperado. Recarregue a página e tente de novo, ou use o CSV.');
-    return false;
+    return { erro: 'Não foi possível montar a planilha: o modelo que chegou não é o esperado. Recarregue a página e tente de novo, ou use o CSV.' };
   }
-  const arquivo = new Blob([pronta.bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+
+const naoCouberam = n => (n === 1 ? '1 voo não coube' : `${n} voos não couberam`);
+
+const foraDoModeloNoAviso = pronta => (pronta.foraDoModelo.length ? ` ${naoCouberam(pronta.foraDoModelo.length)} no modelo: estão na última linha da planilha.` : '');
+
+// A aba bloqueada pelo navegador: a planilha é baixada, como antes da aba
+async function baixarPlanilha(res, data, estado) {
+  return baixarPronta(await montar(res, data, estado), data, 'O navegador bloqueou a aba nova: a planilha foi baixada.');
+}
+// A planilha montada vai para o navegador baixar, com o aviso de por quê
+function baixarPronta(pronta, data, aviso) {
+  if (pronta.erro) { showToast(pronta.erro); return false; }
+  const arquivo = new Blob([pronta.bytes], { type: MIME });
   if (!baixar(nomeDaPlanilha(data), arquivo, 'a planilha')) return false;
-  const n = pronta.foraDoModelo.length;
-  if (n) showToast(`Planilha exportada. ${n === 1 ? '1 voo não coube' : `${n} voos não couberam`} no modelo: estão na última linha da planilha.`);
-  else showToast('Planilha exportada.', 'ok');
+  showToast(`${aviso}${foraDoModeloNoAviso(pronta)}`, pronta.foraDoModelo.length ? undefined : 'ok');
   return true;
+}
+
+// A conversa com a aba: as mensagens dela (só as da aba aberta aqui, da mesma origem e com o nonce) e o envio para ela
+function conversaComAba(aba, nonce) {
+  const recebidas = [];
+  let avisar = () => {};
+  const ouvir = e => {
+    if (e.origin !== window.location.origin || e.source !== aba || !e.data || e.data.nonce !== nonce) return;
+    recebidas.push(e.data);
+    avisar();
+  };
+  window.addEventListener('message', ouvir);
+  return {
+    // A primeira mensagem de um dos tipos; { tipo: 'fechada' } se a aba fechar e { tipo: 'prazo' } se ela não vier a tempo
+    esperar(tipos, ms) {
+      return new Promise(resolve => {
+        let relogio = null, prazo = null;
+        const fim = m => { clearInterval(relogio); clearTimeout(prazo); avisar = () => {}; resolve(m); };
+        const conferir = () => {
+          const i = recebidas.findIndex(m => tipos.includes(m.tipo));
+          if (i >= 0) fim(recebidas.splice(i, 1)[0]);
+          else if (aba.closed) fim({ tipo: 'fechada' });
+        };
+        avisar = conferir;
+        relogio = setInterval(conferir, 250);
+        prazo = setTimeout(() => fim({ tipo: 'prazo' }), ms);
+        conferir();
+      });
+    },
+    enviar(mensagem, transferir = []) {
+      if (!aba.closed) aba.postMessage({ ...mensagem, nonce }, window.location.origin, transferir);
+    },
+    encerrar() { window.removeEventListener('message', ouvir); }
+  };
+}
+
+const AVISO_DA_ABA = { fechada: 'A aba da planilha foi fechada antes de mostrar o arquivo.', prazo: 'A aba da planilha não respondeu. Tente de novo.' };
+
+async function abrirNaAba(aba, nonce, res, data, estado) {
+  const conversa = conversaComAba(aba, nonce);
+  try {
+    const aguardando = conversa.esperar(['aguardando'], ESPERA_DA_ABA_MS);
+    const pronta = await montar(res, data, estado);
+    const aba1 = await aguardando;
+    // A aba fechou antes de dizer que espera (um bloqueador que a fecha logo depois de abrir): a planilha é baixada
+    if (aba1.tipo === 'fechada') return baixarPronta(pronta, data, 'A aba nova fechou antes de receber a planilha: ela foi baixada.');
+    if (aba1.tipo !== 'aguardando') { showToast(AVISO_DA_ABA[aba1.tipo]); return false; }
+    if (pronta.erro) {
+      conversa.enviar({ tipo: 'erro', texto: pronta.erro });
+      showToast(pronta.erro);
+      return false;
+    }
+    // Com a aba esperando, a planilha vai para o servidor (o link da aba); sem o servidor (o modo local: null), ou se o
+    // envio falhar ou não responder a tempo, os bytes vão direto para a aba, e o app avisa que ela ficou sem link
+    let link = null, semLink = false;
+    try {
+      link = await ApiClient.publicarPlanilha(pronta.bytes, data);
+    } catch (e) {
+      console.warn('A planilha não foi para o servidor: a aba a recebe sem link.', e);
+      semLink = true;
+    }
+    const nome = nomeDaPlanilha(data);
+    const enviarArquivo = () => {
+      const copia = pronta.bytes.slice().buffer;
+      conversa.enviar({ tipo: 'arquivo', nome, bytes: copia }, [copia]);
+    };
+    if (link) conversa.enviar({ tipo: 'link', nome, url: link.url, expiraEm: link.expiraEm });
+    else enviarArquivo();
+    let resposta = await conversa.esperar(['aberta', 'falhou'], ESPERA_DA_ABERTURA_MS);
+    // A aba não conseguiu ler pelo link (ou ele não respondeu a tempo): recebe o arquivo direto
+    if (resposta.tipo === 'falhou' && link) {
+      semLink = true;
+      enviarArquivo();
+      resposta = await conversa.esperar(['aberta', 'falhou'], ESPERA_DA_ABERTURA_MS);
+    }
+    if (resposta.tipo !== 'aberta') {
+      showToast(AVISO_DA_ABA[resposta.tipo] || 'A planilha não abriu na aba nova. Tente de novo.');
+      return false;
+    }
+    if (semLink) showToast(`Planilha aberta numa aba nova, sem link: o servidor não respondeu. "Baixar" na aba funciona.${foraDoModeloNoAviso(pronta)}`);
+    else if (pronta.foraDoModelo.length) showToast(`Planilha aberta numa aba nova.${foraDoModeloNoAviso(pronta)}`);
+    else showToast('Planilha aberta numa aba nova.', 'ok');
+    return true;
+  } finally {
+    conversa.encerrar();
+  }
 }
