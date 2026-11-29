@@ -278,8 +278,9 @@ A de 16 argumentos fica, para as abas abertas do app de antes (sem a chave), e �
 modo local, no servidor falso e no cliente falso dos testes (`recusaDaChave`), com os casos `CASOS_DA_CHAVE` de
 `test/helpers/casos-da-agenda.js`, verificações de `agenda-chave.test.sql`.
 
-**A ordem:** a migração na prévia com `npm run test:db`, e só então o merge: o app novo chama a função de 17 argumentos e não
-tenta outra. Ela só acrescenta: o app no ar continua igual com ela.
+**A ordem:** a migração na prévia com `npm run test:db`, e só então o merge: o app novo chama a função de 17 argumentos.
+Se o banco ainda não a tem (`PGRST202`: nada rodou), ele tenta uma vez a de 16, sem a chave: o pedido é registrado, sem a
+proteção contra a resposta perdida. Ela só acrescenta: o app no ar continua igual com ela.
 
 ## O que a missão do curso exige do INVA
 

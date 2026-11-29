@@ -216,13 +216,18 @@ async function conferirERegistrar(qual) {
     if (!resultadoIncerto(err)) return recusar(...recusaDoServidor(err, missao));
     // Sem resposta (D5): o servidor pode ter gravado o pedido. Os pedidos da data, lidos de novo: o da chave deste envio é o
     // registrado. Sem ele, o registro não chegou (ou ainda vai chegar): a nova tentativa leva a mesma chave, e nunca há dois.
-    // A leitura que também falha não diz: o aviso pede para conferir a lista, lida de novo, antes de registrar de novo
+    // A leitura que também falha não diz, nem a do registro que foi sem a chave (o banco ainda sem ela): o aviso pede para
+    // conferir a lista, lida de novo, antes de registrar de novo
+    const semSaber = () => {
+      lerPedidosDaAgenda(dia);
+      return recusar('Sem resposta do servidor: não se sabe se o pedido foi registrado. Verifique a conexão e confira a lista de pedidos antes de registrar de novo.');
+    };
+    if (err.semChave) return semSaber();
     let achado;
     try {
       achado = (await ApiClient.agenda(dia, dia)).find(p => p.chave_do_registro === chaveDoRegistro);
     } catch {
-      lerPedidosDaAgenda(dia);
-      return recusar('Sem resposta do servidor: não se sabe se o pedido foi registrado. Verifique a conexão e confira a lista de pedidos antes de registrar de novo.');
+      return semSaber();
     }
     if (!achado) {
       lerPedidosDaAgenda(dia);

@@ -467,8 +467,12 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
   // A rede que cai no meio do registro: não se sabe se ele chegou, e o app não tenta de novo sozinho
   // #125, a revisão: o app publicado antes da migração da chave (o PostgREST não acha a função de 17 argumentos)
   for (const perdida of [false, true]) {
-    test(`com o banco ainda sem a chave do registro, ${perdida ? 'a resposta perdida não diz que o pedido não foi registrado' : 'o pedido é registrado'}`, async ({ page, context }) => {
-      const servidor = await instalarSupabaseFalso(context, comAlunos());
+    test(`com o banco ainda sem a chave do registro, ${perdida ? 'a resposta perdida não diz que o pedido não foi registrado' : 'o pedido é registrado'}`, async ({ browser }) => {
+      const contexto = await browser.newContext({ baseURL: test.info().project.use.baseURL, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
+      await prepararContexto(contexto);
+      const servidor = await instalarSupabaseFalso(contexto, comAlunos());
+      const page = await contexto.newPage();
+      const erros = vigiarErros(page, { statusEsperados: [404], ignorar: [/ERR_CONNECTION_RESET/, /Failed to fetch/] });
       await entrar(page, CONTAS.secretaria);
       await irPara(page, 'age');
       await page.route('**/rpc/registrar_solicitacao', rota => ('p_chave' in rota.request().postDataJSON()
@@ -480,8 +484,10 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
         await expect(linhasDosPedidos(page)).toHaveCount(1);
         await enviarDaAgenda(page).click();
         await expect(campoDaAgenda(page, 'erro')).toContainText('já tem este mesmo pedido');
-      } else await expect(page.locator('#toast-box')).toContainText('Aluno 1001');
+      } else await expect(page.locator('#toast-box')).toContainText('Pedido registrado: aguardando aprovação.');
       expect(servidor.solicitacoes.map(p => p.aluno)).toEqual([1001]);
+      expect(erros).toEqual([]);
+      await contexto.close();
     });
   }
 
