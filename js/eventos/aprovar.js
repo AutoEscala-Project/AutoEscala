@@ -1,6 +1,6 @@
 // Aprovar (section#s-apr, js/views/aprovar.js): aprovar, reabrir e "Fixar os N voos novos", baixar os arquivos (cada
 // exportação fica registrada na data) e copiar o link. Importado por js/eventos/escala.js (js/main.js é congelado)
-import { gravarAlteracao, gravarEscalaCalculada, gravarSemOMotor, aindaNaoAbriu, fotoDaEscala, fotoDaEscalaTravada, gravarNaEscala } from '../actions.js';
+import { gravarAlteracao, gravarEscalaCalculada, gravarSemOMotor, aindaNaoAbriu, fotoDaEscala, fotoDaEscalaTravada, gravarNaEscala, ultimaGravacao } from '../actions.js';
 import { aprovar as aprovarEscala, reabrir as reabrirEscala, voosNovos, fixarVoosNovos } from '../aprovacao.js';
 import { impressaoDaEscala, registrarExportacao } from '../exportacoes.js';
 import { operaEscala } from '../perfis.js';
@@ -78,6 +78,10 @@ $('#btn-share-link').onclick = async () => {
   }
 };
 
+// O aviso de que deu certo espera a gravação: a recusada pelo servidor já tem a faixa do alto, que diz que não foi salva (sem
+// conexão, ele vem quando a gravação sair)
+const avisarSeGravou = texto => ultimaGravacao().then(gravou => { if (gravou) showToast(texto, 'ok'); });
+
 // Aprovar a escala: todos os voos ficam fixos e o selo diz quando e quem aprovou. Reabrir solta os voos: a
 // escala volta a ser refeita inteira a cada alteração. Os dois pedem confirmação
 document.addEventListener('click', e => {
@@ -94,7 +98,7 @@ document.addEventListener('click', e => {
     if (!aprovada) return;
     [S.fixos, S.aprovacao] = [aprovada.fixos, aprovada.aprovacao];
     if (!gravarNaEscala(foto, 'mod', `Escala aprovada: ${RES.out.length} ${RES.out.length === 1 ? 'voo fixado' : 'voos fixados'}`)) return;
-    showToast('Escala aprovada: os voos ficam fixos.', 'ok');
+    avisarSeGravou('Escala aprovada: os voos ficam fixos.');
     // O botão virou "Reabrir": o foco vai para ele
     $('#btn-reabrir')?.focus();
   } else {
@@ -105,7 +109,7 @@ document.addEventListener('click', e => {
     if (!reaberta) return;
     [S.fixos, S.aprovacao, S.reabertura] = [reaberta.fixos, reaberta.aprovacao, reaberta.reabertura];
     if (!gravarAlteracao('mod', 'Escala reaberta: volta a ser refeita a cada alteração')) return;
-    showToast('Escala reaberta.', 'ok');
+    avisarSeGravou('Escala reaberta.');
     $('#btn-aprovar')?.focus();
   }
 });
@@ -122,7 +126,7 @@ document.addEventListener('click', e => {
   S.fixos = fixarVoosNovos(S.fixos, RES.out);
   const texto = novos.length === 1 ? `Voo novo fixado: ${novos[0].s}` : `${novos.length} voos novos fixados: ${novos.map(o => o.s).join(', ')}`;
   if (!gravarNaEscala(foto, 'mod', texto)) return;
-  showToast(`${texto}.`, 'ok');
+  avisarSeGravou(`${texto}.`);
   $('#btn-reabrir')?.focus();
 });
 
