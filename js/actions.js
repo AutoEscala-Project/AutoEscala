@@ -7,7 +7,7 @@ import { normalizarEscalaGravada } from './escala-gravada.js';
 import { pinosDoNoturno } from './fixos.js';
 import { ligada } from './funcionalidades.js';
 import { ApiClient } from './storage.js';
-import { S, RES, AUDIT_LOG, BI_HISTORY, DATA, setS, setRES, setAuditLog, setBIHistory, setData, isGestor, dadoIndisponivel, modoCompartilhado, estadoDaEscala, comOsMotivosDaTela, escalaDoMotor } from './state.js';
+import { S, RES, AUDIT_LOG, BI_HISTORY, DATA, setS, setRES, setAuditLog, setBIHistory, setData, isGestor, dadoIndisponivel, estadoDaEscala, comOsMotivosDaTela, escalaDoMotor } from './state.js';
 import { $, mostrarAviso, fecharAviso, avisoAberto, showToast } from './dom.js';
 import { comHorasExternas } from './limites.js';
 import { comRepousoDoNoturno, voltasQueMudaram, assinaturaDosNoturnos } from './noturno.js';
@@ -105,6 +105,13 @@ export function avisarFalhaDeGravacao(erro, documento, { definitivo = false } = 
   avisarAlteracoesEsperando();
 }
 
+// Neste navegador (sem servidor), a gravação recusada pelo armazenamento (o espaço pode ter acabado: js/backends/local.js,
+// aoErro). A recusa por outra aba ter gravado antes é o conflito (aposConflito), como no servidor
+export function avisarFalhaNoNavegador() {
+  if (avisoAberto() === 'conflito') return;
+  mostrarAviso('erro', 'Não foi possível salvar neste navegador (o espaço de armazenamento pode ter acabado): a última alteração não foi salva. Exporte o CSV para não perder a escala.', { recarregar: false });
+}
+
 function avisarAlteracoesEsperando() {
   const n = AUDIT_LOG.filter(e => e.estado === 'gravando').length;
   // Sem alteração do operador esperando (ex.: a atualização dos dados ao abrir), o aviso não conta alterações
@@ -122,22 +129,26 @@ function avisarAlteracoesEsperando() {
 // frota), com a data já lida e sem ser pelo formato: a data é lida de novo, sem travar a tela, e o aviso diz o que não foi
 // gravado (responde 'releitura', e o backend continua gravando depois da leitura). Os outros (o dia, o formato, um conflito
 // enquanto a data abre) travam a tela, como sempre
-export function aposConflito(documento, { formato = false } = {}) {
+// outraAba: no modo local (js/backends/local.js), quem gravou antes foi outra aba deste navegador, e o aviso diz isso
+export function aposConflito(documento, { formato = false, outraAba = false } = {}) {
   if (documento !== 'cadastro' || formato || !dadosLidos) {
-    travarAposConflito({ formato });
+    travarAposConflito({ formato, outraAba });
     return 'travar';
   }
   // As alterações cuja gravação não foi confirmada: as entradas "gravando…" do histórico sem a marca da gravação que deu
   // certo (uma alteração já gravada cuja entrada ainda vai para o servidor não está perdida)
   const perdidas = AUDIT_LOG.filter(e => e.estado === 'gravando' && !e.alteracaoGravada).map(e => e.desc);
-  setTimeout(() => relerAposConflito(perdidas));
+  setTimeout(() => relerAposConflito(perdidas, { outraAba }));
   return 'releitura';
 }
 
+// Quem alterou antes: outra pessoa (o servidor) ou outra aba deste navegador (o modo local)
+const quemAlterou = outraAba => (outraAba ? 'Outra aba deste navegador' : 'Outra pessoa');
+
 // O texto do aviso depois do conflito no cadastro: até cinco alterações (os textos do histórico, sem dado pessoal), e o
 // número das outras
-function avisoDaReleitura(perdidas) {
-  const inicio = 'Outra pessoa alterou o cadastro enquanto você editava: a tela mostra a versão atual';
+function avisoDaReleitura(perdidas, { outraAba = false } = {}) {
+  const inicio = `${quemAlterou(outraAba)} alterou o cadastro enquanto você editava: a tela mostra a versão atual`;
   if (!perdidas.length) return `${inicio}, e a sua última alteração não foi gravada. Refaça o que ainda for preciso.`;
   const lista = perdidas.slice(0, 5).join('; ') + (perdidas.length > 5 ? `; e mais ${perdidas.length - 5}` : '');
   return `${inicio}, e ${perdidas.length > 1 ? 'estas alterações não foram gravadas' : 'esta alteração não foi gravada'}: ${lista}. Refaça o que ainda for preciso.`;
@@ -145,26 +156,27 @@ function avisoDaReleitura(perdidas) {
 
 // Lê a data aberta de novo (o cadastro e o dia, com as versões de agora: nada é gravado até chegarem) e avisa. A leitura
 // que falha trava a tela, como o conflito de antes
-async function relerAposConflito(perdidas) {
+async function relerAposConflito(perdidas, { outraAba = false } = {}) {
   try {
     if (!await lerData(DATA)) return;
   } catch {
-    travarAposConflito();
+    travarAposConflito({ outraAba });
     return;
   }
   $('#escala-atualizada').hidden = true;
   redesenhar('dados');
   lerSolicitacoesDaData({ dataLida: true });
-  mostrarAviso('refazer', avisoDaReleitura(perdidas), { recarregar: false, fechar: true });
+  mostrarAviso('refazer', avisoDaReleitura(perdidas, { outraAba }), { recarregar: false, fechar: true });
 }
 
-// Depois de um conflito nada mais é gravado: a tela fica só para consulta até recarregar, com o aviso
-export function travarAposConflito({ formato = false } = {}) {
+// Depois de um conflito nada mais é gravado: a tela fica só para consulta até recarregar, com o aviso. No modo local
+// (outraAba), o aviso pede também para editar numa aba só
+export function travarAposConflito({ formato = false, outraAba = false } = {}) {
   setRole('gestor', true);
   redesenhar('consulta');
   mostrarAviso('conflito', formato
     ? 'O app foi atualizado. Recarregue a página para continuar (a sua última alteração não foi salva).'
-    : 'Outra pessoa alterou a escala enquanto você editava. A tela ficou só para consulta: recarregue para ver a versão atual e continuar (a sua última alteração não foi salva).');
+    : `${quemAlterou(outraAba)} alterou a escala enquanto você editava. A tela ficou só para consulta: recarregue para ver a versão atual e continuar (a sua última alteração não foi salva)${outraAba ? ', e edite numa aba só' : ''}.`);
 }
 
 // Os dados da data aberta foram lidos (setS com os dados dela, em lerData)? Até lá nada é gravado: na abertura do app S
@@ -201,12 +213,6 @@ function save(resultado = null) {
   gravacaoAtual = ApiClient.salvarDia(DATA, S, RES);
   diaGravado = true;
   avisarVoltaDoDiaSeguinte(gravacaoAtual);
-  // Neste navegador (sem servidor), a gravação só falha quando o armazenamento recusa (o espaço pode ter acabado)
-  if (!modoCompartilhado()) {
-    gravacaoAtual.then(gravou => {
-      if (!gravou) mostrarAviso('erro', 'Não foi possível salvar neste navegador (o espaço de armazenamento pode ter acabado): a última alteração não foi salva. Exporte o CSV para não perder a escala.', { recarregar: false });
-    });
-  }
   escalaSoCalculada = false;
   // A escala refeita e o que depende dela (a revisão de 50 horas, o hangar, a grade dos instrutores, o Histórico, o BI e
   // os selos)

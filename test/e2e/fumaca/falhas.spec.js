@@ -1,10 +1,10 @@
 // Fumaça (C13, C14): o servidor que recusa ou cai no meio do dia, e a página recarregada no meio de uma edição. Cada chamada
 // dos pedidos (registrar, aprovar todos, cancelar) que falha diz ao operador e não grava nada pela metade; o segundo clique
-// grava uma vez só. A resposta que se perde depois de o servidor gravar o pedido não o duplica no segundo clique. A
-// aprovação da data recusada pelo servidor não fica gravada (na tela, até recarregar, ela fica como feita: um test.fixme);
-// a mudança de status sem conexão espera e é gravada uma vez, com uma entrada no Histórico, quando a conexão volta. O
-// editor do voo fechado por um recarregamento não muda nada; a página com uma gravação esperando pede confirmação antes de
-// fechar
+// grava uma vez só. A resposta que se perde depois de o servidor gravar o pedido: a página acha o pedido gravado e o trata
+// como registrado, e o mesmo pedido de novo pede a confirmação (não o duplica). A aprovação da data recusada pelo servidor
+// não fica gravada (na tela, até recarregar, ela fica como feita: um test.fixme); a mudança de status sem conexão espera e
+// é gravada uma vez, com uma entrada no Histórico, quando a conexão volta. O editor do voo fechado por um recarregamento
+// não muda nada; a página com uma gravação esperando pede confirmação antes de fechar
 import {
   test, expect, irPara, registrarPedido, botaoDosPedidos, escolherPedido, campoDaAgenda, enviarDaAgenda, confirmar, atualizarAEscala, abrirEscala, aprovar,
   botaoAprovar, botaoReabrir, editarPelaLista, appPronto, refazer
@@ -56,23 +56,31 @@ test('(C13) os pedidos com o servidor fora do ar: registrar, "Aprovar todos" e c
   await fecharContas(operador);
 });
 
-// D5: registrar_solicitacao não tem chave de idempotência, e o formulário não confere se o aluno já tem o mesmo pedido na
-// data: o servidor grava, a resposta se perde (a conexão cai), a página diz "Não foi possível registrar o pedido", e o
-// segundo clique grava outro igual
-test.fixme('(C13) a resposta perdida do registro: o servidor grava o pedido, a página diz que não deu, e o segundo clique registra o mesmo pedido de novo (dois pedidos iguais do aluno na data)', async ({ browser }) => {
+// D5: o servidor grava o pedido, e a resposta se perde (a conexão cai). A página relê os pedidos da data, acha o pedido
+// igual que esta conta acabou de registrar e o trata como registrado (o aviso diz), em vez de dizer que não deu e pedir o
+// segundo clique que o repetiria. O mesmo pedido de novo pede a confirmação ("É mais um voo igual?") antes de registrar
+// outro. A conexão que cai deixa no console o ERR_CONNECTION_RESET esperado
+test('(C13) a resposta perdida do registro: o pedido que o servidor gravou é tratado como registrado, e o mesmo pedido de novo pede a confirmação (um pedido só do aluno na data)', async ({ browser }) => {
   const servidor = servidorDoMundo({ estado: mundo(), solicitacoes: pedidosDoDia(14) });
-  const operador = await abrirConta(browser, servidor, CONTAS.operador);
+  const fonte = fonteDoServidor(servidor);
+  const operador = await abrirConta(browser, servidor, CONTAS.operador, { ignorar: [/ERR_CONNECTION_RESET/, /Failed to fetch/] });
   const o = operador.page;
-  await atualizarAEscala(o);
+  await comHistorico(fonte, () => atualizarAEscala(o));
   await irPara(o, 'age');
   servidor.perderRespostas('registrar_solicitacao');
   await registrarPedido(o, { aluno: 'Aluno 1031', horario: '14:30', por: 'Coordenação' });
-  await expect(campoDaAgenda(o, 'erro')).toContainText('Não foi possível registrar o pedido');
+  await expect(avisosDoApp(o)).toContainText('A resposta do servidor não chegou, mas o pedido foi registrado (conferido na lista de pedidos).');
+  await expect(avisosDoApp(o)).toContainText('Aluno 1031');
+  await expect(campoDaAgenda(o, 'erro')).toHaveText('');
   expect(doAluno(servidor, 1031)).toHaveLength(1);
-  await enviarDaAgenda(o).click();
-  // (a página responde: o aviso do registro, ou o do formulário, com o nome do aluno)
-  await expect(avisosDoApp(o).or(campoDaAgenda(o, 'erro')).filter({ hasText: 'Aluno 1031' }).first()).toBeVisible();
+  expect(servidor.requisicoes.filter(r => r.funcao === 'registrar_solicitacao').map(r => r.status)).toEqual(['perdida']);
+
+  // O mesmo pedido de novo: o formulário diz que ele já está na data, e nada é registrado sem a confirmação
+  await registrarPedido(o, { aluno: 'Aluno 1031', horario: '14:30', por: 'Coordenação' });
+  await expect(campoDaAgenda(o, 'erro')).toContainText('Aluno 1031 já tem este mesmo pedido em 11/11: Voo Local · C152 às 14:30, registrado por Coordenação. É mais um voo igual?');
   expect(doAluno(servidor, 1031), 'o segundo clique não duplica o pedido').toHaveLength(1);
+  expect(servidor.requisicoes.filter(r => r.funcao === 'registrar_solicitacao')).toHaveLength(1);
+  await conferirInvariantes(o, fonte);
   await fecharContas(operador);
 });
 

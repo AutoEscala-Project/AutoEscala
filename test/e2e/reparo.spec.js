@@ -1,7 +1,7 @@
 // Sugestões para um conflito: o botão "Sugestões" do conflito, no trilho, abre uma gaveta com o que pode voar
 // no lugar do voo fixo; "Aplicar" muda o voo (que continua fixo) e o histórico desfaz. Cancelar pede o motivo, como no
 // status, já com o motivo do conflito marcado
-import { test, expect, abrir, irPara, abrirEscala, abrirAvisosDaEscala, itensDaEscala, textosDaEscala, abrirHistorico, alternarVem, aprovar, rotuloDaData, AMANHA, refazer } from './fixtures.js';
+import { test, expect, abrir, irPara, abrirEscala, abrirAvisosDaEscala, itensDaEscala, textosDaEscala, abrirHistorico, alternarVem, aprovar, rotuloDaData, AMANHA, refazer, situacaoNoProcessamento, appPronto } from './fixtures.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 import { documentosAtuais } from './supabase-falso.js';
 
@@ -491,11 +491,11 @@ test.describe('Sugestões do voo cancelado: o mapa, a confirmação, o resultado
 // depois das sugestões do próprio aluno, só com o clique; aplicada, o pedido entra no lugar que o app achou (fixo), nenhum
 // outro voo muda e o Histórico desfaz (a recusa volta, com o lugar na lista)
 // A escala aprovada com três pedidos das 08:20 e um INVA: o voo do aluno 1000, e os outros dois na lista de espera
-async function abrirComAListaDeEspera(page) {
+async function abrirComAListaDeEspera(page, { alunos = 3 } = {}) {
   const as0820 = (id, solicitacao) => aluno(id, { p1: 500, p2: -1, jan: 'h500', solicitacao });
   await abrir(page, {
     estado: {
-      ...cenario({ ins: [instrutor(1, 9)], stu: [as0820(1000, 1), as0820(1001, 2), as0820(1002, 3)] }),
+      ...cenario({ ins: [instrutor(1, 9)], stu: Array.from({ length: alunos }, (_, i) => as0820(1000 + i, i + 1)) }),
       fixos: { '1000_0_1': { a: 500, b: 560, r: 'PP-LJV', insId: 1 } },
       aprovacao: { em: '2026-11-10T21:05:00.000Z', por: 'Operador 01' }
     }
@@ -561,3 +561,36 @@ test('"Dar a vaga": com o status do voo novo mudado depois, o histórico não a 
   await expect(linha(page, 'Aluno 1001').locator('.st-sel')).toHaveValue('Confirmado');
   await expect(linha(page, 'Aluno 1001').locator('.fixo')).toHaveCount(1);
 });
+
+// A fumaça (3): depois de "Dar a vaga" na escala aprovada, a lista de espera do horário anda como depois de um pedido
+// cancelado: quem era o 2º passa a 1º no Processamento (também recarregada a página) e na próxima vaga
+test('"Dar a vaga": a lista de espera do horário anda (o 2º passa a 1º), também recarregada a página e na próxima vaga', async ({ page }) => {
+  await abrirComAListaDeEspera(page, { alunos: 4 });
+  const cancelar = async nome => {
+    await linha(page, nome).locator('.st-sel').selectOption('Cancelado');
+    await page.locator('#dlg-status').getByLabel('Meteorologia').check();
+    await page.locator('#dlg-status').getByRole('button', { name: 'Confirmar' }).click();
+    await expect(linha(page, nome)).toHaveClass(/\bst-Cancelado\b/);
+  };
+  await cancelar('Aluno 1000');
+  await linha(page, 'Aluno 1000').getByRole('button', { name: 'Sugestões' }).click();
+  await expect(gaveta(page).locator('.opcoes-reparo li.espera')).toContainText('Dar a vaga a Aluno 1001 (1º da lista de espera das 08:20)');
+  await gaveta(page).locator('.opcoes-reparo li.espera').getByRole('button', { name: 'Dar a vaga' }).click();
+  await expect(gaveta(page)).toBeHidden();
+  const esperando = async () => {
+    await irPara(page, 'proc');
+    await expect(situacaoNoProcessamento(page, 'Aluno 1001')).toHaveText(/^Na escala 08:20/);
+    await expect(situacaoNoProcessamento(page, 'Aluno 1002'), 'o 2º passa a 1º').toHaveText('Em espera às 08:20 · 1º');
+    await expect(situacaoNoProcessamento(page, 'Aluno 1003')).toHaveText('Em espera às 08:20 · 2º');
+  };
+  await esperando();
+  await page.reload();
+  await appPronto(page);
+  await esperando();
+  // A próxima vaga: o voo de quem recebeu a primeira, cancelado, vai para o 1º de agora
+  await abrirEscala(page);
+  await cancelar('Aluno 1001');
+  await linha(page, 'Aluno 1001').getByRole('button', { name: 'Sugestões' }).click();
+  await expect(gaveta(page).locator('.opcoes-reparo li.espera')).toContainText('Dar a vaga a Aluno 1002 (1º da lista de espera das 08:20)');
+});
+

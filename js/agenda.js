@@ -374,3 +374,37 @@ export function vagaDeVooLocal(pedidos, { data, horario, missao, recurso }, hora
   const depois = horariosDaMissao(horarios, missao, recursoValido({ missao, recurso }) || regra.defEq).map(hm).filter(h => h > horario);
   return { ok: false, locais, proximo: depois.find(h => noHorario(h) < LIMITE_DE_VOOS_LOCAIS) || null };
 }
+
+// D5: o registro cujo resultado não se sabe (a conexão caiu, o tempo esgotou, o servidor ou o caminho até ele falhou: o
+// erro sem o código de uma recusa): o pedido pode ter sido gravado. A recusa do servidor vem com o código (PT403, PT422,
+// 23514, 42501…, ou o status 4xx dela), e nada foi gravado. Sem a chave de idempotência no banco, o app relê os pedidos
+// da data e procura o que acabou de registrar (registradoSemResposta)
+export const resultadoIncerto = erro => !erro || !erro.code || /^(0|408|5\d\d)$/.test(String(erro.code));
+
+// O mesmo pedido: o aluno, a data, a missão (e a missão do curso), o recurso e as preferências (o horário e a 2ª), não
+// cancelado. pedido: o do formulário (missaoDoCurso: o id da missão do curso, ou null)
+export function mesmoPedido(s, { aluno, data, missao, recurso, horario, horario2 = null, missaoDoCurso = null }) {
+  return Boolean(s) && !s.cancelada_em && s.aluno === aluno && s.data === data && s.missao === missao && s.recurso === recurso
+    && s.horario === horario && (s.horario2 ?? null) === (horario2 ?? null) && (s.missao_do_curso ?? null) === (missaoDoCurso ?? null);
+}
+
+// A folga para o relógio do servidor, que marca o registrado_em
+const FOLGA_DO_RELOGIO_MS = 5 * 60 * 1000;
+// O pedido que o registro sem resposta gravou: o mesmo pedido, anotado pela mesma pessoa (registrado_por) e registrado por
+// esta conta (conta: o nome dela, como o servidor guarda; no modo local, sem contas, null) desde o clique (desde, com a
+// folga do relógio), que não estava na lista lida antes dele (antes: os ids). O mais recente, ou null
+export function registradoSemResposta(lista, pedido, { antes = new Set(), desde, conta = null }) {
+  const inicio = new Date(desde).getTime() - FOLGA_DO_RELOGIO_MS;
+  const quem = String(pedido.registrado_por || '').trim();
+  const achados = (lista || []).filter(s => mesmoPedido(s, pedido) && !antes.has(s.id) && String(s.registrado_por || '').trim() === quem
+    && (s.conta ?? null) === (conta ?? null) && new Date(s.registrado_em).getTime() >= inicio);
+  return achados.sort((p, q) => new Date(q.registrado_em) - new Date(p.registrado_em))[0] || null;
+}
+
+// O pedido achado foi registrado desde o clique (pelo relógio do servidor, com a folga de alguns segundos da diferença entre
+// os relógios)? Só esse é certamente o do clique. A lista de antes (antes) é a que a aba tinha, que a vigia lê a cada minuto:
+// o mesmo pedido registrado antes por outra aba, ou por outro computador com a mesma conta e a mesma pessoa, pode não estar
+// nela. O achado só pela folga de minutos do relógio pode ser esse, e o app não diz que registrou (pede para conferir a
+// lista). O de segundos antes do clique, da mesma pessoa, é o mesmo registro repetido
+const FOLGA_DO_CLIQUE_MS = 10 * 1000;
+export const registradoDepoisDoClique = (s, desde) => new Date(s.registrado_em).getTime() >= new Date(desde).getTime() - FOLGA_DO_CLIQUE_MS;

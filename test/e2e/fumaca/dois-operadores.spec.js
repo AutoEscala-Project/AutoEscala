@@ -1,11 +1,12 @@
 // Fumaça: dois Operadores gravando a mesma data ao mesmo tempo (modo compartilhado). O segundo a gravar não passa por cima
 // do primeiro: a gravação dele é recusada (o 409 do servidor), a tela fica só para consulta com o aviso, e, recarregada,
 // mostra a alteração do outro e volta a gravar; também com duas abas do mesmo Operador, na mesma sessão (C15). No modo
-// local, duas abas do mesmo navegador: a segunda apaga a mudança da primeira (test.fixme, B2). E as invariantes acham o que
-// está errado (o pino que sumiu da escala)
+// local, duas abas do mesmo navegador, do mesmo jeito: a segunda a gravar fica só para consulta, com o aviso de que foi
+// outra aba deste navegador, sem apagar a mudança da primeira (B2). E as invariantes acham o que está errado (o pino que
+// sumiu da escala)
 import { test, expect, atualizarAEscala, abrirEscala, refazer, appPronto, vigiarErros, URL_APP, perguntaDoRefazer } from '../fixtures.js';
 import { lerVoos, mudarStatus, avisoDoConflito, textoDoConflito } from '../telas/operacao.js';
-import { DIA, CONTAS, mundo, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, comHistorico, conferirInvariantes, abrirLocal, fonteLocal, violacoes } from './mundo.js';
+import { DIA, CONTAS, mundo, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, comHistorico, conferirInvariantes, abrirLocal, fonteLocal, contarGravacoesLocais, violacoes } from './mundo.js';
 
 // Os testes de fumaça percorrem um dia inteiro: o dobro do tempo padrão de cada teste
 test.describe.configure({ timeout: 60_000 });
@@ -95,14 +96,17 @@ test('(C15) compartilhado: duas abas do mesmo Operador (a mesma sessão): a segu
   await fecharContas(operador);
 });
 
-// B2: no modo local, a gravação (js/backends/local.js, gravar) não confere a versão: diaMudou só leva a um aviso, e a
-// segunda aba grava o dia que ela leu, por cima do que a primeira gravou
-test.fixme('(C15) local: duas abas do mesmo navegador gravam a mesma data, e a gravação da segunda apaga a mudança da primeira sem aviso (o Em Voo de Aluno 1002 some)', async ({ page, context }) => {
+// B2: no modo local, a gravação (js/backends/local.js, gravar) confere a versão como o servidor (o 409): a aba que grava a
+// data sem ter lido a mudança da outra aba deste navegador tem a gravação recusada, a tela fica só para consulta com o aviso,
+// e nada é gravado por cima; recarregada, ela mostra a mudança da outra e volta a gravar
+test('(C15) local: duas abas do mesmo navegador na mesma data: a segunda a gravar fica só para consulta, sem apagar a mudança da primeira; recarregada, segue', async ({ page, context }) => {
   await abrirLocal(page, { estado: mundo(), agenda: pedidosDoDia(16) });
   const fonte = fonteLocal(page);
-  await atualizarAEscala(page);
+  await comHistorico(fonte, () => atualizarAEscala(page));
   await abrirEscala(page);
   const b = await context.newPage();
+  const errosDeB = vigiarErros(b);
+  await contarGravacoesLocais(b);
   await b.goto('./');
   await appPronto(b);
   await abrirEscala(b);
@@ -110,9 +114,26 @@ test.fixme('(C15) local: duas abas do mesmo navegador gravam a mesma data, e a g
     await mudarStatus(page, 'Aluno 1002', 'Em Voo');
     await refazer(page);
   });
+  await expect.poll(async () => (await fonte.dia()).fStatus['1002_0_1']).toBe('Em Voo');
+
+  // A outra aba, sem ter lido isso, muda Aluno 1000: a gravação é recusada, e a tela trava com o aviso
   await mudarStatus(b, 'Aluno 1000', 'Em Voo');
   if (await perguntaDoRefazer(b).isVisible()) await refazer(b);
-  // Ou a segunda aba fica só para consulta (o aviso), ou as duas mudanças ficam gravadas
-  await expect.poll(async () => (await avisoDoConflito(b).isVisible()) || (await fonte.dia()).fStatus['1000_0_1'] === 'Em Voo').toBe(true);
-  expect((await fonte.dia()).fStatus['1002_0_1'], 'a mudança da primeira aba continua gravada').toBe('Em Voo');
+  await expect(avisoDoConflito(b)).toBeVisible();
+  await expect(textoDoConflito(b)).toContainText('Outra aba deste navegador alterou a escala enquanto você editava. A tela ficou só para consulta');
+  expect((await fonte.dia()).fStatus, 'a mudança da primeira aba continua gravada, e a da segunda, não').toEqual({ '1002_0_1': 'Em Voo' });
+
+  // Recarregada, a outra aba vê o que a primeira gravou e volta a gravar
+  await b.reload();
+  await appPronto(b);
+  await abrirEscala(b);
+  expect(await statusDe(b, 'Aluno 1002')).toBe('Em Voo');
+  await comHistorico(fonteLocal(b), async () => {
+    await mudarStatus(b, 'Aluno 1000', 'Em Voo');
+    if (await perguntaDoRefazer(b).isVisible()) await refazer(b);
+  });
+  await expect.poll(async () => (await fonte.dia()).fStatus).toEqual({ '1002_0_1': 'Em Voo', '1000_0_1': 'Em Voo' });
+  await conferirInvariantes(b, fonteLocal(b));
+  expect(errosDeB, 'a outra aba não deve registrar erros').toEqual([]);
+  await b.close();
 });
