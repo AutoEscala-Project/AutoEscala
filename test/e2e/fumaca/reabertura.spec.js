@@ -24,7 +24,9 @@ test('(11) reabrir a data aprovada, mudar e aprovar de novo', async ({ browser }
   // Reabrir: o Aprovar volta e a aprovação sai (quem reabriu, no campo reabertura do dia, é do passo H, que não está aqui;
   // o Histórico diz)
   await comHistorico(fonte, () => reabrir(o));
+  await irPara(o, 'apr');
   await expect(botaoAprovar(o)).toBeVisible();
+  await abrirEscala(o);
   await expect.poll(async () => (await fonte.dia()).aprovacao).toBeNull();
   await conferirInvariantes(o, fonte);
 
@@ -46,7 +48,9 @@ test('(11) reabrir a data aprovada, mudar e aprovar de novo', async ({ browser }
 
   // Aprovar de novo: os pinos da escala nova, com o voo novo e o horário novo
   await comHistorico(fonte, () => aprovar(o));
+  await irPara(o, 'apr');
   await expect(botaoReabrir(o)).toBeVisible();
+  await abrirEscala(o);
   const segunda = await fonte.dia();
   expect(segunda.aprovacao.por).toBe('Operador de Teste');
   expect(Object.keys(segunda.fixos)).toHaveLength(mudada.length);

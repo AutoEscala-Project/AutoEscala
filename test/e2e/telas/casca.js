@@ -8,7 +8,7 @@ import { comExemplo } from '../../helpers/exemplo.js';
 
 // As abas, na ordem do app (o Operador e o Administrador veem todas: as quatro etapas da Escala e os links da navegação do
 // topo), e as da Secretaria. O BI virou a Análise (linha-fix-polimento-da-tela; #/bi continua abrindo ela)
-export const ABAS = ['age', 'proc', 'esc', 'alu', 'ins', 'rec', 'cur', 'rod', 'analise'];
+export const ABAS = ['age', 'proc', 'esc', 'apr', 'alu', 'ins', 'rec', 'cur', 'rod', 'analise'];
 // As telas das etapas: a linha de produção aparece só nelas (a Escala da navegação do topo)
 const ETAPAS = ['age', 'proc', 'esc', 'apr'];
 export const ABAS_DA_SECRETARIA = ['age', 'esc', 'alu', 'ins', 'cur'];
@@ -68,8 +68,7 @@ export const abasVisiveis = page => botoesDasAbas(page, { visiveis: true }).eval
 
 // Abre a tela pelo link dela (sempre à vista: a navegação do topo e, na Escala, a linha das etapas; fora dela, a etapa abre
 // pela Escala do topo antes). Com uma gaveta aberta por cima da direita da página (o Histórico, os Dados pessoais), o link
-// que ela cobre é alcançado pelo teclado (o foco nele e Enter), como faz quem está com a gaveta aberta. Aprovar mostra a
-// Escala (até ter a tela dela)
+// que ela cobre é alcançado pelo teclado (o foco nele e Enter), como faz quem está com a gaveta aberta.
 async function clicarNoLink(page, link) {
   const coberto = await link.evaluate(a => {
     a.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -88,7 +87,7 @@ export async function irPara(page, aba) {
     await expect(page.locator('#linha')).toBeVisible();
   }
   await clicarNoLink(page, link);
-  await expect(page.locator(`#s-${aba === 'apr' ? 'esc' : aba}`)).toBeVisible();
+  await expect(page.locator(`#s-${aba}`)).toBeVisible();
 }
 
 // Abre uma vista de uma aba (Instrutores e Recursos: 'dia' ou 'cadastro'): a aba e o botão da vista no controle

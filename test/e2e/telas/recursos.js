@@ -5,7 +5,7 @@
 import { expect } from '@playwright/test';
 import { irPara, confirmar } from './casca.js';
 import { abrirNaLista, linhaNaLista, detalheDa, nenhumNaLista } from './alunos.js';
-import { perguntaDoRefazer, refazer } from './escala.js';
+import { perguntaDoRefazer, refazer, abrirRestricoesDaData } from './escala.js';
 
 export const abrirRecursos = page => irPara(page, 'rec');
 
@@ -97,7 +97,7 @@ export const intervalosFechados = page => page.locator('#fechamentos .fechamento
 // Abre o bloco na Escala (de outra tela, a Escala abre antes, também sem voos); aberto, ele fica
 export async function abrirFechamentos(page) {
   const bloco = horariosFechados(page);
-  if (!await bloco.isVisible()) await irPara(page, 'esc');
+  await abrirRestricoesDaData(page);
   if (!await bloco.evaluate(d => d.open)) await bloco.locator('summary').click();
   await expect(bloco).toHaveJSProperty('open', true);
 }

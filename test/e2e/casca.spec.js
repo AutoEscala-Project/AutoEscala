@@ -1,7 +1,7 @@
 // A casca (F1a): a linha das etapas no lugar das abas, as telas com nome e endereço (#/<tela>[/<item>]), quem vê cada uma,
 // Aprovar, Voltar e Avançar, a rolagem de cada entrada e o estado da linha (aberta, recolhida ou a faixa do celular). Os
 // padrões do produto, de propósito: nenhum teste guarda uma preferência antes
-import { test, expect, abrir, abrirComExemplo, entrar, irPara, abrirEscala, aprovar, botaoAprovar, botaoReabrir, botaoDaAba, botaoDaEscala, rotulosDasAbas, mudarData, AMANHA, REGIOES, botaoDoTrilho, rotuloDaData, botaoDoMenuDaConta, larguraDaPagina, percorrerTelas, semNome, trilhoParado } from './fixtures.js';
+import { test, expect, abrir, abrirComExemplo, entrar, irPara, abrirEscala, aprovar, botaoAprovar, botaoReabrir, estadoDaAprovacao, exportar, botaoDaAba, botaoDaEscala, rotulosDasAbas, mudarData, AMANHA, REGIOES, botaoDoTrilho, rotuloDaData, botaoDoMenuDaConta, larguraDaPagina, percorrerTelas, semNome, trilhoParado } from './fixtures.js';
 import { razaoDeContraste } from '../helpers/contraste.js';
 import { instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { estadoSintetico } from '../helpers/estado.js';
@@ -18,7 +18,7 @@ test.describe('A linha e as telas', () => {
   test('cada cartão e cada link abre a tela dele, com o endereço e um só aria-current', async ({ page }) => {
     await abrirComExemplo(page);
     await expect(page).toHaveURL(/#\/esc$/);
-    for (const [tela, secao] of [['age', 's-age'], ['proc', 's-proc'], ['esc', 's-esc'], ['alu', 's-alu'], ['ins', 's-ins'], ['rec', 's-rec'], ['cur', 's-cur'], ['rod', 's-rod'], ['analise', 's-analise']]) {
+    for (const [tela, secao] of [['age', 's-age'], ['proc', 's-proc'], ['esc', 's-esc'], ['apr', 's-apr'], ['alu', 's-alu'], ['ins', 's-ins'], ['rec', 's-rec'], ['cur', 's-cur'], ['rod', 's-rod'], ['analise', 's-analise']]) {
       await irPara(page, tela);
       await expect(page.locator(`#${secao}`)).toBeVisible();
       await expect(page.locator('main#conteudo > section.on')).toHaveCount(1);
@@ -256,49 +256,71 @@ test.describe('A linha e as telas', () => {
   });
 });
 
+// Aprovar tem a tela dela (H, #s-apr): o cartão a abre, como os outros; as tarefas da linha levam a cada bloco
 test.describe('Aprovar', () => {
-  test('o cartão mostra a aprovação da Escala, contornada, com o foco no botão e o estado anunciado', async ({ page }) => {
+  const tarefa = (page, id) => page.locator(`#linha a.tarefa[data-tarefa="${id}"]`);
+
+  test('o cartão abre a tela de Aprovar; a tarefa "aprovada" leva o foco ao botão, com o estado anunciado', async ({ page }) => {
     await abrirComExemplo(page);
     await irPara(page, 'proc');
     await botaoDaAba(page, 'apr').click();
-    await expect(page.locator('#s-esc')).toBeVisible();
+    await expect(page.locator('#s-apr')).toBeVisible();
+    await expect(page.locator('#s-esc')).toBeHidden();
     await expect(atual(page)).toHaveAttribute('href', '#/apr');
-    await expect(page.locator('#compactacao')).toBeInViewport();
-    await expect(page.locator('#aprovacao')).toHaveClass(/\bdestaque\b/);
-    expect(await page.locator('#aprovacao').evaluate(el => getComputedStyle(el).outlineStyle)).toBe('solid');
-    await expect(botaoAprovar(page)).toBeFocused();
-    await expect(page.locator('#anuncio')).toHaveText('Escala ainda não aprovada.');
-    await expect(page.locator('#aprovacao')).not.toHaveClass(/\bdestaque\b/, { timeout: 3000 });
+    await expect(estadoDaAprovacao(page)).toHaveText('Escala ainda não aprovada.');
+    await expect(botaoAprovar(page)).toBeVisible();
     expect(endereco(page).hash).toBe('#/apr');
 
-    // A tarefa da linha aberta faz o mesmo: o foco no botão, não na barra
+    // A tarefa da linha aberta leva à Aprovação, com o foco no botão (a linha só aparece nas etapas)
     await irPara(page, 'proc');
     await page.locator('#btn-linha').click();
-    await page.locator('#linha a.tarefa[data-tarefa="aprovada"]').click();
+    await tarefa(page, 'aprovada').click();
     await expect(botaoAprovar(page)).toBeFocused();
-    await expect(page.locator('#compactacao')).not.toHaveAttribute('tabindex');
-    await page.locator('#btn-linha').click();
+    await expect(botaoAprovar(page)).toBeInViewport();
+    await expect(page.locator('#anuncio')).toHaveText('Escala ainda não aprovada.');
+    expect(endereco(page).hash).toBe('#/apr');
 
-    // Aprovada: o selo e o Reabrir; o cartão diz a hora
+    // Aprovada: o selo e o Reabrir; a tarefa diz a hora, e o cartão continua pendente: falta exportar
     await aprovar(page);
     await irPara(page, 'alu');
-    await irPara(page, 'apr');
+    await irPara(page, 'proc');
+    await tarefa(page, 'aprovada').click();
     await expect(botaoReabrir(page)).toBeFocused();
-    await expect(page.locator('#anuncio')).toHaveText(/^Escala aprovada às \d\d:\d\d/);
+    await expect(page.locator('#anuncio')).toHaveText(/^Escala aprovada em \d\d\/\d\d às \d\d:\d\d/);
+    await expect(tarefa(page, 'aprovada')).toHaveAttribute('data-estado', 'feito');
+    await expect(tarefa(page, 'exportada')).toHaveAttribute('data-estado', 'pendente');
+    await expect(cartao(page, 'aprovar')).not.toHaveAttribute('data-estado', 'feito');
+    await exportar(page, 'csv');
+    await expect(tarefa(page, 'exportada')).toHaveAttribute('data-estado', 'feito');
     await expect(cartao(page, 'aprovar')).toHaveAttribute('data-estado', 'feito');
   });
 
-  test('quem só consulta: o foco vai para o título da Escala, com o porquê', async ({ page }) => {
-    await abrirComExemplo(page, { url: './?role=gestor' });
-    await botaoDaAba(page, 'apr').click();
-    await expect(page.locator('#s-esc h2')).toBeFocused();
-    await expect(page.locator('#anuncio')).toHaveText('Escala ainda não aprovada. Quem só consulta não aprova.');
+  test('as tarefas das pendências e das exportações levam o foco ao título do bloco de cada uma', async ({ page }) => {
+    await abrirComExemplo(page);
+    await page.locator('#btn-linha').click();
+    await tarefa(page, 'pendencias').click();
+    await expect(page.locator('#s-apr')).toBeVisible();
+    await expect(page.locator('#apr-pendencias h3')).toBeFocused();
+    await irPara(page, 'esc');
+    await tarefa(page, 'exportada').click();
+    await expect(page.locator('#apr-exportacoes h3')).toBeFocused();
+    expect(endereco(page).hash).toBe('#/apr');
   });
 
-  test('a data sem voo: o foco vai para o título da Escala, com o porquê', async ({ page }) => {
+  test('quem só consulta: o foco vai para o título da Aprovação, com o porquê', async ({ page }) => {
+    await abrirComExemplo(page, { url: './?role=gestor' });
+    await page.locator('#btn-linha').click();
+    await tarefa(page, 'aprovada').click();
+    await expect(page.locator('#apr-aprovacao h3')).toBeFocused();
+    await expect(page.locator('#anuncio')).toHaveText('Escala ainda não aprovada. Quem só consulta não aprova.');
+    await expect(estadoDaAprovacao(page)).toHaveText('Escala ainda não aprovada. Quem só consulta não aprova.');
+  });
+
+  test('a data sem voo: o foco vai para o título da Aprovação, com o porquê', async ({ page }) => {
     await abrir(page);
-    await botaoDaAba(page, 'apr').click();
-    await expect(page.locator('#s-esc h2')).toBeFocused();
+    await page.locator('#btn-linha').click();
+    await tarefa(page, 'aprovada').click();
+    await expect(page.locator('#apr-aprovacao h3')).toBeFocused();
     await expect(page.locator('#anuncio')).toHaveText('Nenhum voo nesta data: não há escala para aprovar.');
     await expect(cartao(page, 'aprovar')).toHaveAttribute('data-estado', 'nenhum');
   });

@@ -6,14 +6,13 @@ import { dataIsoValida, somarDias } from './format.js';
 const TODOS = ['operador', 'administrador', 'gestor', 'secretaria'];
 const SEM_SECRETARIA = ['operador', 'administrador', 'gestor'];
 
-// rotulo: a palavra da navegação, igual ao título da tela. secao: a <section> da tela, quando não é 's-<id>'; item: o lugar
-// que a tela abre sem item no endereço (Aprovar mostra a aprovação na Escala até ter a tela dela). grupo: 'escala' (as
-// etapas, embaixo do topo), 'navegacao' (um link da navegação do topo), 'topo' e 'conta' (as ferramentas do topo)
+// rotulo: a palavra da navegação, igual ao título da tela. A <section> da tela é 's-<id>'. grupo: 'escala' (as etapas,
+// embaixo do topo), 'navegacao' (um link da navegação do topo), 'topo' e 'conta' (as ferramentas do topo)
 export const TELAS = {
   age: { rotulo: 'Pedidos', estagio: 'pedidos', grupo: 'escala', perfis: TODOS },
   proc: { rotulo: 'Processamento', estagio: 'processamento', grupo: 'escala', perfis: SEM_SECRETARIA },
   esc: { rotulo: 'Escala', estagio: 'escala', grupo: 'escala', perfis: TODOS },
-  apr: { rotulo: 'Aprovar', estagio: 'aprovar', grupo: 'escala', perfis: TODOS, secao: 's-esc', item: 'aprovacao' },
+  apr: { rotulo: 'Aprovar', estagio: 'aprovar', grupo: 'escala', perfis: TODOS },
   alu: { rotulo: 'Alunos', grupo: 'navegacao', perfis: TODOS },
   ins: { rotulo: 'INVAs', grupo: 'navegacao', perfis: TODOS },
   rec: { rotulo: 'Recursos', grupo: 'navegacao', perfis: SEM_SECRETARIA },

@@ -1,4 +1,4 @@
-import { test, expect, abrir, abrirSintetico, abrirComExemplo, irPara, abrirEscala, filtrarHabilitacoes, filtrarCursos, AMANHA, caixaVem, dataAberta, botaoDoTrilho, linhasDosAlunos, linhaDoInstrutor, abrirInstrutor, secaoDoInstrutor, nomesDosInstrutores, buscaDosInstrutores, nenhumNaLista, agendarComOInstrutor, botoesDosTurnos, abrirRecursos, abrirRecurso, abrirCategoria, buscaDosRecursos, linhasDosRecursos, contagemDosRecursos, cabecalhoDaCategoria, horariosDaCategoria } from './fixtures.js';
+import { test, expect, abrir, abrirSintetico, abrirComExemplo, irPara, abrirEscala, filtrarHabilitacoes, filtrarCursos, AMANHA, caixaVem, dataAberta, botaoDoTrilho, linhasDosAlunos, linhaDoInstrutor, abrirInstrutor, secaoDoInstrutor, nomesDosInstrutores, buscaDosInstrutores, nenhumNaLista, agendarComOInstrutor, botoesDosTurnos, abrirRecursos, abrirRecurso, abrirCategoria, buscaDosRecursos, linhasDosRecursos, contagemDosRecursos, cabecalhoDaCategoria, horariosDaCategoria, botaoDoLink } from './fixtures.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 
 test.describe('Perfis de acesso', () => {
@@ -155,11 +155,11 @@ test.describe('Perfis de acesso', () => {
 
   // O link não leva a escala no endereço (nomes, pesos e horas). Sem o servidor, a escala fica só neste navegador;
   // no app publicado, o link leva só a data (test/e2e/compartilhado.spec.js)
-  test('neste navegador (sem servidor), Compartilhar explica que o link da escala é do app publicado', async ({ page }) => {
+  test('neste navegador (sem servidor), "Copiar o link" explica que o link da escala é do app publicado', async ({ page }) => {
     await abrirComExemplo(page);
-    await abrirEscala(page);
+    await irPara(page, 'apr');
     await page.evaluate(() => navigator.clipboard.writeText('nada copiado'));
-    await page.locator('#btn-share-link').click();
+    await botaoDoLink(page).click();
     await expect(page.locator('#toast-box')).toContainText('Sem o servidor, a escala fica só neste navegador: o link da escala é do app publicado, com login.');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('nada copiado');
   });

@@ -103,8 +103,9 @@ test('(C13) a aprovação da data recusada pelo servidor não fica gravada: o av
   await expect.poll(() => servidor.historico.length).toBe(historico);
   await o.reload();
   await appPronto(o);
-  await abrirEscala(o);
+  await irPara(o, 'apr');
   await expect(botaoAprovar(o)).toBeVisible();
+  await abrirEscala(o);
   await comHistorico(fonte, () => aprovar(o), { entradas: 1 });
   await expect.poll(async () => (await fonte.dia()).aprovacao?.por).toBe('Operador de Teste');
 

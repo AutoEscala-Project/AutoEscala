@@ -1,5 +1,5 @@
-// O driver da Escala (donos: G1, que abre as restrições do voo, e H, que traz Aprovar e as exportações): abrir a aba, ler
-// a escala desenhada, aprovar e reabrir, e baixar os arquivos
+// O driver da Escala e de Aprovar (donos: G1, que abre as restrições do voo, e H, que traz Aprovar e as exportações): abrir a
+// tela, ler a escala desenhada e, em Aprovar, aprovar e reabrir, as pendências, baixar os arquivos e copiar o link
 import { expect } from '@playwright/test';
 import { irPara, confirmar, mostrarAvisos } from './casca.js';
 
@@ -51,18 +51,36 @@ export function lerEscala(page) {
   });
 }
 
+// Faz algo em Aprovar e volta à tela que estava aberta; { voltar: false } fica em Aprovar (para ver o foco e o que ela diz)
+async function emAprovar(page, fazer, { voltar = true } = {}) {
+  const antes = await page.locator('body').getAttribute('data-aberta');
+  if (antes !== 'apr') await irPara(page, 'apr');
+  const feito = await fazer();
+  if (voltar && antes !== 'apr') await irPara(page, antes);
+  return feito;
+}
+
 // Aprovar e reabrir a escala da data (botões armados: dois cliques)
 export const botaoAprovar = page => page.locator('#btn-aprovar');
 export const botaoReabrir = page => page.locator('#btn-reabrir');
-export const aprovar = page => confirmar(page, '#btn-aprovar');
-export const reabrir = page => confirmar(page, '#btn-reabrir');
+export const aprovar = (page, opcoes) => emAprovar(page, () => confirmar(page, '#btn-aprovar'), opcoes);
+export const reabrir = (page, opcoes) => emAprovar(page, () => confirmar(page, '#btn-reabrir'), opcoes);
+export const botaoFixarNovos = page => page.locator('#btn-fixar-novos');
+// O que Aprovar diz: o estado da aprovação e, ao lado do botão, as contagens das pendências; e as pendências, uma por item
+export const estadoDaAprovacao = page => page.locator('#estado-da-aprovacao');
+export const contagemDasPendencias = page => page.locator('#aprovacao-pendencias');
+export const pendencias = (page, texto) => page.locator('#pendencias > li', texto === undefined ? {} : { hasText: texto });
 
 // O botão que exporta a escala ('csv', 'pdf' ou 'xlsx'), para o clique que não espera o download (o modelo da planilha
 // que não chega, o segundo clique)
 const BOTOES_DE_EXPORTAR = { csv: '#exp', pdf: '#pdf', xlsx: '#xlsx' };
 export const botaoExportar = (page, tipo) => page.locator(BOTOES_DE_EXPORTAR[tipo]);
 // Baixa um arquivo da escala: devolve [o download], como o Promise.all do clique
-export const exportar = (page, tipo) => Promise.all([page.waitForEvent('download'), botaoExportar(page, tipo).click()]);
+export const exportar = (page, tipo, opcoes) => emAprovar(page, () => Promise.all([page.waitForEvent('download'), botaoExportar(page, tipo).click()]), opcoes);
+// A situação das exportações da data e o registro de um arquivo, ao lado do botão dele
+export const situacaoDasExportacoes = page => page.locator('#exportacoes-situacao');
+export const registroDaExportacao = (page, tipo) => page.locator(`#exportacao-${tipo}`);
+export const botaoDoLink = page => page.locator('#btn-share-link');
 
 // O editor do voo (F1g): a barra do mapa ou o "Editar" da Lista o abre (na turma de Ground, pela chave da turma)
 export const editorDoVoo = page => page.locator('#dlg-voo');
@@ -100,3 +118,19 @@ export async function confirmarAgendamento(page) {
   if (await page.locator('#dlg-agendar').isVisible() && (await botao.textContent()) === 'Agendar mesmo assim') await botao.click();
   await expect(page.locator('#dlg-agendar')).toBeHidden();
 }
+
+// As entradas da Escala (H, #entradas): os dois botões que abrem painéis, o link dos pedidos e a lista das restrições
+export const botaoDasRestricoesDaData = page => page.locator('#btn-restricoes-da-data');
+export const painelDasRestricoesDaData = page => page.locator('#restricoes-da-data');
+export const botaoDosCriterios = page => page.locator('#btn-criterios');
+export const entradaDosPedidos = page => page.locator('#entrada-pedidos > *');
+async function abrirEntrada(page, botao) {
+  if (!await page.locator('#s-esc').isVisible()) await irPara(page, 'esc');
+  if (await botao.getAttribute('aria-expanded') !== 'true') await botao.click();
+  await expect(botao).toHaveAttribute('aria-expanded', 'true');
+}
+export const abrirRestricoesDaData = page => abrirEntrada(page, botaoDasRestricoesDaData(page));
+export const abrirCriterios = page => abrirEntrada(page, botaoDosCriterios(page));
+export const restricaoDaData = (page, tipo, fKey) => page.locator(`#restricoes-da-data [data-restricao="${tipo}"][data-fkey="${fKey}"]`);
+export const soltarVoo = (page, fKey) => restricaoDaData(page, 'agendado', fKey).locator('[data-act="soltar-voo"]');
+export const instrutorAutomatico = (page, fKey) => restricaoDaData(page, 'escolhido', fKey).locator('[data-act="instrutor-automatico"]');

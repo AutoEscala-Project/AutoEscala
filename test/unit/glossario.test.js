@@ -40,6 +40,18 @@ describe('Glossário', () => {
     assert.deepEqual(desconhecidas, []);
   });
 
+  // H: Aprovar tem a tela dela, e o grupo dela no glossário vem depois da Escala e dos Critérios; as entradas da Escala
+  // (Restrições do operador, Soltar) ficam na Escala, e os horários fechados dizem onde estão agora
+  it('os termos da tela Aprovar, no grupo dela e na ordem dos blocos; as restrições do operador na Escala', () => {
+    assert.deepEqual(ABAS_DO_GLOSSARIO.slice(0, 3), ['Escala', 'Critérios', 'Aprovar']);
+    const daAba = aba => Object.entries(INTEIRO).filter(([, t]) => t.aba === aba).map(([id]) => id);
+    assert.deepEqual(daAba('Aprovar'), ['pendencias', 'aprovar-escala', 'fixar-voos-novos', 'reabrir', 'exportacoes']);
+    assert.deepEqual(['aprovar-escala', 'reabrir', 'fixar-voos-novos', 'pendencias', 'exportacoes'].map(id => INTEIRO[id].termo), ['Aprovar escala', 'Reabrir', 'Fixar os voos novos', 'Pendências', 'Exportações']);
+    for (const id of ['restricoes-do-operador', 'soltar']) assert.equal(INTEIRO[id]?.aba, 'Escala', id);
+    assert.deepEqual([INTEIRO['restricoes-do-operador'].termo, INTEIRO.soltar.termo], ['Restrições do operador', 'Soltar']);
+    for (const id of ['fechamentos', 'horario-fechado-na-data']) assert.match(INTEIRO[id].texto, /Restrições do operador/, id);
+  });
+
   it('os números das regras vêm da configuração', () => {
     assert.match(GLOSSARIO['horas-disponiveis'].texto, new RegExp(`revisão de ${REVISAO_H} horas`));
     assert.match(GLOSSARIO['horas-disponiveis'].texto, new RegExp(`voo de ${MENOR_VOO_H} h`));

@@ -18,6 +18,7 @@ const lei = LIMITES_DA_LEI;
 export const ABAS_DO_GLOSSARIO = [
   'Escala',
   'Critérios',
+  'Aprovar',
   'Processamento',
   'Pedidos',
   'Recursos',
@@ -59,20 +60,20 @@ const TERMOS = {
     funcionalidade: 'hangar',
     textoSem: `O tempo entre um voo e o seguinte de cada instrutor e de cada avião, sem os cancelados. Nos critérios INVA e Avião, a compactação evita mais a parada de avião de ${INTERVALO_DO_HANGAR / 60} h ou mais.`
   },
-  'aprovar-escala': { aba: 'Escala', termo: 'Aprovar escala', texto: 'Fixa todos os voos: depois disso, uma alteração não tira ninguém do lugar, e a de um voo na Escala muda só ele, sem refazer a escala. O pedido novo entra em volta, e o voo impossível vira conflito.' },
+  'restricoes-do-operador': { aba: 'Escala', termo: 'Restrições do operador', texto: 'O que o operador pôs à mão nesta data, num lugar só, no alto da Escala: os horários fechados, os voos agendados, os instrutores escolhidos e os voos tirados da escala. O botão diz quantas são.' },
+  soltar: { aba: 'Escala', termo: 'Soltar', texto: 'Devolve ao app o voo agendado: ele escolhe de novo o horário, o recurso e o instrutor. Só na escala não aprovada; o voo em conflito se solta pelas Sugestões. Desligado, o botão diz por quê.' },
   'editar-voo': { aba: 'Escala', termo: 'Editar o voo', texto: 'Todos os campos do voo: aluno, missão, recurso, horário, duração, instrutor e status. Na escala aprovada só ele muda; fora dela, a pergunta vem antes, e a escala inteira é refeita.' },
   'restricoes-do-voo': {
     aba: 'Escala', termo: 'Restrições', texto: 'O que o app lê para encaixar o pedido: o tipo de recurso, o instrutor, a prioridade, as preferências e a duração. O horário do pedido da agenda aparece aqui e muda em Pedidos ou no editor do voo.',
     funcionalidade: 'prioridade', textoSem: 'O que o app lê para encaixar o pedido: o tipo de recurso, o instrutor, as preferências e a duração. O horário do pedido da agenda aparece aqui e muda em Pedidos ou no editor do voo.'
   },
-  reabrir: { aba: 'Escala', termo: 'Reabrir', texto: 'Solta os voos (menos os em andamento) e a escala volta a ser refeita inteira a cada alteração.' },
   'listas-do-painel': { aba: 'Escala', termo: 'Listas (painel)', texto: 'Na tela grande, duas listas lado a lado, com as mesmas colunas: a página começa na da esquerda e continua na da direita. Automático: duas a partir de 1.600 px de largura, quando cabem.' },
   'painel-missoes': { aba: 'Escala', termo: 'Missões (painel)', texto: 'O quadro do painel com os voos e aulas do dia, pelo horário, sem separar partidas e chegadas; o voo sai 30 minutos depois do fim, e a aula de Ground no fim. É o padrão do painel e da TV; Configurar painel muda o quadro e as colunas.' },
   metar: { aba: 'Escala', termo: 'METAR', texto: 'A observação meteorológica oficial do aeródromo, de hora em hora (o SPECI, quando o tempo muda). O pé do painel mostra a de Pampulha (SBBH) e a de Confins (SBCF), da REDEMET; a hora da observação, em Z, vem na mensagem.' },
   taf: { aba: 'Escala', termo: 'TAF', texto: 'A previsão oficial do aeródromo para as próximas horas. No painel, cada mudança (BECMG, TEMPO, PROB, FM) começa uma linha; sem TAF em vigor, a caixa avisa.' },
 
   // Critérios da compactação
-  buracos: { aba: 'Critérios', termo: 'Buracos', texto: 'O que a compactação diminui primeiro: o tempo parado dos instrutores (INVA), o dos aviões (Avião) ou os maiores buracos, de qualquer um.' },
+  buracos: { aba: 'Critérios', termo: 'Redução de ociosidade', texto: 'O que a compactação diminui primeiro: o tempo parado dos instrutores (INVA), o dos aviões (Avião) ou os maiores buracos, de qualquer um.' },
   'criterio-inva': { aba: 'Critérios', termo: 'INVA', texto: 'INVA é o instrutor de voo. Neste critério, a compactação fecha primeiro o tempo parado dos instrutores entre um voo e o seguinte.' },
   'criterio-aviao': {
     aba: 'Critérios', termo: 'Avião', texto: 'A compactação fecha primeiro o tempo parado dos aviões e evita que o avião volte para o hangar no meio do dia.',
@@ -84,6 +85,13 @@ const TERMOS = {
   'criterio-preferencias': { aba: 'Critérios', termo: 'Só 1ª e 2ª', texto: 'O voo só muda entre a 1ª e a 2ª preferência do aluno.' },
   'criterio-fixos': { aba: 'Critérios', termo: 'Não mudar', texto: 'Os horários ficam onde a escala pôs; só os instrutores podem trocar.' },
   'criterios-travados': { aba: 'Critérios', termo: 'Critérios travados', texto: 'Com a escala aprovada, os voos fixos não mudam: reabra a escala para mudar os critérios.' },
+
+  // Aprovar (H: a tela dela, depois da Escala), na ordem dos blocos: as pendências, a aprovação e as exportações
+  pendencias: { aba: 'Aprovar', termo: 'Pendências', texto: 'Os avisos da data que pedem algo, os erros antes dos avisos, cada um com o link para a tela onde se resolve. Nenhuma pendência impede a aprovação.' },
+  'aprovar-escala': { aba: 'Aprovar', termo: 'Aprovar escala', texto: 'Fixa exatamente os voos da tela, sem refazer a escala: depois disso, uma alteração não tira ninguém do lugar, e a de um voo na Escala muda só ele. O pedido novo entra em volta, e o voo impossível vira conflito.' },
+  'fixar-voos-novos': { aba: 'Aprovar', termo: 'Fixar os voos novos', texto: 'Na escala aprovada, fixa onde estão os voos que entraram depois da aprovação (o da lista de espera no lugar de um cancelado, por exemplo); os outros voos não mudam.' },
+  reabrir: { aba: 'Aprovar', termo: 'Reabrir', texto: 'Solta os voos, menos os postos à mão na Escala e os fixos pelo status, e a escala volta a ser refeita inteira a cada alteração. Fica registrado quando e por quem.' },
+  exportacoes: { aba: 'Aprovar', termo: 'Exportações', texto: 'O CSV, o PDF e o Excel da escala, cada um com quando e por quem o Operador ou o Administrador o baixou por último. O que ficou para trás (a escala mudou depois) se baixa de novo.' },
 
   // Processamento (G2: a Demanda saiu; os termos das restrições do voo ficam aqui)
   'atualizar-a-escala': { aba: 'Processamento', termo: 'Atualizar a escala', texto: 'Põe na escala os pedidos aprovados que ainda não estão nela, tira os cancelados e os sem aprovação (a vaga vai ao 1º da lista de espera) e troca a missão do curso que o programa passou. Antes, confere se a escala mudou em outro computador.' },
@@ -106,8 +114,8 @@ const TERMOS = {
   excecao: { aba: 'Pedidos', termo: 'Exceção da Coordenação', texto: 'Registra o pedido depois do prazo (13:00 da véspera; a segunda, sábado às 10:00). O pedido nasce aprovado e fica marcado como exceção, para auditoria.' },
 
   // Recursos
-  'horario-fechado-na-data': { aba: 'Recursos', termo: 'Horário apagado', texto: 'O horário está fechado nesta data (Escala › Horários fechados nesta data): nesta data, nenhum voo nem aula de Ground da categoria sai nele. Ele continua na lista para as outras datas.' },
-  fechamentos: { aba: 'Escala', termo: 'Horários fechados', texto: 'Os intervalos desta data em que a escola não opera, para todos os recursos ou para as categorias marcadas (na Escala). Nenhum voo nem aula de Ground sai neles; a data seguinte começa com o dia todo aberto.' },
+  'horario-fechado-na-data': { aba: 'Recursos', termo: 'Horário apagado', texto: 'O horário está fechado nesta data (Escala › Restrições do operador › Horários fechados nesta data): nesta data, nenhum voo nem aula de Ground da categoria sai nele. Ele continua na lista para as outras datas.' },
+  fechamentos: { aba: 'Escala', termo: 'Horários fechados', texto: 'Os intervalos desta data em que a escola não opera, para todos os recursos ou para as categorias marcadas (em Restrições do operador, na Escala). Nenhum voo nem aula de Ground sai neles; a data seguinte começa com o dia todo aberto.' },
   'horarios-de-decolagem': { aba: 'Recursos', termo: 'Horários de decolagem', texto: 'Os horários em que cada categoria pode decolar (o PA-34 tem os seus). Valem para todas as datas e ficam no detalhe da categoria, em Recursos (o cabeçalho dela na lista).' },
   'horas-disponiveis': {
     aba: 'Recursos', termo: 'Horas disponíveis',

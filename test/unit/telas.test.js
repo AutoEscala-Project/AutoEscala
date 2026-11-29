@@ -15,6 +15,16 @@ describe('Quem vê cada tela', () => {
     assert.deepEqual(ESTAGIOS.map(e => Object.keys(TELAS).find(t => TELAS[t].estagio === e)), ['age', 'proc', 'esc', 'apr']);
   });
 
+  // H: Aprovar tem a seção dela (antes, abria a Escala na barra da aprovação)
+  it('toda tela tem a própria seção, no index.html', () => {
+    const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+    for (const [id, t] of Object.entries(TELAS)) {
+      assert.equal(t.secao, undefined, id);
+      assert.equal(t.item, undefined, id);
+      assert.match(html, new RegExp(`<section id="s-${id}" class="tela`), id);
+    }
+  });
+
   it('o rótulo de cada tela é o nome dela hoje', () => {
     assert.deepEqual(Object.fromEntries(Object.entries(TELAS).map(([id, t]) => [id, t.rotulo])), {
       age: 'Pedidos', proc: 'Processamento', esc: 'Escala', apr: 'Aprovar', alu: 'Alunos', ins: 'INVAs', rec: 'Recursos',

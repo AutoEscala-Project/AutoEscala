@@ -1,4 +1,4 @@
-import { test, comProgresso, expect, abrirInstrutor, campoDoInstrutor, abrirLimitesDaLei, linhaDoAluno, prepararContexto, vigiarErros, irPara, abrirEscala, lerEscala, AMANHA, entrar, URL_APP, abrirHistorico, alternarDisponivel, recomecarPelosPedidos, aprovar, botaoAprovar, caixaDisponivel, exportar, dataAberta, linhasDosAlunos } from './fixtures.js';
+import { test, comProgresso, expect, botaoDoLink, abrirInstrutor, campoDoInstrutor, abrirLimitesDaLei, linhaDoAluno, prepararContexto, vigiarErros, irPara, abrirEscala, lerEscala, AMANHA, entrar, URL_APP, abrirHistorico, alternarDisponivel, recomecarPelosPedidos, aprovar, botaoAprovar, caixaDisponivel, exportar, dataAberta, linhasDosAlunos } from './fixtures.js';
 import { criarSupabaseFalso, instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { estadoSintetico } from '../helpers/estado.js';
 import { comExemplo } from '../helpers/exemplo.js';
@@ -243,12 +243,16 @@ test.describe('Modo compartilhado: gravação, conflitos e link da escala', () =
     await expect(page.locator('#aviso-dados-texto')).toHaveText(
       'Não foi possível ler as horas de voo dos instrutores: os limites do mês e do ano não estão sendo conferidos, e Aprovar escala fica desligado. ' +
       'Não foi possível ler os resultados das missões dos cursos: a próxima missão e o registro de resultados ficam desligados.');
-    await abrirEscala(page);
+    await irPara(page, 'apr');
     await expect(botaoAprovar(page)).toBeDisabled();
+    // O porquê fica à vista, ao lado do botão, e descreve-o
+    await expect(page.locator('#aprovacao-sem-horas')).toHaveText('As horas de voo dos instrutores não foram lidas: os limites do mês e do ano não foram conferidos.');
+    await expect(botaoAprovar(page)).toHaveAccessibleDescription(/As horas de voo dos instrutores não foram lidas/);
 
     await page.locator('#btn-tentar-dados').click();
     await expect(page.locator('#aviso-dados')).toBeHidden();
     await expect(botaoAprovar(page)).toBeEnabled();
+    await expect(page.locator('#aprovacao-sem-horas')).toBeHidden();
     expect(erros).toEqual([]);
     await contexto.close();
   });
@@ -394,12 +398,15 @@ test.describe('Modo compartilhado: gravação, conflitos e link da escala', () =
     await exportar(pgOperador, 'csv');
     await expect.poll(() => servidor.dias.get(AMANHA).conteudo.resultado && servidor.dias.get(AMANHA).conteudo.resultado.data).toBe(AMANHA);
     const escalaOperador = await lerEscala(pgOperador);
-    await pgOperador.locator('#btn-share-link').click();
+    await irPara(pgOperador, 'apr');
+    await expect(botaoDoLink(pgOperador)).toHaveText('Copiar o link');
+    await botaoDoLink(pgOperador).click();
+    await expect(botaoDoLink(pgOperador)).toBeFocused();
     const link = await pgOperador.evaluate(() => navigator.clipboard.readText());
     expect(new URL(link).searchParams.get('data')).toBe(AMANHA);
     expect(link).not.toContain('share=');
     // Só a data: a tela aberta (o fragmento) não vai no link
-    expect(pgOperador.url()).toContain('#/esc');
+    expect(pgOperador.url()).toContain('#/apr');
     expect(new URL(link).hash).toBe('');
 
     const gestor = await novoContexto(browser);

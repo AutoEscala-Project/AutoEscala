@@ -419,7 +419,7 @@ entrar de novo (a sessão continua).
 - [ ] **Pedro, 30 min.**
   - [ ] Os formatos: as consultas (e1), (e2) e (e3) de novo dão todas as datas e o cadastro no 31.
   - [ ] Uma data que tinha janelas fechadas na v1 mostra os mesmos horários fechados como faixas em "Horários fechados
-    nesta data", no alto da Escala.
+    nesta data", em "Restrições do operador", na Escala.
   - [ ] Recursos › Sala Ground: a lista de horários de decolagem dela (os oito horários padrão) e "Disponível" ligado
     nas datas.
   - [ ] Alguns INVAs da lista (f), em datas dela: as faixas batem com as janelas de antes (o antigo "Dia inteiro" vira

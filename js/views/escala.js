@@ -18,7 +18,7 @@ import { OPCOES_DE_BURACOS, OPCOES_DE_HORARIOS, normalizarCriterios } from '../c
 import { metricasDaEscala } from '../metricas.js';
 import { ligada } from '../funcionalidades.js';
 import { sumUniqueOperationalHours, consolidateTimelineSlots } from '../engine.js';
-import { S, RES, AUDIT_LOG, TL_MODE, HORAS_NAS_COLUNAS, OCULTAR_INDISPONIVEIS, DATA, isGestor, dadoIndisponivel, estadoDaEscala, inativoNaDataAberta } from '../state.js';
+import { S, RES, AUDIT_LOG, TL_MODE, HORAS_NAS_COLUNAS, OCULTAR_INDISPONIVEIS, DATA, isGestor, estadoDaEscala, inativoNaDataAberta } from '../state.js';
 import { cancelamentoAproveitavel } from '../reparo.js';
 import { motivoDoFixo } from '../fixos.js';
 import { instrutoresDoVoo, foraDoPriorizarNoVoo } from '../instrutor-escolhido.js';
@@ -300,32 +300,23 @@ const acao = o => `<button type="button" class="btn quiet editar-voo" data-act="
   ? `<button class="x" data-act="rm-fly" data-id="${esc(o.stuId)}" data-mid="${esc(o.mid || 0)}" aria-label="Tirar ${esc(o.s)} da escala" title="Tirar da escala">✕</button>`
   : ''}`;
 
-// Escala aprovada: o selo diz quando (e quem) aprovou e o botão reabre; sem aprovação, o botão aprova
-function rAprovacao(temVoos) {
-  const lugar = $('#aprovacao'), selo = $('#selo-aprovada');
-  if (!lugar || !selo) return;
+// Escala aprovada: o selo, no título, diz quando (e quem) aprovou (aprovar e reabrir: js/views/aprovar.js)
+function rSelo() {
+  const selo = $('#selo-aprovada');
+  if (!selo) return;
   selo.hidden = !S.aprovacao;
-  if (S.aprovacao) {
-    const em = new Date(S.aprovacao.em);
-    const hora = `${String(em.getHours()).padStart(2, '0')}:${String(em.getMinutes()).padStart(2, '0')}`;
-    selo.dataset.dica = 'aprovar-escala';
-    selo.innerHTML = `<svg class="ico" aria-hidden="true"><use href="#i-cadeado"/></svg>Aprovada às ${hora}${S.aprovacao.por ? ` por ${esc(S.aprovacao.por)}` : ''}`;
-    trocarConteudo(lugar, '<button type="button" class="btn sec edit-only" id="btn-reabrir" data-dica="reabrir">Reabrir</button>');
-  } else {
-    // Sem as horas dos instrutores, os limites do mês e do ano não foram conferidos: não aprova
-    const semHoras = dadoIndisponivel('horas');
-    // Desligado (sem as horas), o title do navegador explica; ligado, a dica do glossário
-    const explicacao = semHoras ? ' title="As horas de voo dos instrutores não foram lidas: os limites do mês e do ano não foram conferidos" disabled' : ' data-dica="aprovar-escala"';
-    trocarConteudo(lugar, temVoos ? `<button type="button" class="btn edit-only" id="btn-aprovar"${explicacao}>Aprovar escala</button>` : '');
-  }
+  if (!S.aprovacao) return;
+  const em = new Date(S.aprovacao.em);
+  const hora = `${String(em.getHours()).padStart(2, '0')}:${String(em.getMinutes()).padStart(2, '0')}`;
+  selo.dataset.dica = 'aprovar-escala';
+  selo.innerHTML = `<svg class="ico" aria-hidden="true"><use href="#i-cadeado"/></svg>Aprovada às ${hora}${S.aprovacao.por ? ` por ${esc(S.aprovacao.por)}` : ''}`;
 }
 
 // Compactação: os critérios do dia. Com a escala aprovada (os voos fixos não mudam) e no Gestor, só aparecem. A linha
 // some sem voos e sem aprovação
-function rCompactacao(out) {
+function rCompactacao() {
   const lugar = $('#compactacao');
   if (!lugar) return;
-  lugar.hidden = !out.length && !S.aprovacao;
   const criterios = normalizarCriterios(S.criterios);
   const travado = isGestor() || Boolean(S.aprovacao);
   // Cada critério e cada opção com a dica do glossário
@@ -333,7 +324,7 @@ function rCompactacao(out) {
   const dicaDa = id => (S.aprovacao && !isGestor() ? 'criterios-travados' : `criterio-${id}`);
   const grupo = (campo, rotulo, dica, opcoes) => `<span class="flt-rotulo"><span>${rotulo}</span><button type="button" class="dica-btn" data-dica="${dica}" aria-label="O que é ${rotulo}?" aria-expanded="false"></button> <span class="seg" role="group" aria-label="${rotulo}">${opcoes.map(([id, nome]) =>
     `<button type="button" data-criterio="${campo}" data-valor="${id}" data-dica="${dicaDa(id)}" aria-pressed="${criterios[campo] === id}"${criterios[campo] === id ? ' class="on"' : ''}${travado ? ' aria-disabled="true"' : ''}>${esc(nome)}</button>`).join('')}</span></span>`;
-  trocarConteudo($('#criterios'), grupo('buracos', 'Buracos', 'buracos', OPCOES_DE_BURACOS) + grupo('horarios', 'Horários', 'horarios', OPCOES_DE_HORARIOS));
+  trocarConteudo($('#criterios'), grupo('buracos', 'Redução de ociosidade', 'buracos', OPCOES_DE_BURACOS) + grupo('horarios', 'Horários', 'horarios', OPCOES_DE_HORARIOS));
 }
 
 const horasEMinutos = min => duracaoHm(Math.round(min));
@@ -499,8 +490,8 @@ export function rOut() {
     // Sem voos, nas vistas do mapa, a grade das linhas livres fica embaixo do texto: o "+" e o clique agendam nela
     const grade = renderVisualTimeline([], linhasLivres(filtrosDaEscala([])));
     trocarConteudo($('#out'), `<p class="h">Nenhum voo nesta data. Os pedidos aprovados entram com Atualizar a escala, no Processamento: a escala é montada automaticamente.</p>${grade}`);
-    rCompactacao([]);
-    rAprovacao(false);
+    rCompactacao();
+    rSelo();
     atualizarEditorDoVoo();
     atualizarPainelDeReparo();
     atualizarAgendamento();
@@ -522,8 +513,8 @@ export function rOut() {
     return true;
   });
 
-  rAprovacao(out.length > 0);
-  rCompactacao(out);
+  rSelo();
+  rCompactacao();
   let h = resumo(out, al, tot);
   const livres = linhasLivres(filtros);
   if (!voos.length) h += `<p class="h">${tot ? 'Nenhum voo na escala com esses filtros.' : 'Nenhuma missão pedida nesta data: os pedidos aprovados entram com Atualizar a escala, no Processamento.'}</p>${renderVisualTimeline([], livres)}`;

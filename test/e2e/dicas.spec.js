@@ -1,7 +1,7 @@
 // As dicas: o balão que explica um termo da tela. Abre com o mouse parado no termo (depois de um
 // instante), na hora com o foco do teclado, e num toque no "?" ou na etiqueta; Esc, um toque fora e sair do termo
 // fecham. O texto vem do glossário.
-import { test, expect, abrir, abrirComExemplo, abrirEscala, AGORA, aprovar, caixaDe } from './fixtures.js';
+import { test, expect, abrir, abrirComExemplo, abrirEscala, AGORA, aprovar, caixaDe, abrirCriterios } from './fixtures.js';
 import { aluno, cenario, instrutor, apenas } from '../helpers/montar.js';
 import { GLOSSARIO } from '../../js/glossario.js';
 
@@ -106,6 +106,7 @@ test.describe('Dicas dos termos', () => {
   test('pelo teclado: o foco no "?" abre na hora, Enter não fecha, Esc fecha e o foco fica', async ({ page }) => {
     await abrir(page, { estado: diaComHorarioLivre() });
     await abrirEscala(page);
+    await abrirCriterios(page);
     const botao = page.locator('#criterios .dica-btn[data-dica="buracos"]');
     await botao.focus();
     await page.keyboard.press('Shift+Tab');
@@ -148,6 +149,7 @@ test.describe('Dicas com a tela travada', () => {
   test('na escala aprovada, os critérios ficam travados e a dica diz por quê; o clique não muda nada', async ({ page }) => {
     await abrir(page, { estado: { ...diaComHorarioLivre(), aprovacao: { em: '2026-11-10T21:05:00.000Z', por: 'Operador 01' } } });
     await abrirEscala(page);
+    await abrirCriterios(page);
     const aviao = page.locator('#criterios [data-valor="aviao"]');
     await expect(aviao).toHaveAttribute('aria-disabled', 'true');
     await aviao.hover();

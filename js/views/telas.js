@@ -25,7 +25,7 @@ export function registrarTela(id, { aoMostrar = () => {} } = {}) {
 // A tela é de lista e detalhe: o registro escolhido fica no endereço, e Voltar entre dois endereços dela a refaz
 const ehListaDetalhe = id => {
   const tela = TELAS[id];
-  const secao = tela && document.getElementById(tela.secao ?? 's-' + id);
+  const secao = tela && document.getElementById('s-' + id);
   return Boolean(secao && secao.dataset.forma === 'lista-detalhe');
 };
 
@@ -95,7 +95,7 @@ export function destinoDoHash(hash) {
   let alvo;
   try { alvo = document.getElementById(decodeURIComponent(hash.slice(1))); } catch { return null; }
   const secao = alvo && alvo.closest('main#conteudo > section.tela');
-  const tela = secao && Object.keys(TELAS).find(t => (TELAS[t].secao ?? 's-' + t) === secao.id && !TELAS[t].item);
+  const tela = secao && Object.keys(TELAS).find(t => 's-' + t === secao.id);
   return tela ? { tela, item: alvo.id, nativo: true } : null;
 }
 
@@ -109,13 +109,12 @@ export async function mostrarTela(id, { item = null, historico = 'empilhar', foc
     id = telaDeAbertura(perfilAtual()); item = null; nativo = false;
     if (historico === 'nenhum') historico = 'substituir';
   }
-  const tela = TELAS[id];
   if (historico === 'empilhar') empilharTela({ tela: id, item: nativo ? null : item });
   else if (historico === 'substituir') substituirTela({ tela: id, item: nativo ? null : item });
   // Na hora, antes do que a tela lê: a entrada de antes (Voltar) ainda tem a data que estava aberta nela
   escreverDataNoEndereco();
 
-  const secao = document.getElementById(tela.secao ?? 's-' + id);
+  const secao = document.getElementById('s-' + id);
   document.querySelectorAll('main#conteudo > section.tela').forEach(s => s.classList.toggle('on', s === secao));
   aberta = id;
   document.body.dataset.aberta = id;
@@ -123,7 +122,7 @@ export async function mostrarTela(id, { item = null, historico = 'empilhar', foc
   const daEscala = ehDaEscala(id);
   document.body.dataset.area = daEscala ? 'escala' : id;
   // O título da página diz a tela aberta (a aba do navegador, o histórico e o leitor de tela)
-  document.title = `${tela.rotulo} · ${TITULO_DO_APP}`;
+  document.title = `${TELAS[id].rotulo} · ${TITULO_DO_APP}`;
   document.dispatchEvent(new CustomEvent('tela-aberta', { detail: { tela: id } }));
   if (secao && secao.dataset.forma) document.body.dataset.forma = secao.dataset.forma;
   else delete document.body.dataset.forma;
@@ -143,7 +142,7 @@ export async function mostrarTela(id, { item = null, historico = 'empilhar', foc
   });
 
   const aoMostrar = ler ? aoMostrarDe.get(id) : null;
-  const feito = aoMostrar ? await aoMostrar(item ?? tela.item ?? null, { historico }) : null;
+  const feito = aoMostrar ? await aoMostrar(item ?? null, { historico }) : null;
   if (vez !== navegacao) return;
   const lugar = feito && !(feito instanceof Element) && 'lugar' in feito ? feito.lugar : feito;
   const focou = Boolean(feito && feito.focou);
@@ -160,7 +159,7 @@ export async function mostrarTela(id, { item = null, historico = 'empilhar', foc
   if (feito && !(feito instanceof Element) && 'item' in feito) {
     const naEntrada = destinoDoEndereco(window.location.hash);
     if (!naEntrada || naEntrada.tela !== id || (naEntrada.item ?? null) !== (feito.item ?? null)) substituirTela({ tela: id, item: feito.item });
-  } else if (item && !nativo && item !== tela.item) substituirTela({ tela: id });
+  } else if (item && !nativo) substituirTela({ tela: id });
   mostrarNaFaixa(atual);
   if (area) mostrarNaFaixa(area);
 }

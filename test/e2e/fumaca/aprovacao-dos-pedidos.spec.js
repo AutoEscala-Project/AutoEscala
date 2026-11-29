@@ -108,7 +108,9 @@ for (const modo of MODOS) {
     await comHistorico(fonte, () => atualizarAEscala(o));
     await abrirEscala(o);
     await comHistorico(fonte, () => aprovar(o));
+    await irPara(o, 'apr');
     await expect(botaoReabrir(o)).toBeVisible();
+    await abrirEscala(o);
     // Aprovada, cada voo é fixo (o que a escala aprovada guarda e o que as conferências abaixo comparam)
     await conferirPinosDaAprovacao(o, fonte);
     const aprovada = await lerVoos(o);

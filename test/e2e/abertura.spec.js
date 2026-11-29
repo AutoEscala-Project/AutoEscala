@@ -6,7 +6,7 @@
 // lidas uma de cada vez (a versão que a gravação leva é a da leitura dos dados da tela), e nenhuma data é lida antes de a
 // abertura preparar os dados, nem depois de a preparação falhar. O que fica aberto na tela quando a data abre passa a
 // mostrar os dados dela
-import { test, comProgresso, expect, prepararContexto, vigiarErros, preencherLogin, entrar, irPara, abrirEscala, AMANHA, URL_APP, abrirHistorico, alternarDisponivel, botaoAprovar, caixaDisponivel, dataAberta, diaAnterior, diaSeguinte, exportar, rotuloDaData, escolherNoCalendario, confirmarAgendamento, linhasDosAlunos, abrirLimitesDaLei, abrirCategoria, horariosDaCategoria } from './fixtures.js';
+import { test, comProgresso, expect, prepararContexto, vigiarErros, preencherLogin, entrar, irPara, abrirEscala, AMANHA, URL_APP, abrirHistorico, alternarDisponivel, botaoAprovar, caixaDisponivel, dataAberta, diaAnterior, diaSeguinte, exportar, rotuloDaData, escolherNoCalendario, confirmarAgendamento, linhasDosAlunos, abrirLimitesDaLei, abrirCategoria, horariosDaCategoria, abrirCriterios } from './fixtures.js';
 import { criarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 import { runAllocationEngine } from '../../js/engine.js';
@@ -172,8 +172,11 @@ test.describe('A escala abrindo: nada é gravado antes de os dados da data chega
     const resultado = page.locator('#out tbody tr:not(.win)', { hasText: 'Aluno 1000' }).locator('[data-resultado]');
     await recusada(page, 'o resultado da missão', () => resultado.selectOption('aprovado'));
     await expect(resultado).toHaveValue('pendente');
+    await irPara(page, 'apr');
     await recusada(page, 'Aprovar escala', () => botaoAprovar(page).click());
     await expect(botaoAprovar(page)).toHaveText('Aprovar escala');
+    await irPara(page, 'esc');
+    await abrirCriterios(page);
     const criterio = page.locator('[data-criterio="buracos"][data-valor="aviao"]');
     await recusada(page, 'a compactação', () => criterio.click());
     await expect(criterio).toHaveAttribute('aria-pressed', 'false');

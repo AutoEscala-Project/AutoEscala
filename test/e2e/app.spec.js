@@ -1,4 +1,4 @@
-import { test, expect, abrir, irPara, abrirMenuDaConta, botaoDaAba, dataAberta, diaAnterior, diaSeguinte, relativoDaData, rotuloDaData, rotulosDasAbas, mudarData, botaoDoTrilho, abrirOTrilho, recolherOTrilho, linhaDaData, horariosFechados, trilho, caixaDe } from './fixtures.js';
+import { test, expect, abrir, irPara, abrirMenuDaConta, botaoDaAba, dataAberta, diaAnterior, diaSeguinte, relativoDaData, rotuloDaData, rotulosDasAbas, mudarData, botaoDoTrilho, abrirOTrilho, recolherOTrilho, linhaDaData, horariosFechados, trilho, caixaDe, abrirRestricoesDaData } from './fixtures.js';
 import { GLOSSARIO } from '../../js/glossario.js';
 import { FRASES_QUE_SAIRAM, FRASES_DO_MANUAL } from './manual-frases.js';
 
@@ -84,7 +84,7 @@ test.describe('Aplicação', () => {
     }
     await expect(page).toHaveTitle('Recursos · AutoEscala - ACPM');
     await expect(page.getByRole('button', { name: /^Próximo:/ })).toHaveCount(0);
-    await expect(page.locator('main#conteudo a[href^="#/"]:not([href^="#/manual"])')).toHaveCount(0);
+    await expect(page.locator('main#conteudo a[href^="#/"]:not([href^="#/manual"]):not(#entrada-pedidos a)')).toHaveCount(0);
   });
 
   test('aplica a folha de estilos (tokens de cor, layout e fontes)', async ({ page }) => {
@@ -157,7 +157,7 @@ test.describe('Aplicação', () => {
     await expect(page.locator('#manual-glossario-lista dt')).toHaveCount(Object.keys(GLOSSARIO).length);
     await expect(page.locator('#manual-glossario-lista')).toContainText(GLOSSARIO['horario-livre'].texto);
     // As telas na ordem da linha (as etapas, os cadastros, o Rodízio e o BI), com os nomes dos botões e das vistas
-    await expect(manual.locator('#manual-abas h4')).toHaveText(['Pedidos', 'Processamento', 'Escala', 'Alunos', 'INVAs', 'Recursos', 'Cursos', 'Rodízio', 'Análise']);
+    await expect(manual.locator('#manual-abas h4')).toHaveText(['Pedidos', 'Processamento', 'Escala', 'Aprovar', 'Alunos', 'INVAs', 'Recursos', 'Cursos', 'Rodízio', 'Análise']);
     for (const novo of FRASES_DO_MANUAL) {
       expect(texto, novo).toContain(novo);
     }
@@ -173,6 +173,7 @@ test.describe('Aplicação', () => {
     await abrir(page);
     await irPara(page, 'esc');
     // O bloco dos horários fechados nesta data (B: na Escala), da largura da página
+    await abrirRestricoesDaData(page);
     const outra = await caixaDe(horariosFechados(page));
     await page.locator('#btn-manual').click();
     const cartao = await caixaDe(page.locator('#s-manual .pn').first());

@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="css/linha.css">
 <link rel="stylesheet" href="css/trilho.css">
 <link rel="stylesheet" href="css/escala.css">
+<link rel="stylesheet" href="css/aprovar.css">
 <link rel="stylesheet" href="css/processamento.css">
 <link rel="stylesheet" href="css/agenda.css">
 <link rel="stylesheet" href="css/recursos.css">
@@ -425,6 +426,25 @@
   <!-- ESCALA DO DIA -->
   <section id="s-esc" class="tela on">
     <h2>Escala do dia <span class="atualizada" id="escala-atualizada" role="status" hidden><svg class="ico" aria-hidden="true"><use href="#i-relogio"/></svg><span id="escala-atualizada-texto"></span></span><span class="selo-aprovada" id="selo-aprovada" hidden></span></h2>
+    <!-- As entradas da Escala (H): o que o operador pôs à mão, os pedidos e os critérios, numa fileira sempre à vista, e os
+         dois painéis que ela abre. Os horários fechados (J) ficam no das restrições, também na data sem voo -->
+    <div class="entradas" id="entradas">
+      <button type="button" class="btn sec" id="btn-restricoes-da-data" aria-expanded="false" aria-controls="restricoes-da-data">Restrições do operador · 0</button>
+      <span id="entrada-pedidos"></span>
+      <button type="button" class="btn sec" id="btn-criterios" aria-expanded="false" aria-controls="compactacao">Critérios</button>
+    </div>
+    <div class="restricoes-da-data" id="restricoes-da-data" hidden>
+      <details class="pn fechamentos-da-data" id="fechamentos">
+        <summary>Horários fechados nesta data: <span id="fechamentos-resumo">nenhum</span></summary>
+        <p class="h fechamentos-dica">Nenhum voo nem aula de Ground sai num horário fechado; a data seguinte começa com o dia todo aberto. <button type="button" class="dica-btn" data-dica="fechamentos" aria-label="O que é Horários fechados?" aria-expanded="false"></button></p>
+        <div class="fechamentos" id="fechamentos-corpo"></div>
+      </details>
+      <div id="restricoes-corpo"></div>
+    </div>
+    <!-- Os critérios da compactação: o que pesa mais nos buracos do dia e até onde os horários mudam -->
+    <div class="bar compactacao" id="compactacao" hidden>
+      <span class="criterios" id="criterios"></span>
+    </div>
     <div class="bar">
       <div class="seg" role="group" aria-label="Como ver a escala">
         <button type="button" aria-pressed="true" data-tl="eq" class="on"><svg class="ico"><use href="#i-aviao"/></svg>Por recurso</button>
@@ -439,31 +459,42 @@
       <label class="flt-rotulo"><span>Categoria</span> <select id="flt-esc-cat" class="flt-ctrl"></select></label>
       <label class="flt-rotulo"><span>Recurso</span> <select id="flt-esc-eq" class="flt-ctrl"><option value="">Todos</option></select></label>
       <input type="search" id="flt-esc-q" class="flt-ctrl" placeholder="Buscar aluno, instrutor ou missão…" aria-label="Filtrar na escala">
-      <button class="btn sec" id="btn-share-link" title="Copiar o link da escala desta data (no app publicado, com login)"><svg class="ico"><use href="#i-compartilhar"/></svg>Compartilhar</button>
-      <button class="btn sec" id="exp" title="Exportar o CSV para o lançamento no portal">CSV</button>
-      <button class="btn sec" id="pdf" title="Emitir o PDF da escala para impressão">PDF</button>
-      <button class="btn sec" id="xlsx" title="Baixar a escala no modelo Excel do aeroclube, para o lançamento no CAVOK">Excel</button>
-    </div>
-
-    <!-- Os horários fechados nesta data (J; B os trouxe de Recursos): o resumo diz o que está fechado; dentro, a lista dos
-         intervalos (✕ abre de novo) e "+ Fechar horários" (js/views/fechamentos.js). Fora da barra dos critérios, que some
-         na data sem voo: com o dia todo fechado, o bloco continua à vista -->
-    <details class="pn fechamentos-da-data" id="fechamentos">
-      <summary>Horários fechados nesta data: <span id="fechamentos-resumo">nenhum</span></summary>
-      <p class="h fechamentos-dica">Nenhum voo nem aula de Ground sai num horário fechado; a data seguinte começa com o dia todo aberto. <button type="button" class="dica-btn" data-dica="fechamentos" aria-label="O que é Horários fechados?" aria-expanded="false"></button></p>
-      <div class="fechamentos" id="fechamentos-corpo"></div>
-    </details>
-
-    <!-- Como a escala é montada: os critérios da compactação (o que pesa mais nos buracos do dia e até onde os
-         horários mudam) e a aprovação -->
-    <div class="bar compactacao" id="compactacao" hidden>
-      <span class="criterios" id="criterios"></span>
-      <span class="cresce"></span>
-      <span class="aprovacao" id="aprovacao"></span>
     </div>
 
     <div id="out">
       <p class="h">Nenhum voo nesta data. Os pedidos aprovados entram com Atualizar a escala, no Processamento: a escala é montada automaticamente.</p>
+    </div>
+  </section>
+
+  <!-- APROVAR: as pendências da data (cada uma leva aonde se resolve; nenhuma impede), a Aprovação (as contagens ao lado do
+       botão) e as exportações, cada uma com o registro dela, e o link da escala (js/views/aprovar.js) -->
+  <section id="s-apr" class="tela">
+    <h2>Aprovar</h2>
+    <div class="aprovar">
+      <div class="pn" id="apr-pendencias">
+        <h3>Pendências</h3>
+        <p class="h" id="pendencias-vazio">Nada pendente nesta data.</p>
+        <ul class="pendencias" id="pendencias" hidden></ul>
+      </div>
+      <div class="pn" id="apr-aprovacao">
+        <h3>Aprovação</h3>
+        <p id="estado-da-aprovacao">Nenhum voo nesta data: não há escala para aprovar.</p>
+        <p id="aprovacao-sem-horas" class="aprovacao-sem-horas" hidden>As horas de voo dos instrutores não foram lidas: os limites do mês e do ano não foram conferidos.</p>
+        <div class="aprovacao-linha">
+          <span class="aprovacao" id="aprovacao"></span>
+          <span id="aprovacao-pendencias"></span>
+        </div>
+      </div>
+      <div class="pn" id="apr-exportacoes">
+        <h3>Exportações</h3>
+        <p id="exportacoes-resumo" hidden></p>
+        <ul class="exportacoes">
+          <li><button type="button" class="btn sec" id="exp" aria-describedby="exportacao-csv" title="Exportar o CSV para o lançamento no portal">CSV</button> <span id="exportacao-csv">Ainda não exportado.</span></li>
+          <li><button type="button" class="btn sec" id="pdf" aria-describedby="exportacao-pdf" title="Emitir o PDF da escala para impressão">PDF</button> <span id="exportacao-pdf">Ainda não exportado.</span></li>
+          <li><button type="button" class="btn sec" id="xlsx" aria-describedby="exportacao-xlsx" title="Baixar a escala no modelo Excel do aeroclube, para o lançamento no CAVOK">Excel</button> <span id="exportacao-xlsx">Ainda não exportado.</span></li>
+        </ul>
+        <button type="button" class="btn sec" id="btn-share-link" title="Copiar o link da escala desta data (no app publicado, com login)"><svg class="ico" aria-hidden="true"><use href="#i-compartilhar"/></svg>Copiar o link</button>
+      </div>
     </div>
   </section>
 
@@ -555,9 +586,10 @@
         <li><b>Processamento:</b> clique em <i>Atualizar a escala</i>, no aviso do alto (ele diz quantos aprovados ainda não estão na escala), e ajuste o que precisar em <i>Restrições</i>, no detalhe de cada pedido: o tipo de recurso, o instrutor, os horários preferidos<span data-funcionalidade="prioridade">, duração e prioridade</span><span data-sem-funcionalidade="prioridade"> e duração</span>.
         Para um aluno que não tem pedido, registre o pedido dele em Pedidos (<i>Registrar e aprovar</i>).</li>
         <li><b>Escala:</b> ela já está pronta.
-        Em <i>Horários fechados nesta data</i>, no alto dela, feche os horários em que a escola não vai operar.
-        Confira, nos avisos da data (no trilho, embaixo do calendário), as missões que não entraram (em vermelho, com o motivo) e os avisos (em amarelo), ajuste o que for preciso e baixe o <i>CSV</i> (para o lançamento no portal), o <i>PDF</i> e o <i>Excel</i> (a planilha do aeroclube, para o lançamento no CAVOK).</li>
-        <li><b>Aprove a escala</b> quando ela estiver fechada (por exemplo, no fim do dia, para o dia seguinte): <i>Aprovar escala</i>, na barra da Escala, fixa os voos.
+        Em <i>Horários fechados nesta data</i>, dentro de <i>Restrições do operador</i>, no alto dela, feche os horários em que a escola não vai operar.
+        Confira, nos avisos da data (no trilho, embaixo do calendário), as missões que não entraram (em vermelho, com o motivo) e os avisos (em amarelo), e ajuste o que for preciso.</li>
+        <li><b>Aprovar:</b> confira as pendências (cada uma leva à tela onde se resolve) e baixe o <i>CSV</i> (para o lançamento no portal), o <i>PDF</i> e o <i>Excel</i> (a planilha do aeroclube, para o lançamento no CAVOK).
+        Aprove a escala quando ela estiver fechada (por exemplo, no fim do dia, para o dia seguinte): <i>Aprovar escala</i> fixa os voos.
         Depois disso, uma alteração não tira ninguém do lugar: um pedido novo entra em volta dos voos fixos (com o cadeado), e o voo que ficar impossível continua no mesmo lugar, com o conflito nos avisos da data, até ser resolvido.
         A cada alteração, o voo fixo é conferido com as mesmas regras de quando foi escalado: o instrutor (que não vem, sem a habilitação, bloqueado pelo aluno, fora dos limites da lei ou acima do peso com o aluno), o avião (em manutenção, sem saldo até a revisão de 50 horas, ou o Parafuso fora do avião “Só Parafuso”), o horário (fechado nesta data ou fora da disponibilidade do aluno) e o pedido (outra duração, ou de voo para Ground).
         <i>Sugestões</i>, em cada conflito, mostra o que pode voar no lugar: outro avião do mesmo tipo (primeiro um que já saiu<span data-funcionalidade="hangar">, depois o da frente do hangar</span>), outro instrutor (habilitado, livre, dentro do peso e dos limites da lei; quem voa com o tanque cheio vem antes, e a sugestão diz quando é preciso reduzir o combustível), os dois, ou um horário mais tarde no mesmo dia (na escala de hoje, só os que ainda não passaram).
@@ -619,7 +651,7 @@
       No menu da conta (o seu nome, no canto direito do topo) ficam <i>Minha conta</i>, <i>Usuários</i> (só para o Administrador), o interruptor do tema claro ou escuro e <i>Sair</i>.
       Em <i>Minha conta</i> dá para trocar a senha (com pelo menos 12 caracteres) e o e-mail: o sistema manda um link para o e-mail atual e outro para o novo, e a troca vale depois que os dois forem abertos.</p>
       <p><i>Histórico</i> (no topo) mostra as alterações da data, com quem fez e a hora, numa gaveta ao lado, sem sair da tela; algumas podem ser revertidas por ali.
-      <i>Compartilhar</i> (na barra da Escala) copia o link da escala da data; quem abre o link entra com a própria conta.</p>
+      <i>Copiar o link</i> (em Aprovar) copia o link da escala da data; quem abre o link entra com a própria conta.</p>
     </div>
 
     <div class="pn" id="manual-abas">
@@ -752,10 +784,6 @@
       A escolha fica também no pedido, nas <i>Restrições</i> dele; <i>Automático</i> devolve a escolha ao app, e o Histórico desfaz.
       Na lista, mude o status do voo, abra o voo em <i>Editar</i> ou use o ✕ do fim da linha (<i>Tirar da escala</i>, aparece com o mouse ou o foco do teclado na linha; no celular, fica à vista) para tirar um voo; o Histórico permite restaurar.
       O histórico registra o motivo do cancelamento só pela categoria: a descrição de “Outro” fica no voo, não no histórico.
-      <i>CSV</i> gera o arquivo do lançamento no portal, agrupado por avião e com o peso e o status (com o motivo ou a nova decolagem); <i>PDF</i> gera a escala para impressão, com o status de cada voo; <i>Excel</i> preenche a planilha da escala no modelo do aeroclube (a do lançamento no CAVOK): cada voo na linha do horário dele, com o aluno e o instrutor na coluna do avião.
-      O voo das 11:30 vai na linha do almoço; o que está fora dos horários da planilha (13:40) vai na linha anterior com o horário real ao lado do nome.
-      No PA-34, que sai de 30 em 30 minutos, o horário da linha vira o do voo, como na planilha feita à mão.
-      O voo que passa da linha seguinte repete o aluno e o instrutor nas linhas até o pouso, e o Noturno vai na linha NOTURNO do C172; o cancelado não entra, o avião indisponível fica com a matrícula em vermelho e o que para para a revisão de 50 horas, com “REVISÃO” depois da parada.
       No celular, a lista mostra um cartão por voo.</p>
       <p><b>Agendar um voo:</b> <i>+ Agendar voo</i> (na barra da Escala) marca um voo direto na escala.
       Escolha o aluno (na lista, cada um com o curso<span data-funcionalidade="progresso">, a próxima missão e os horários</span><span data-sem-funcionalidade="progresso"> e os horários</span> em que já voa; os que têm um pedido fora da escala vêm primeiro): o resto vem sugerido, e dá para mudar qualquer um.
@@ -802,7 +830,12 @@
       Na escala que não está aprovada, cada alteração feita na Escala (também o status, a cada vez, os critérios e os horários fechados) pergunta antes: <i>A escala de qui 26/11 não está aprovada. Com esta alteração (Maria: 08:20 → 09:10), a escala inteira será refeita, e outros voos podem mudar de horário, de recurso ou de INVA.</i>
       <i>Cancelar</i> (ou Esc) não muda nada; <i>Salvar e refazer</i> grava e refaz a escala. Os avisos da alteração vêm na mesma pergunta.
       <i>Aprovar</i>, <i>Reabrir</i>, <i>Refazer a escala</i>, o resultado de uma missão do curso e o ↶ do Histórico não perguntam.</p>
-      <p id="manual-fechamentos"><b>Horários fechados nesta data:</b> o bloco no alto da Escala, entre a barra das vistas e a dos critérios, diz no título o que está fechado na data aberta (<i>nenhum</i>, ou por exemplo <i>12:40–17:30 · todos os recursos</i>); um clique no título abre ou recolhe.
+      <p id="manual-restricoes-da-data"><b>Restrições do operador:</b> o botão no alto da Escala diz quantas há na data e abre a lista do que foi posto à mão: os horários fechados, os voos agendados, os instrutores escolhidos e os voos tirados da escala.
+      <i>Soltar</i>, só na escala ainda não aprovada, devolve um voo agendado ao app, que escolhe de novo o horário, o recurso e o instrutor; o voo em conflito se resolve pelas <i>Sugestões</i>, e o que está em andamento, pousou ou foi cancelado não é solto.
+      Quando o voo não pode ser solto (também o Noturno, e na escala aprovada), <i>Soltar</i> fica desligado e diz por quê.
+      <i>Automático</i> devolve ao app a escolha do instrutor. Na escala não aprovada, os dois perguntam antes; na aprovada, <i>Automático</i> tira só a escolha, e nenhum voo muda.
+      <i>Abrir</i> mostra as restrições do pedido.</p>
+      <p id="manual-fechamentos"><b>Horários fechados nesta data:</b> o bloco em <i>Restrições do operador</i>, no alto da Escala, diz no título o que está fechado na data aberta (<i>nenhum</i>, ou por exemplo <i>12:40–17:30 · todos os recursos</i>); um clique no título abre ou recolhe.
       Ele abre sozinho na data que tem algum horário fechado, e o trilho tem o aviso <i>Horários fechados nesta data</i>, que leva a ele.
       <i>+ Fechar horários</i> fecha um intervalo da data (<i>De</i> e <i>Até</i>, de 10 em 10 minutos, ou <i>O dia todo</i>) para todos os recursos ou só para as categorias marcadas (a Sala Ground entre elas).
       Nenhum voo nem aula de Ground sai num horário fechado; a linha embaixo dos campos diz quantos horários de decolagem cada categoria perde, e eles aparecem riscados em <i>Horários de decolagem</i>, em Recursos.
@@ -811,6 +844,14 @@
       O ↶ do Histórico desfaz cada mudança.
       Os horários fechados valem só para a data deles: a data seguinte começa com o dia todo aberto.</p>
 
+      <h4>Aprovar</h4>
+      <p><b>Pendências:</b> os avisos da data que pedem algo, cada um com um link para a tela onde se resolve. Nenhuma pendência impede a aprovação.</p>
+      <p><b>Aprovação:</b> <i>Aprovar escala</i> (dois cliques) fixa exatamente os voos da tela, sem refazer a escala. <i>Fixar os voos novos</i> aparece quando algum voo entrou depois da aprovação, e o fixa onde está. <i>Reabrir</i> (dois cliques) solta os voos, menos os que você pôs à mão e os que têm status, e fica registrado quando e por quem.</p>
+      <p><b>Exportações:</b> o CSV, o PDF e o Excel, cada um com quando e por quem foi baixado por último (só o que o Operador ou o Administrador baixou e foi entregue). <i>A escala mudou depois da exportação</i> diz quais ficaram para trás: baixe de novo. <i>Copiar o link</i> copia o link da escala da data.
+      <i>CSV</i> gera o arquivo do lançamento no portal, agrupado por avião e com o peso e o status (com o motivo ou a nova decolagem); <i>PDF</i> gera a escala para impressão, com o status de cada voo; <i>Excel</i> preenche a planilha da escala no modelo do aeroclube (a do lançamento no CAVOK): cada voo na linha do horário dele, com o aluno e o instrutor na coluna do avião.
+      O voo das 11:30 vai na linha do almoço; o que está fora dos horários da planilha (13:40) vai na linha anterior com o horário real ao lado do nome.
+      No PA-34, que sai de 30 em 30 minutos, o horário da linha vira o do voo, como na planilha feita à mão.
+      O voo que passa da linha seguinte repete o aluno e o instrutor nas linhas até o pouso, e o Noturno vai na linha NOTURNO do C172; o cancelado não entra, o avião indisponível fica com a matrícula em vermelho e o que para para a revisão de 50 horas, com “REVISÃO” depois da parada.</p>
       <h4>Alunos</h4>
       <p>A lista dos alunos fica à esquerda e o aluno escolhido à direita; sem nenhum escolhido, o detalhe diz <i>Escolha um aluno na lista.</i> (e, para quem cadastra, <i>ou use + Novo aluno</i>).
       Cada linha tem o nome, o CANAC (para quem vê os dados pessoais) e o curso<span data-funcionalidade="progresso">, as missões aprovadas do programa à direita e a próxima embaixo (no detalhe, numa linha: <i>12/40 · próxima PP-13</i>)</span>; o ponto amarelo marca quem está sem peso.
@@ -1051,9 +1092,9 @@
       O editor do voo e o <i>+ Agendar voo</i> avisam antes de salvar quando a mudança deixa o instrutor sem almoço: o operador decide.
       A pausa que cobre 1 h nessa janela, digitada em <i>Editar faixas</i> (o <i>Almoço</i>, das 12:00 às 13:00) ou vinda dos dados antigos, substitui o almoço da escala: o horário dele fica o da pausa, que nenhuma missão toca. O almoço da escala não é gravado: só o aviso vai com ela.</p>
       <p>Por fim, a escala <b>fecha os buracos do dia</b> (a compactação): voos mudam de horário ou de instrutor, ou dois voos de mesma duração trocam de instrutor, sempre que isso diminui o tempo parado mais do que custa ao aluno sair da preferência dele.
-      Dois controles embaixo da barra da Escala dizem como:</p>
+      Dois controles em <i>Critérios</i>, no alto da Escala, dizem como:</p>
       <ul>
-        <li><b>Buracos</b>: <i>INVA</i> (o padrão) fecha primeiro os buracos dos instrutores; <i>Avião</i>, os dos aviões (<span data-funcionalidade="hangar">menos tempo parado e menos saídas do hangar; parado 2 h ou mais, o avião volta para o hangar</span><span data-sem-funcionalidade="hangar">menos tempo parado; uma parada de 2 h ou mais pesa mais</span>); <i>Maior buraco</i> ataca primeiro os maiores, de instrutor ou de avião (um buraco de 4 h pesa mais que quatro de 1 h).</li>
+        <li><b>Redução de ociosidade</b>: <i>INVA</i> (o padrão) fecha primeiro os buracos dos instrutores; <i>Avião</i>, os dos aviões (<span data-funcionalidade="hangar">menos tempo parado e menos saídas do hangar; parado 2 h ou mais, o avião volta para o hangar</span><span data-sem-funcionalidade="hangar">menos tempo parado; uma parada de 2 h ou mais pesa mais</span>); <i>Maior buraco</i> ataca primeiro os maiores, de instrutor ou de avião (um buraco de 4 h pesa mais que quatro de 1 h).</li>
         <li><b>Horários</b>: <i>Na disponibilidade</i> (o padrão) deixa o voo mudar para qualquer horário da categoria no horário do pedido (o horário exato do pedido; sem ele, qualquer horário); <i>Só 1ª e 2ª</i> só troca entre as duas preferências; <i>Não mudar</i> deixa os horários como a escala pôs, e só os instrutores podem trocar.</li>
       </ul>
       <p>Todas as regras continuam valendo (habilitação, disponibilidade, peso e combustível, limites da lei e o Ground antes do voo), a divisão das horas não piora<span data-funcionalidade="prioridade">, e a 1ª preferência pesa mais para quem tem mais prioridade</span>.
@@ -1077,7 +1118,7 @@
       <ul>
         <li><b>Escala do dia:</b> na Escala; para outro dia, escolha no calendário (no trilho, ao lado da tela ou em cima dela).
         Uma data que o operador ainda não preparou começa sem voos (os voos vêm dos pedidos).</li>
-        <li><b>PDF, CSV e Excel:</b> os mesmos botões do operador, na barra da escala.</li>
+        <li><b>PDF, CSV e Excel:</b> os mesmos botões do operador, em Aprovar.</li>
         <li><b>Análise:</b> horas por recurso, instrutor e missão, no dia, na semana e no mês.</li>
         <li><b>Histórico:</b> no topo, quem alterou o quê, e quando, em cada data.</li>
         <li><b>Rodízio:</b> a ordem das filas de cada categoria.</li>
@@ -1156,7 +1197,7 @@
         <dt>Onde foram a Demanda, o botão de importar os pedidos e as Janelas de operação?</dt>
         <dd>A Demanda saiu: os pedidos ficam em Pedidos, onde são aprovados, e o que vai para a escala fica no Processamento.
         O botão que importava os pedidos da agenda virou <i>Atualizar a escala</i>, no aviso do alto do Processamento: ele põe na escala os pedidos aprovados.
-        As janelas de operação viraram os <i>Horários fechados nesta data</i>, no alto da Escala, que valem só para a data deles; a disponibilidade dos aviões, dos simuladores e da Sala Ground fica em Recursos (<i>Disponível</i>, na linha de cada um).</dd>
+        As janelas de operação viraram os <i>Horários fechados nesta data</i>, em <i>Restrições do operador</i>, na Escala, que valem só para a data deles; a disponibilidade dos aviões, dos simuladores e da Sala Ground fica em Recursos (<i>Disponível</i>, na linha de cada um).</dd>
         <dt>Onde ficam Minha conta e Sair?</dt>
         <dd>No menu da conta: clique no seu nome (no celular, nas suas iniciais), no canto direito do topo.</dd>
         <dt>Esqueci a senha.</dt>

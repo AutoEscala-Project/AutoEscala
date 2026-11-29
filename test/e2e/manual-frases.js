@@ -22,7 +22,11 @@ const ANTIGAS = {
   // como linhas
   escala: ['no fim de cada linha', 'ao lado do nome de cada linha', 'as linhas livres', 'de uma linha do mapa', 'a linha dele não agenda',
     // linha-fix-escala-sem-caixas: sem as caixas do resumo (o que não entrou, os conflitos e os avisos ficam no trilho)
-    'caixa vermelha', 'caixa amarela', 'As caixas abrem recolhidas'],
+    'caixa vermelha', 'caixa amarela', 'As caixas abrem recolhidas',
+    // H: o link da escala é "Copiar o link", em Aprovar; os horários fechados ficam em Restrições do operador
+    'Compartilhar', 'no alto da Escala, entre a barra das vistas e a dos critérios', 'Horários fechados nesta data, no alto da Escala',
+    // H: os arquivos se baixam em Aprovar, não na Escala
+    'ajuste o que for preciso e baixe o CSV'],
   // O Operador não muda os Cursos nem os limites da lei
   perfis: ['altera tudo e opera a escala'],
   // A coluna de quem vem é "Vem" (a data aberta não é sempre hoje); o filtro das habilitações tem várias marcas. C: sem a
@@ -73,11 +77,14 @@ const NOVAS = {
     'a tela aberta fica em dourado, sublinhada', 'Na Escala, embaixo do topo, a linha segue as etapas do dia', 'Tarefas, no fim da fileira dos cartões',
     'O link Escala abre os Pedidos, com os que aguardam aprovação', 'o X ao lado das setas do mês', 'o botão do calendário, no mesmo lugar, abre de novo', 'Análise'],
   perfis: ['na primeira data que ainda aceita pedidos'],
-  escala: ['Atualizada às', 'Ver todos', 'Compartilhar', 'Por recurso',
+  // H: a tela Aprovar
+  aprovar: ['Nenhuma pendência impede a aprovação', 'fixa exatamente os voos da tela', 'A escala mudou depois da exportação', 'Copiar o link',
+    'Aprovar: confira as pendências', 'CSV gera o arquivo do lançamento no portal'],
+  escala: ['Atualizada às', 'Ver todos', 'Restrições do operador', 'Soltar, só na escala ainda não aprovada', 'Por recurso',
     // linha-fix-escala-sem-caixas: os alertas da escala nos avisos da data, no trilho
     'ficam nos avisos da data, no trilho, ao lado do calendário', 'os voos com quem está inativo no cadastro (com Refazer a escala',
     // Os horários fechados nesta data, no alto da Escala (B): o bloco, o aviso do trilho e a pergunta
-    'no alto da Escala, entre a barra das vistas e a dos critérios', 'Na escala que não está aprovada, Fechar e o ✕ perguntam antes',
+    'o bloco em Restrições do operador, no alto da Escala', 'Na escala que não está aprovada, Fechar e o ✕ perguntam antes',
     // O agendamento na Escala (mover e encaixar, as turmas, as alternativas, a prévia, os avisos), o voo agendado no
     // Processamento, as alterações dos cursos fora do Histórico e o peso aceito
     'Encaixar o voo', 'Mover o voo', 'Entrar na turma das', 'Horários livres', 'O que muda na escala', 'Agendar mesmo assim',

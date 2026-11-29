@@ -9,16 +9,13 @@ import { S } from '../state.js';
 import { $, fecharNoEsc } from '../dom.js';
 import { fechamentosDoEstado, normalizarFechamentos, rotuloDosFechamentos } from '../fechamentos.js';
 import { aoAcionar, aoMudarCampo, aoReverter } from './registro.js';
-import { rFechamentos, desenharFechamentos, mostrarFechamentos, atualizarFormularioDosFechamentos, abrirFormulario, fecharFormulario, mudarFormulario, formularioAberto, formularioDosFechamentos, podeFechar } from '../views/fechamentos.js';
+import { rFechamentos, desenharFechamentos, atualizarFormularioDosFechamentos, abrirFormulario, fecharFormulario, mudarFormulario, formularioAberto, formularioDosFechamentos, podeFechar } from '../views/fechamentos.js';
 import { perguntarAntesDeRefazer } from '../views/dialogo-refazer.js';
-import { registrarTela } from '../views/telas.js';
 import { registrarDesenho, redesenharPorNome } from '../redesenho.js';
 
 // O desenho do bloco (js/redesenho.js): a data que abre (o bloco aberto quando ela tem algum fechado), quem só consulta e a
 // releitura
 registrarDesenho('fechamentos', desenharFechamentos, { em: ['dados', 'consulta', 'releitura', 'perfil'], ordem: 79, comMomento: true });
-// O endereço #/esc/fechamentos (o aviso do trilho): a Escala com o bloco aberto e o foco no resumo dele
-registrarTela('esc', { aoMostrar: item => (item === 'fechamentos' ? mostrarFechamentos() : null) });
 
 // O texto do Histórico: "Horários fechados nesta data: 12:40–17:30 (todos os recursos)"
 const paraOHistorico = lista => (lista.length ? rotuloDosFechamentos(lista).map(r => r.replace(' · ', ' (') + ')').join('; ') : 'nenhum');
@@ -28,7 +25,7 @@ function gravar(nova) {
   S.fechamentos = normalizarFechamentos(nova);
   gravarAlteracao('exc', `Horários fechados nesta data: ${paraOHistorico(S.fechamentos)}`, { kind: 'setFechamentos', antes, label: '↶ Reverter' });
   rFechamentos();
-  redesenharPorNome('recursos');
+  redesenharPorNome('recursos', 'entradas');
 }
 
 // Na escala aprovada, grava (o motor roda em volta dos voos fixos, como em toda mudança que não é a de um voo); na não
