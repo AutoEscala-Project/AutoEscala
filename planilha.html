@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- Política de segurança de conteúdo: só os módulos do app (nenhuma biblioteca de fora) e os servidores do Supabase do
      app (js/config-supabase.js), de onde vem o link assinado da planilha (test/unit/csp.test.js). O arquivo que não tem
-     link chega por postMessage, nunca por um blob: -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; style-src-elem 'self' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'self' https://iszaomkinojwxymyglmh.supabase.co https://llylkdgfuagzdaualvqa.supabase.co https://acpm-teste.supabase.invalid; object-src 'none'; base-uri 'self'; form-action 'self'">
+     link chega por postMessage, nunca por um blob:. Sem estilo embutido: as células são estilizadas pelo CSSOM, que a
+     política não governa -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; style-src-elem 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'self' https://iszaomkinojwxymyglmh.supabase.co https://llylkdgfuagzdaualvqa.supabase.co https://acpm-teste.supabase.invalid; object-src 'none'; base-uri 'self'; form-action 'self'">
 <!-- O endereço desta página tem o link da planilha: ele não vai para nenhum outro site -->
 <meta name="referrer" content="no-referrer">
 <title>Planilha da escala - AutoEscala - ACPM</title>

@@ -30,7 +30,8 @@ pedidos, o Excel numa aba nova com as linhas dos horários do dia). A sexta migr
     ficam: a v1 funciona com as seis aplicadas (as cinco primeiras conferidas no ensaio, em cada ponto de parada do
     push; a sexta não estava no ensaio e é segura por construção: só cria o bucket `exportacoes` e as políticas dele em
     `storage.objects`, nada em `public`). O bucket e as políticas ficam depois da volta: a v1 os ignora, e ninguém mais
-    limpa as planilhas antigas (no máximo alguns arquivos pequenos, privados, sem uso).
+    limpa as planilhas antigas (no máximo alguns arquivos pequenos, privados, cada um visível só para a conta que o
+    enviou).
   - **Depois de reverter o merge, a próxima tentativa começa revertendo a reversão.** O git considera os commits da
     `previa` já mesclados em `main`: um PR novo `previa` → `main` traria só os commits feitos depois da reversão, e a
     `main` ficaria na v1 com o PR parecendo mesclado. Na nova tentativa, o primeiro PR para `main` é o "Revert" do
@@ -310,13 +311,14 @@ aprovação da operadora.
 select perfil, count(*) as contas from public.perfis group by 1 order by 1;
 ```
 
-**(h) O bucket das planilhas ainda não existe.** Esperado: 0 e 0. Qualquer outra coisa: **pare** (alguém criou o bucket
-ou as políticas à mão, e o push da sexta migração pararia nelas).
+**(h) O bucket das planilhas ainda não existe, e o Storage não tem política nenhuma.** Esperado: 0, e nenhuma linha.
+Qualquer outra coisa: **pare** (alguém criou o bucket ou uma política à mão: o push da sexta migração pararia numa das
+dela, e uma política larga criada no painel, como "authenticated lê tudo", abriria as planilhas de todas as contas).
 
 ```sql
 -- h-exportacoes.sql
 select count(*) from storage.buckets where id = 'exportacoes';  -- esperado 0
-select count(*) from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname like 'exportacoes:%';  -- esperado 0
+select tablename, policyname, cmd, roles, qual from pg_policies where schemaname = 'storage';  -- esperado: nenhuma linha
 ```
 
 ### 3. Retrato para a volta
@@ -378,7 +380,8 @@ escrita, decisão do Pedro.
 A sexta, `20261129200000_planilhas_temporarias.sql`, é a última e só toca o esquema `storage`. Se só ela falhar, as
 cinco de antes estão aplicadas e a v1 funciona. A regra continua: **não faça o merge**. O Pedro pode decidir mesclar
 assim mesmo: sem o bucket, a v2 abre o Excel na aba nova sem link (a planilha vai direto para a aba e Baixar funciona;
-só o Copiar link falta), e a sexta entra depois num push separado, pelos passos 5, 7 e 8 só com ela.
+só o Copiar link falta, e o app avisa "Planilha aberta numa aba nova, sem link: o servidor não respondeu"), e a sexta
+entra depois num push separado, pelos passos 5, 7 e 8 só com ela.
 
 Do push até a publicação, a v1 roda sobre o banco novo. Com as operadoras fora do app, nada disso aparece, mas, se
 alguém abrir: a Exceção da Coordenação num domingo ou numa data passada diz "Prazo encerrado"; cancelar um pedido

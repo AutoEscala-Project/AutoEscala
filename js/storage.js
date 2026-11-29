@@ -423,11 +423,11 @@ export const ApiClient = {
   },
 
   // O Excel aberto numa aba nova (js/export.js): no modo compartilhado, a planilha vai para o servidor por pouco tempo e
-  // volta o link assinado ({ url, expiraEm }); sem servidor (este navegador), null. Quem opera a escala (o operador e o
-  // administrador) limpa as planilhas antigas a cada envio
+  // volta o link assinado ({ url, expiraEm }); sem servidor (este navegador), null. Cada conta limpa as planilhas antigas
+  // dela a cada envio (o servidor só lhe mostra as dela)
   async publicarPlanilha(bytes, data) {
     if (typeof this.backend.publicarPlanilha !== 'function') return null;
-    return this.backend.publicarPlanilha(bytes, data, { limpar: ['operador', 'administrador'].includes(this.perfil) });
+    return this.backend.publicarPlanilha(bytes, data, { limpar: true });
   },
 
   async biDoPeriodo(de, ate) {

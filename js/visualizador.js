@@ -18,6 +18,8 @@ const $ = id => document.getElementById(id);
 const NOME = /^escala-acpm-(\d{4})-(\d{2})-(\d{2})\.xlsx$/;
 const ORIGENS = Object.values(PROJETOS).map(p => new URL(p.url).origin);
 const CAMINHO_DO_LINK = `/storage/v1/object/sign/${BUCKET}/`;
+// O link que não responde (sinal fraco, portal cativo): a aba desiste e, aberta pelo app, recebe o arquivo direto
+const ESPERA_DO_LINK_MS = 20000;
 const TEXTOS = {
   invalido: 'Link inválido.',
   expirado: 'O link expirou ou não vale mais. Exporte de novo no AutoEscala (Aprovar › Excel).',
@@ -142,18 +144,24 @@ async function abrirPeloLink({ arquivo, expira, nome }) {
     return false;
   }
   mostrarEstado('Abrindo a planilha…');
-  let resposta;
+  // A resposta e o corpo dentro do prazo
+  const controle = new AbortController();
+  const prazo = setTimeout(() => controle.abort(), ESPERA_DO_LINK_MS);
+  let bytes;
   try {
-    resposta = await fetch(arquivo, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
+    const resposta = await fetch(arquivo, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: controle.signal });
+    if (!resposta.ok) {
+      mostrarErro([400, 401, 403, 404].includes(resposta.status) ? TEXTOS.expirado : TEXTOS.semConexao);
+      return false;
+    }
+    bytes = new Uint8Array(await resposta.arrayBuffer());
   } catch {
     mostrarErro(TEXTOS.semConexao);
     return false;
+  } finally {
+    clearTimeout(prazo);
   }
-  if (!resposta.ok) {
-    mostrarErro([400, 401, 403, 404].includes(resposta.status) ? TEXTOS.expirado : TEXTOS.semConexao);
-    return false;
-  }
-  if (!await mostrar(new Uint8Array(await resposta.arrayBuffer()), nome)) return false;
+  if (!await mostrar(bytes, nome)) return false;
   const ate = new Date(expira * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const horas = VALIDADE_DO_LINK_S / 3600;
   $('validade').textContent = `O link vale até ${ate} (${horas} ${horas === 1 ? 'hora' : 'horas'}). Depois disso, exporte de novo no AutoEscala.`;

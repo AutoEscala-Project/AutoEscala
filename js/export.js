@@ -129,9 +129,10 @@ function navegadorMontaPlanilha() {
 // clique, antes de qualquer espera (o navegador só deixa abrir uma aba a partir do clique), e espera a planilha; as duas
 // páginas conversam por postMessage, cada mensagem com o número da conversa (nonce), só entre as duas (a mesma origem e a
 // aba aberta aqui). No modo compartilhado o arquivo vai para o servidor por pouco tempo (js/planilha-temporaria.js) e a
-// aba o lê pelo link assinado, que serve também em outro computador (o do CAVOK); sem o servidor, ou se o envio falhar, os
-// bytes vão direto para a aba (sem link). A exportação conta (o registro do H) quando a aba mostrou a planilha; com a aba
-// bloqueada pelo navegador, a planilha é baixada como antes
+// aba o lê pelo link assinado, que serve também em outro computador (o do CAVOK); o envio só começa com a aba aberta e
+// esperando. Sem o servidor, ou se o envio falhar ou não responder a tempo, os bytes vão direto para a aba (sem link, e o
+// app avisa). A exportação conta (o registro do H) quando a aba mostrou a planilha; com a aba bloqueada pelo navegador
+// (window.open sem aba, ou com a aba já fechada, ou fechada antes de responder), a planilha é baixada como antes
 let montando = false;
 const ABA_DA_PLANILHA = 'planilha.html';
 const ESPERA_DA_ABA_MS = 30000, ESPERA_DA_ABERTURA_MS = 60000;
@@ -154,7 +155,8 @@ export async function planilha() {
     } catch {
       aba = null;
     }
-    if (!aba) return await baixarPlanilha(RES, DATA, estado);
+    // O bloqueador que devolve a aba e a fecha na hora conta como o que não deixa abrir
+    if (!aba || aba.closed) return await baixarPlanilha(RES, DATA, estado);
     return await abrirNaAba(aba, nonce, RES, DATA, estado);
   } finally {
     montando = false;
@@ -182,14 +184,18 @@ async function montar(res, data, estado) {
 
 const naoCouberam = n => (n === 1 ? '1 voo não coube' : `${n} voos não couberam`);
 
+const foraDoModeloNoAviso = pronta => (pronta.foraDoModelo.length ? ` ${naoCouberam(pronta.foraDoModelo.length)} no modelo: estão na última linha da planilha.` : '');
+
 // A aba bloqueada pelo navegador: a planilha é baixada, como antes da aba
 async function baixarPlanilha(res, data, estado) {
-  const pronta = await montar(res, data, estado);
+  return baixarPronta(await montar(res, data, estado), data, 'O navegador bloqueou a aba nova: a planilha foi baixada.');
+}
+// A planilha montada vai para o navegador baixar, com o aviso de por quê
+function baixarPronta(pronta, data, aviso) {
   if (pronta.erro) { showToast(pronta.erro); return false; }
   const arquivo = new Blob([pronta.bytes], { type: MIME });
   if (!baixar(nomeDaPlanilha(data), arquivo, 'a planilha')) return false;
-  const n = pronta.foraDoModelo.length;
-  showToast(`O navegador bloqueou a aba nova: a planilha foi baixada.${n ? ` ${naoCouberam(n)} no modelo: estão na última linha da planilha.` : ''}`, n ? undefined : 'ok');
+  showToast(`${aviso}${foraDoModeloNoAviso(pronta)}`, pronta.foraDoModelo.length ? undefined : 'ok');
   return true;
 }
 
@@ -234,22 +240,23 @@ async function abrirNaAba(aba, nonce, res, data, estado) {
   try {
     const aguardando = conversa.esperar(['aguardando'], ESPERA_DA_ABA_MS);
     const pronta = await montar(res, data, estado);
-    // A planilha vai para o servidor (o link da aba); sem o servidor, ou se o envio falhar, os bytes vão direto para a aba
-    let link = null;
-    if (!pronta.erro) {
-      try {
-        link = await ApiClient.publicarPlanilha(pronta.bytes, data);
-      } catch (e) {
-        console.warn('A planilha não foi para o servidor: a aba a recebe sem link.', e);
-        link = null;
-      }
-    }
     const aba1 = await aguardando;
+    // A aba fechou antes de dizer que espera (um bloqueador que a fecha logo depois de abrir): a planilha é baixada
+    if (aba1.tipo === 'fechada') return baixarPronta(pronta, data, 'A aba nova fechou antes de receber a planilha: ela foi baixada.');
     if (aba1.tipo !== 'aguardando') { showToast(AVISO_DA_ABA[aba1.tipo]); return false; }
     if (pronta.erro) {
       conversa.enviar({ tipo: 'erro', texto: pronta.erro });
       showToast(pronta.erro);
       return false;
+    }
+    // Com a aba esperando, a planilha vai para o servidor (o link da aba); sem o servidor (o modo local: null), ou se o
+    // envio falhar ou não responder a tempo, os bytes vão direto para a aba, e o app avisa que ela ficou sem link
+    let link = null, semLink = false;
+    try {
+      link = await ApiClient.publicarPlanilha(pronta.bytes, data);
+    } catch (e) {
+      console.warn('A planilha não foi para o servidor: a aba a recebe sem link.', e);
+      semLink = true;
     }
     const nome = nomeDaPlanilha(data);
     const enviarArquivo = () => {
@@ -259,8 +266,9 @@ async function abrirNaAba(aba, nonce, res, data, estado) {
     if (link) conversa.enviar({ tipo: 'link', nome, url: link.url, expiraEm: link.expiraEm });
     else enviarArquivo();
     let resposta = await conversa.esperar(['aberta', 'falhou'], ESPERA_DA_ABERTURA_MS);
-    // A aba não conseguiu ler pelo link: recebe o arquivo direto
+    // A aba não conseguiu ler pelo link (ou ele não respondeu a tempo): recebe o arquivo direto
     if (resposta.tipo === 'falhou' && link) {
+      semLink = true;
       enviarArquivo();
       resposta = await conversa.esperar(['aberta', 'falhou'], ESPERA_DA_ABERTURA_MS);
     }
@@ -268,8 +276,8 @@ async function abrirNaAba(aba, nonce, res, data, estado) {
       showToast(AVISO_DA_ABA[resposta.tipo] || 'A planilha não abriu na aba nova. Tente de novo.');
       return false;
     }
-    const n = pronta.foraDoModelo.length;
-    if (n) showToast(`Planilha aberta numa aba nova. ${naoCouberam(n)} no modelo: estão na última linha da planilha.`);
+    if (semLink) showToast(`Planilha aberta numa aba nova, sem link: o servidor não respondeu. "Baixar" na aba funciona.${foraDoModeloNoAviso(pronta)}`);
+    else if (pronta.foraDoModelo.length) showToast(`Planilha aberta numa aba nova.${foraDoModeloNoAviso(pronta)}`);
     else showToast('Planilha aberta numa aba nova.', 'ok');
     return true;
   } finally {

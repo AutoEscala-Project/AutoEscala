@@ -101,6 +101,10 @@ function estilosDe(stylesXml, tema) {
   });
 }
 
+// O maior tamanho que a aba desenha: a planilha do app tem até umas 170 linhas (o modelo, 65, e até 33 a mais em cada uma
+// das três faixas) e 29 colunas (A:AC)
+const MAXIMO_DE_LINHAS = 500, MAXIMO_DE_COLUNAS = 64;
+
 const SEM_ESTILO = { fundo: null, cor: null, negrito: false, italico: false, sublinhado: false, tamanho: 11, alinhamento: null, vertical: 'bottom', quebra: false,
   bordas: { top: null, right: null, bottom: null, left: null } };
 // Pontos em pixels (96 por polegada) e a largura do Excel em pixels: a largura guardada já tem os 5 px de margem, em
@@ -119,11 +123,13 @@ export function paraVer(arquivos) {
   const estilos = ler('xl/styles.xml') ? estilosDe(ler('xl/styles.xml'), tema) : [];
   const compartilhados = ler('xl/sharedStrings.xml') ? [...ler('xl/sharedStrings.xml').matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m => textoDe(m[1])) : [];
 
-  // O tamanho: o dimension (A1:AC65); sem ele, até a última célula
+  // O tamanho: o dimension (A1:AC65); sem ele, até a última célula. Maior que o que o app monta, o arquivo não é dele (e a
+  // grade travaria a aba)
   const celulas = [...folha.matchAll(/<c r="([A-Z]+)(\d+)"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)];
   const dimensao = /<dimension ref="[A-Z]+\d+:([A-Z]+)(\d+)"/.exec(folha);
-  const nColunas = dimensao ? COLUNAS_POR_LETRA(dimensao[1]) : Math.max(1, ...celulas.map(m => COLUNAS_POR_LETRA(m[1])));
-  const nLinhas = dimensao ? +dimensao[2] : Math.max(1, ...celulas.map(m => +m[2]));
+  const nColunas = dimensao ? COLUNAS_POR_LETRA(dimensao[1]) : celulas.reduce((n, m) => Math.max(n, COLUNAS_POR_LETRA(m[1])), 1);
+  const nLinhas = dimensao ? +dimensao[2] : celulas.reduce((n, m) => Math.max(n, +m[2]), 1);
+  if (nLinhas > MAXIMO_DE_LINHAS || nColunas > MAXIMO_DE_COLUNAS) throw new Error(`A planilha é grande demais para a aba (${nLinhas} linhas, ${nColunas} colunas).`);
 
   const formato = /<sheetFormatPr\b[^>]*>/.exec(folha);
   const larguraPadrao = +(formato && atributo(formato[0], 'defaultColWidth')) || 8.43;
