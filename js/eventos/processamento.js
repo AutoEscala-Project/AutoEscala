@@ -69,13 +69,20 @@ const tela = criarMestreDetalhe({
 let escolhida = { chave: null, pedido: null };
 // "Recomeçar pelos pedidos" armado (ou com a frase à vista): a data dele. Outra data aberta o desarma e limpa a frase
 let dataArmada = null;
+// A frase à vista é a de uma recusa: sai quando o motivo dela acaba
+let recusado = false;
+const ensaiarRecomecar = () => {
+  const { lista, leitura } = solicitacoesDaData();
+  return recomecarPelosPedidos(structuredClone(S), leitura === 'erro' ? null : lista, ambienteDaData());
+};
 function desarmarRecomecar() {
   dataArmada = null;
+  recusado = false;
   desarmar($('#proc-recomecar'));
   $('#proc-recomecar-frase').textContent = '';
 }
 function desenharProcessamento(momento) {
-  if (dataArmada !== null && dataArmada !== DATA) desarmarRecomecar();
+  if (dataArmada !== null && (dataArmada !== DATA || (recusado && !ensaiarRecomecar().recusa))) desarmarRecomecar();
   desenharAvisoDoProcessamento();
   const sel = tela.selecionado();
   const nova = sel !== null && sel === escolhida.chave ? chaveQueSegueOPedido(sel, escolhida.pedido) : null;
@@ -135,17 +142,20 @@ async function umaDeCadaVez(b, fazer) {
 }
 
 // Os pedidos da data lidos agora (a lista de antes não serve para gravar). A escala desta data que mudou em outro
-// computador é lida de novo primeiro, e nada é gravado desta vez. Outra data aberta durante a espera: nada
+// computador é lida de novo primeiro, e nada é gravado desta vez. Outra data aberta durante a espera: nada; a
+// mesma data relendo ('nao-abriu'): aindaNaoAbriu já avisou
 async function pedidosParaGravar(data) {
   const mudou = await ApiClient.diaMudou(data);
-  if (DATA !== data || aindaNaoAbriu()) return { motivo: 'outra-data' };
+  if (DATA !== data) return { motivo: 'outra-data' };
+  if (aindaNaoAbriu()) return { motivo: 'nao-abriu' };
   if (mudou) {
     marcarDiaMudou(data);
     await carregarData(data);
     return { motivo: 'mudou' };
   }
   await lerSolicitacoesDaData();
-  if (DATA !== data || aindaNaoAbriu()) return { motivo: 'outra-data' };
+  if (DATA !== data) return { motivo: 'outra-data' };
+  if (aindaNaoAbriu()) return { motivo: 'nao-abriu' };
   const { lista, leitura } = solicitacoesDaData();
   return lista && leitura !== 'erro' ? { lista } : { motivo: 'nao-lidos' };
 }
@@ -165,6 +175,7 @@ aoAcionar('atualizar-escala', b => umaDeCadaVez(b, async () => {
     showToast('Não foi possível conferir a escala desta data. Verifique a conexão e tente de novo.');
     return;
   }
+  if (lidos.motivo === 'nao-abriu') return;
   if (lidos.motivo === 'outra-data') { showToast(RECUSA['outra-data']); return; }
   if (lidos.motivo) { responderNoProcessamento({ chave: null, texto: RECUSA[lidos.motivo], ok: false }); return; }
   const r = conciliarADataAberta(lidos.lista);
@@ -186,6 +197,7 @@ aoAcionar('trazer-pedido', b => umaDeCadaVez(b, async () => {
     showToast('Não foi possível conferir a escala desta data. Verifique a conexão e tente de novo.');
     return;
   }
+  if (lidos.motivo === 'nao-abriu') return;
   if (lidos.motivo === 'outra-data') { showToast(RECUSA['outra-data']); return; }
   if (lidos.motivo) { responderNoProcessamento({ chave: `p:${id}`, texto: RECUSA[lidos.motivo], ok: false }); return; }
   const pedido = lidos.lista.find(s => s.id === id);
@@ -205,17 +217,18 @@ aoAcionar('trazer-pedido', b => umaDeCadaVez(b, async () => {
 // passada nem com os pedidos (a última leitura), os resultados ou os programas não lidos
 const NAO_RECOMECA = {
   'data-passada': 'Data passada: nada recomeça.',
-  'pedidos-nao-lidos': 'Os pedidos desta data não foram lidos: tente de novo.',
-  'resultados-nao-lidos': 'Os resultados dos cursos não foram lidos: tente de novo.',
-  'cursos-nao-lidos': 'Os programas dos cursos não foram lidos: tente de novo.'
+  'pedidos-nao-lidos': 'Os pedidos desta data não foram lidos: clique em “Tentar de novo” em Pedidos.',
+  'resultados-nao-lidos': 'Os resultados dos cursos não foram lidos: clique em “Tentar de novo” no aviso do alto.',
+  'cursos-nao-lidos': 'Os programas dos cursos não foram lidos: clique em “Tentar de novo” no aviso do alto.'
 };
 aoAcionar('recomecar', b => {
   if (dataArmada !== DATA) desarmarRecomecar();
   dataArmada = DATA;
-  const { lista, leitura } = solicitacoesDaData();
+  const { lista } = solicitacoesDaData();
   const frase = $('#proc-recomecar-frase');
-  const ensaio = recomecarPelosPedidos(structuredClone(S), leitura === 'erro' ? null : lista, ambienteDaData());
-  if (ensaio.recusa) {
+  const ensaio = ensaiarRecomecar();
+  recusado = !!ensaio.recusa;
+  if (recusado) {
     desarmar(b);
     frase.textContent = NAO_RECOMECA[ensaio.recusa];
     return;
