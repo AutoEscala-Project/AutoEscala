@@ -456,7 +456,10 @@ describe('O banco espelha o app: a chave do registro', () => {
       'v.recurso is distinct from nullif(trim(p_recurso), \'\')', 'v.horario is distinct from p_horario\n', 'v.horario2 is distinct from p_horario2', 'v.missao_do_curso is distinct from p_missao_do_curso',
       'v.observacao is distinct from nullif(trim(p_observacao), \'\')', 'v.registrado_por is distinct from trim(p_registrado_por)',
       '(v.aprovada_em is not null) is distinct from (coalesce(p_aprovar, false) or v.excecao)']) assert.ok(corpo.includes(trecho), trecho);
-    assert.match(corpo, new RegExp(`v\\.horas is distinct from case when p_missao like 'Ground%' then ${String(GROUND_DURATION_H).replace('.', '\\.')} else round\\(p_horas, 1\\) end`));
+    // As horas como a de 16 grava (o Ground, sempre GROUND_DURATION_H), calculadas num if antes da comparação (o Supabase CLI
+    // corta o corpo da função num "case ... end" dentro de um if)
+    assert.match(corpo, new RegExp(`if p_missao like 'Ground%' then\\s+horas_gravadas := ${String(GROUND_DURATION_H).replace('.', '\\.')};\\s+else\\s+horas_gravadas := round\\(p_horas, 1\\);\\s+end if;`));
+    assert.match(corpo, /v\.horas is distinct from horas_gravadas/);
     const recusas = [...corpo.matchAll(/errcode = '(\w+)'(?:, hint = '(\w+)')?/g)].map(([, code, campo]) => `${code} ${campo ?? ''}`.trim());
     assert.deepEqual(recusas, ['42501', 'PT409 chave']);
   });
