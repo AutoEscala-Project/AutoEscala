@@ -6,7 +6,7 @@ import { hm, rotuloDoInicio, fmtH, esc, rotuloDaData, hojeISO, duracaoHm, DURACA
 import { isGroundMission } from '../rules.js';
 import { categoriaDoTipo, nomeDoRecurso } from '../categorias.js';
 import { salaDisponivel } from '../frota.js';
-import { textoDoDetalhe, classeDoStatus, rotuloDoStatus, STATUS_COM_DETALHE } from '../status.js';
+import { textoDoDetalhe, classeDoStatus, rotuloDoStatus, STATUS_COM_DETALHE, intervaloEfetivo } from '../status.js';
 import { validarReversao } from '../reversoes.js';
 import { linhasDoQuadro, quadroDoDia } from '../quadro.js';
 import { painelDaEscala } from './painel-aeroporto.js';
@@ -129,9 +129,19 @@ function buildTimelineGroup(linhas, porInstrutor, barLine1Fn, barLine2Fn, minSta
   return `<div class="tl-wrap${transposto ? ' transposto' : ''}" data-inicio="${minStart}" data-fim="${maxEnd}" style="--hora:${(6000 / span).toFixed(4)}%;--horas:${(span / 60).toFixed(2)}"><div class="tl-axis">${ticks.join('')}</div>${rowsHTML}</div>`;
 }
 
+// O voo no mapa: fora da escala aprovada, o atrasado no horário novo (intervaloEfetivo; o motor refez a escala em volta dele
+// e pode ter posto outro voo no horário de antes), com a marca do atraso (C9); na escala aprovada, no horário da escala
+// (ninguém vai para o horário que ele deixou, e o aviso do atraso diz o que ele invade)
+function noHorarioDoMapa(o) {
+  if (S.aprovacao) return o;
+  const { a, b } = intervaloEfetivo(o, statusDe(o), (S.fObs || {})[o.fKey]);
+  return a === o.a && b === o.b ? o : { ...o, a, b };
+}
+
 // O mapa dos voos (com as linhas livres, nas vistas do mapa). Sem voo nenhum à vista, só a grade das linhas livres, sem a
 // legenda
-function renderVisualTimeline(voos, livres = []) {
+function renderVisualTimeline(daEscala, livres = []) {
+  const voos = daEscala.map(noHorarioDoMapa);
   const porInstrutor = TL_MODE === 'ins';
   const linhas = linhasDoMapa(voos, porInstrutor, livres);
   if (!linhas.length) return '';
