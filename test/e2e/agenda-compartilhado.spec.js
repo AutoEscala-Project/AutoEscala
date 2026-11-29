@@ -572,13 +572,14 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     await prepararContexto(contexto);
     const servidor = await instalarSupabaseFalso(contexto, comAlunos());
     const page = await contexto.newPage();
-    const erros = vigiarErros(page, { statusEsperados: [409], ignorar: [/ERR_CONNECTION_RESET/, /Failed to fetch/] });
+    const erros = vigiarErros(page, { statusEsperados: [409, 500], ignorar: [/ERR_CONNECTION_RESET/, /Failed to fetch/] });
     const chaves = [];
     page.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/rpc/registrar_solicitacao')) chaves.push(r.postDataJSON().p_chave); });
     await entrar(page, CONTAS.operador);
     await irPara(page, 'age');
     await expect(linhasDosPedidos(page)).toHaveCount(0);
-    await page.route('**/rest/v1/solicitacoes*', rota => rota.abort('connectionreset'));
+    // A leitura recusada (500: a biblioteca do Supabase repete sozinha, por segundos, a que fica sem resposta)
+    await page.route('**/rest/v1/solicitacoes*', rota => rota.fulfill({ status: 500, json: { message: 'fora do ar' } }));
     servidor.perderRespostas('registrar_solicitacao');
     await registrarPedido(page, { aluno: 'Aluno 1001', horario: '14:30', por: 'Coordenação' });
     await expect(campoDaAgenda(page, 'erro')).toContainText('Sem resposta do servidor: não se sabe se o pedido foi registrado.');
@@ -593,7 +594,7 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     test(`a nova tentativa do registro sem resposta leva a mesma chave: um pedido só${lida ? ', com a lista já lida de novo' : ''}`, async ({ browser }) => {
       const { page, chaves, doAluno, fim } = await registroSemSaber(browser);
       if (lida) {
-        await page.evaluate(() => window.dispatchEvent(new Event('online')));
+        await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'acpm4_agenda' })));
         await expect(linhaDaLista(page, doAluno()[0].id)).toBeVisible();
       }
       await enviarDaAgenda(page).click();
@@ -633,7 +634,7 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
 
   test('"Registrar de novo…" do pedido sem resposta é outro envio: pede a confirmação e registra mais um', async ({ browser }) => {
     const { page, chaves, doAluno, fim } = await registroSemSaber(browser);
-    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'acpm4_agenda' })));
     await expect(linhaDaLista(page, doAluno()[0].id)).toBeVisible();
     await escolherPedido(page, doAluno()[0].id);
     await acaoDoPedido(page, 'repetir').click();

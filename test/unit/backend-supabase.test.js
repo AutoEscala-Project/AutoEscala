@@ -230,7 +230,7 @@ function clienteFalso(documentos = {}, { atraso = 0, dias = {} } = {}) {
         const registrado_em = new Date(Date.UTC(2026, 10, 10, 12, 0, id)).toISOString();
         const confirmado = locais && args.p_confirmar_limite;
         solicitacoes.push({ id, data: args.p_data, aluno: args.p_aluno, aluno_nome: args.p_aluno_nome, missao: args.p_missao, janela: args.p_janela,
-          horario: args.p_horario, horario2: args.p_horario2, horas, recurso: args.p_recurso.trim(), missao_do_curso: args.p_missao_do_curso, observacao: args.p_observacao, registrado_por: args.p_registrado_por, registrado_em, chave_do_registro: args.p_chave,
+          horario: args.p_horario, horario2: args.p_horario2, horas, recurso: args.p_recurso.trim(), missao_do_curso: args.p_missao_do_curso, observacao: (args.p_observacao || '').trim() || null, registrado_por: args.p_registrado_por.trim(), registrado_em, chave_do_registro: args.p_chave,
           excecao: Boolean(args.p_excecao), limite_confirmado_por: confirmado ? 'Eu' : null, limite_confirmado_em: confirmado ? registrado_em : null,
           aprovada_em: args.p_aprovar ? registrado_em : null, aprovada_por: args.p_aprovar ? 'Eu' : null, aprovacao_retirada_em: null, aprovacao_retirada_por: null,
           cancelada_em: null, cancelada_por: null });

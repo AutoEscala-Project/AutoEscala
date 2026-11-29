@@ -263,6 +263,24 @@ D1, a de 13: as três agora são atalhos), exceto que o pedido do operador nasce
 passou e o cancelamento do aprovado de uma data que já passou são recusados. Na produção, ela vai antes do merge do D1, no
 dia da publicação.
 
+## A chave do registro do pedido
+
+A resposta de `registrar_solicitacao` pode se perder depois de o servidor gravar o pedido, e o segundo clique o registraria de
+novo. A migração `20261201100000_chave_do_registro.sql` (#125) acrescenta a coluna `solicitacoes.chave_do_registro` (`uuid`,
+única, vazia nos pedidos de antes) e a função `registrar_solicitacao` de 17 argumentos: a de 16 com `p_chave`. O formulário
+gera uma chave por envio (`chaveDoEnvio`, em `js/agenda.js`) e a manda de novo enquanto o pedido for o mesmo e o registro não
+for confirmado; por qualquer botão, é o mesmo pedido. A chave que já registrou um pedido devolve o id dele, antes do prazo e do
+limite de voos locais, se for o mesmo registro: da mesma conta, não cancelado, com os mesmos dados e com a aprovação que o
+envio pede. Senão, `PT409` com a dica `chave`, e o app diz que o pedido mudou. Duas chamadas ao mesmo tempo com a mesma chave
+esperam uma pela outra (uma trava por chave), e o índice único é a garantia de baixo. A recusa não gasta a chave.
+
+A de 16 argumentos fica, para as abas abertas do app de antes (sem a chave), e é ela quem registra. As regras estão também no
+modo local, no servidor falso e no cliente falso dos testes (`recusaDaChave`), com os casos `CASOS_DA_CHAVE` de
+`test/helpers/casos-da-agenda.js`, verificações de `agenda-chave.test.sql`.
+
+**A ordem:** a migração na prévia com `npm run test:db`, e só então o merge: o app novo chama a função de 17 argumentos e não
+tenta outra. Ela só acrescenta: o app no ar continua igual com ela.
+
 ## O que a missão do curso exige do INVA
 
 O que o INVA tem (`ins[].hab`), o que um recurso exige (`frota[].exige`) e o que uma missão do curso exige são listas de

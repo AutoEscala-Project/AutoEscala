@@ -1,5 +1,6 @@
 // A agenda do servidor falso (test/e2e/supabase-falso.js): a tabela solicitacoes e as funções dela, com as regras do banco
-// (a migração aprovacao_dos_pedidos, o passo D1). O app chama a função de 16 argumentos; a de 13 (as abas abertas antes do
+// (a migração aprovacao_dos_pedidos, o passo D1). O app chama a função de 17 argumentos (a chave do registro, da
+// migração chave_do_registro, antes das regras da de 16); a de 16 registra sem a chave, e a de 13 (as abas abertas antes do
 // D1) é o atalho dela, que aprova o pedido do operador e não tem a 2ª preferência nem a lista de espera. As regras, na
 // ordem do banco: quem pode, o horário específico e a duração, o recurso, o horário fixo e a missão do curso
 // (recusaDoPedido, com os cursos das tabelas), a 2ª preferência, a confirmação e a lista de espera juntas, o domingo e a
@@ -7,16 +8,17 @@
 // espera), o prazo, a exceção da coordenação e a aprovação, só dos operadores. E aprovar (uma lista), retirar a aprovação,
 // cancelar (o aprovado de uma data que já passou, não) e a contagem por dia (com a regra de leitura). O roteador lê a
 // tabela (GET /rest/v1/solicitacoes) e manda as funções para cá
-import { prazoDaAgendaPermite, RECURSO_DO_PEDIDO, recusaDoPedido, recusaDaSegundaPreferencia, recusaDaData, hojeEmSaoPaulo } from '../../../js/agenda.js';
+import { prazoDaAgendaPermite, RECURSO_DO_PEDIDO, recusaDoPedido, recusaDaSegundaPreferencia, recusaDaData, recusaDaChave, hojeEmSaoPaulo } from '../../../js/agenda.js';
 import { GROUND_DURATION_H, MISSOES_LOCAIS, LIMITE_DE_VOOS_LOCAIS } from '../../../js/config.js';
 
 export const FUNCOES_DA_AGENDA = ['registrar_solicitacao', 'cancelar_solicitacao', 'aprovar_solicitacoes', 'retirar_aprovacao_da_solicitacao', 'solicitacoes_por_dia'];
 
 // Os status do PostgREST para os códigos das funções (PTxyz: o status xyz)
-const STATUS = { 42501: 403, P0002: 404, 22023: 400, 23514: 400, PT403: 403, PT422: 422 };
+const STATUS = { 42501: 403, P0002: 404, 22023: 400, 23514: 400, PT403: 403, PT409: 409, PT422: 422 };
 const ARGUMENTOS_DE_13 = ['p_data', 'p_aluno', 'p_aluno_nome', 'p_missao', 'p_janela', 'p_horario', 'p_horas', 'p_registrado_por', 'p_observacao', 'p_excecao',
   'p_recurso', 'p_missao_do_curso', 'p_confirmar_limite'];
 const ARGUMENTOS_DE_16 = [...ARGUMENTOS_DE_13, 'p_horario2', 'p_aprovar', 'p_esperar'];
+const ARGUMENTOS_DE_17 = [...ARGUMENTOS_DE_16, 'p_chave'];
 const comOsArgumentos = (args, nomes) => Object.keys(args).length === nomes.length && nomes.every(n => Object.hasOwn(args, n));
 
 // agora: o relógio do servidor para o prazo da agenda; cursos: os cursos das tabelas agora (a missão do curso do pedido).
@@ -27,10 +29,20 @@ export function criarAgenda({ agora, cursos = () => [] }) {
   const hoje = () => hojeEmSaoPaulo(agora);
 
   function registrar(args, conta, operador) {
-    // A função de 16 argumentos, ou o atalho de 13: a chamada com outros nomes não acha nenhuma (o app não chama as de antes)
-    const de16 = comOsArgumentos(args, ARGUMENTOS_DE_16);
+    // A função de 17 argumentos, a de 16 ou o atalho de 13: a chamada com outros nomes não acha nenhuma (o app não chama as
+    // de antes)
+    const de17 = comOsArgumentos(args, ARGUMENTOS_DE_17), de16 = de17 || comOsArgumentos(args, ARGUMENTOS_DE_16);
     if (!de16 && !comOsArgumentos(args, ARGUMENTOS_DE_13)) {
       return [404, { code: 'PGRST202', message: 'Could not find the function public.registrar_solicitacao in the schema cache' }];
+    }
+    // A chave que já registrou um pedido: o id dele, ou a recusa quando ele não é este ou mudou
+    const daChave = de17 && args.p_chave ? solicitacoes.find(s => s.chave_do_registro === args.p_chave) : null;
+    if (daChave) {
+      const mudou = recusaDaChave(daChave, {
+        data: args.p_data, aluno: args.p_aluno, missao: args.p_missao, missaoDoCurso: args.p_missao_do_curso, recurso: args.p_recurso, horario: args.p_horario, horario2: args.p_horario2,
+        horas: args.p_horas, observacao: args.p_observacao, registrado_por: args.p_registrado_por, aprovar: args.p_aprovar, usuario: conta.id
+      });
+      return mudou ? recusa(mudou.code, mudou.mensagem, mudou.campo) : [200, daChave.id];
     }
     const horario2 = de16 ? args.p_horario2 : null, esperar = de16 && Boolean(args.p_esperar), aprovar = de16 ? Boolean(args.p_aprovar) : operador;
     if (args.p_janela !== 'horario' || !args.p_horario) return recusa('22023', 'o pedido é num horário específico', 'horario');
@@ -58,7 +70,7 @@ export function criarAgenda({ agora, cursos = () => [] }) {
     solicitacoes.push({
       id, data: args.p_data, aluno: args.p_aluno, aluno_nome: args.p_aluno_nome.trim(), missao: args.p_missao, janela: args.p_janela,
       horario: args.p_horario, horario2: horario2 ?? null, horas, recurso, missao_do_curso: args.p_missao_do_curso, observacao: (args.p_observacao || '').trim() || null,
-      registrado_por: args.p_registrado_por.trim(), registrado_em: agora.toISOString(), usuario: conta.id, conta: conta.nome, excecao: !noPrazo,
+      registrado_por: args.p_registrado_por.trim(), registrado_em: agora.toISOString(), usuario: conta.id, conta: conta.nome, chave_do_registro: de17 ? args.p_chave : null, excecao: !noPrazo,
       limite_confirmado_por: alemDoLimite ? conta.nome : null, limite_confirmado_em: alemDoLimite ? agora.toISOString() : null,
       aprovada_em: aprovado ? agora.toISOString() : null, aprovada_por: aprovado ? conta.nome : null, aprovada_usuario: aprovado ? conta.id : null,
       aprovacao_retirada_em: null, aprovacao_retirada_por: null, aprovacao_retirada_usuario: null,
