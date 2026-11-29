@@ -1,7 +1,7 @@
 // O que pede atenção, na linha (os antigos selos das abas): o estado e o valor de cada cartão e das tarefas dele (os avisos
 // e as missões que não entraram na Escala; os pedidos que aguardam aprovação e os aprovados fora da escala, no Processamento) e o selo do link Recursos
 // (aviões parados ou perto da revisão de 50 horas), que aparece também no botão da Disponibilidade do dia
-import { test, expect, abrir, irPara, AMANHA, entrar, botaoDaAba, avisoDoProcessamento, recomecarPelosPedidos, atualizarAEscala, abrirRecursos, abrirRecurso, linhaDoRecurso, linhasDosRecursos, alternarDisponivel } from './fixtures.js';
+import { test, expect, abrir, irPara, AMANHA, entrar, botaoDaTela, avisoDoProcessamento, recomecarPelosPedidos, atualizarAEscala, abrirRecursos, abrirRecurso, linhaDoRecurso, linhasDosRecursos, alternarDisponivel } from './fixtures.js';
 import { razaoDeContraste } from '../helpers/contraste.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 import { instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
@@ -49,7 +49,7 @@ test.describe('O que pede atenção, na linha', () => {
     await abrir(page, { estado: cenario({ horas: { 'PR-BTB': 47, 'PR-IGU': 10 } }) });
     await expect(seloDeRecursos(page)).toHaveText('1');
     await expect(seloDeRecursos(page)).toHaveClass(/\batencao\b/);
-    await expect(botaoDaAba(page, 'rec')).toHaveAccessibleName(/^Recursos ?, 1 avião parado ou perto da revisão de 50 horas$/);
+    await expect(botaoDaTela(page, 'rec')).toHaveAccessibleName(/^Recursos ?, 1 avião parado ou perto da revisão de 50 horas$/);
     await expect(tarefa(page, 'recursos')).toHaveAttribute('data-estado', 'atencao');
     await abrirRecursos(page);
     const ponto = linhaDoRecurso(page, 'PR-BTB').locator('.lista-ponto.aviso');
@@ -84,7 +84,7 @@ test.describe('O que pede atenção, na linha', () => {
     // O selo do link Recursos conta as etiquetas (revisão do polimento: dizia 1 com duas etiquetas à vista)
     await expect(linhasDosRecursos(page).locator('.lista-alerta')).toHaveCount(2);
     await expect(seloDeRecursos(page)).toHaveText('2');
-    await expect(botaoDaAba(page, 'rec')).toHaveAccessibleName(/^Recursos ?, 1 avião parado ou perto da revisão de 50 horas; 1 recurso em manutenção ou indisponível$/);
+    await expect(botaoDaTela(page, 'rec')).toHaveAccessibleName(/^Recursos ?, 1 avião parado ou perto da revisão de 50 horas; 1 recurso em manutenção ou indisponível$/);
     // O amarelo com o texto escuro, nos dois temas; nas cores forçadas, o contorno
     for (const tema of ['light', 'dark']) {
       await page.evaluate(t => { document.documentElement.dataset.theme = t; }, tema);
@@ -120,7 +120,7 @@ test.describe('O que pede atenção, na linha', () => {
     const servidor = await instalarSupabaseFalso(context, documentosAtuais({ ...estadoSintetico(), stu: [aluno(1000)] }, AMANHA));
     servidor.solicitacoes.push(pedido(1));
     await entrar(page, CONTAS.gestor);
-    await expect(botaoDaAba(page, 'esc')).toHaveAttribute('aria-current', 'page');
+    await expect(botaoDaTela(page, 'esc')).toHaveAttribute('aria-current', 'page');
     await expect(tarefa(page, 'registrados')).toHaveCount(1);
     await expect(tarefa(page, 'fora-da-escala')).toHaveCount(0);
     await expect(tarefa(page, 'aguardando')).toHaveAttribute('data-estado', 'atencao');

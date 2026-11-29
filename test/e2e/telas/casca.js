@@ -1,4 +1,4 @@
-// O driver da casca (dono: F1): abrir o app e entrar, as abas, a data em uso, o Histórico, o menu da conta e os
+// O driver da casca (dono: F1): abrir o app e entrar, as telas, a data em uso, o Histórico, o menu da conta e os
 // controles que todas as telas usam (o botão armado, o filtro de vários valores, a tabela sem nenhum com os filtros).
 // Os testes chegam a estes controles só por aqui (test/unit/donos-dos-seletores.test.js): quando a casca muda, muda
 // este arquivo
@@ -6,12 +6,12 @@ import { expect } from '@playwright/test';
 import { estadoSintetico } from '../../helpers/estado.js';
 import { comExemplo } from '../../helpers/exemplo.js';
 
-// As abas, na ordem do app (o Operador e o Administrador veem todas: as quatro etapas da Escala e os links da navegação do
+// As telas, na ordem do app (o Operador e o Administrador veem todas: as quatro etapas da Escala e os links da navegação do
 // topo), e as da Secretaria. O BI virou a Análise (linha-fix-polimento-da-tela; #/bi continua abrindo ela)
-export const ABAS = ['age', 'proc', 'esc', 'apr', 'alu', 'ins', 'rec', 'cur', 'rod', 'analise'];
+export const TODAS_AS_TELAS = ['age', 'proc', 'esc', 'apr', 'alu', 'ins', 'rec', 'cur', 'rod', 'analise'];
 // As telas das etapas: a linha de produção aparece só nelas (a Escala da navegação do topo)
 const ETAPAS = ['age', 'proc', 'esc', 'apr'];
-export const ABAS_DA_SECRETARIA = ['age', 'esc', 'alu', 'ins', 'cur'];
+export const TELAS_DA_SECRETARIA = ['age', 'esc', 'alu', 'ins', 'cur'];
 
 // O app terminou de abrir: os dados da data foram lidos e as telas desenhadas (js/main.js marca body[data-pronto]).
 // Antes disso, a tela ainda pode mudar sozinha (a Secretaria, por exemplo, vai para a Agenda). timeout: o do site publicado,
@@ -56,15 +56,15 @@ export async function entrar(page, conta, { url = URL_APP } = {}) {
 
 // O link de uma tela: o título do cartão da etapa, na linha (só na Escala), ou o link da navegação do topo (os cadastros, o
 // Rodízio e a Análise); e o link Escala do topo (#/, os Pedidos)
-export const botaoDaAba = (page, aba) => page.locator(`:is(#navegacao, #linha) a[data-nav][href="#/${aba}"]`);
+export const botaoDaTela = (page, tela) => page.locator(`:is(#navegacao, #linha) a[data-nav][href="#/${tela}"]`);
 export const botaoDaEscala = page => page.locator('#navegacao a[data-nav][data-area="escala"]');
 // Os links das telas, na ordem da página: os da navegação do topo, depois os das etapas (com visiveis, só os que aparecem
 // para o perfil, na tela aberta)
-export const botoesDasAbas = (page, { visiveis = false } = {}) => page.locator(`:is(#navegacao, #linha) a[data-nav]${visiveis ? ':visible' : ''}`);
+export const botoesDasTelas = (page, { visiveis = false } = {}) => page.locator(`:is(#navegacao, #linha) a[data-nav]${visiveis ? ':visible' : ''}`);
 // Os nomes das telas, na ordem (com visiveis, só os das que aparecem)
-export const rotulosDasAbas = (page, { visiveis = false } = {}) => page.locator(`:is(#navegacao, #linha) a[data-nav]${visiveis ? ':visible' : ''} :is(.estagio-nome, .nav-rotulo)`);
+export const rotulosDasTelas = (page, { visiveis = false } = {}) => page.locator(`:is(#navegacao, #linha) a[data-nav]${visiveis ? ':visible' : ''} :is(.estagio-nome, .nav-rotulo)`);
 // As telas que aparecem na navegação, pelo id ('esc', 'proc'…; sem o link Escala do topo, que abre uma das etapas)
-export const abasVisiveis = page => botoesDasAbas(page, { visiveis: true }).evaluateAll(as => as.filter(a => !a.dataset.area).map(a => a.getAttribute('href').slice(2)));
+export const telasVisiveis = page => botoesDasTelas(page, { visiveis: true }).evaluateAll(as => as.filter(a => !a.dataset.area).map(a => a.getAttribute('href').slice(2)));
 
 // Abre a tela pelo link dela (sempre à vista: a navegação do topo e, na Escala, a linha das etapas; fora dela, a etapa abre
 // pela Escala do topo antes). Com uma gaveta aberta por cima da direita da página (o Histórico, os Dados pessoais), o link
@@ -80,22 +80,22 @@ async function clicarNoLink(page, link) {
     await page.keyboard.press('Enter');
   } else await link.click();
 }
-export async function irPara(page, aba) {
-  const link = botaoDaAba(page, aba);
-  if (ETAPAS.includes(aba) && !await link.isVisible()) {
+export async function irPara(page, tela) {
+  const link = botaoDaTela(page, tela);
+  if (ETAPAS.includes(tela) && !await link.isVisible()) {
     await clicarNoLink(page, botaoDaEscala(page));
     await expect(page.locator('#linha')).toBeVisible();
   }
   await clicarNoLink(page, link);
-  await expect(page.locator(`#s-${aba}`)).toBeVisible();
+  await expect(page.locator(`#s-${tela}`)).toBeVisible();
 }
 
-// Abre uma vista de uma aba (Instrutores e Recursos: 'dia' ou 'cadastro'): a aba e o botão da vista no controle
+// Abre uma vista de uma tela (Instrutores e Recursos: 'dia' ou 'cadastro'): a tela e o botão da vista no controle
 // segmentado do alto dela. O Playwright só age no que está à vista: o que fica na outra vista pede a troca antes
-export async function irParaVista(page, aba, vista) {
-  await irPara(page, aba);
-  await page.locator(`#s-${aba} [data-vista-${aba}="${vista}"]`).click();
-  await expect(page.locator(`#s-${aba}`)).toHaveAttribute('data-vista', vista);
+export async function irParaVista(page, tela, vista) {
+  await irPara(page, tela);
+  await page.locator(`#s-${tela} [data-vista-${tela}="${vista}"]`).click();
+  await expect(page.locator(`#s-${tela}`)).toHaveAttribute('data-vista', vista);
 }
 
 // A data em uso: a aberta (body[data-data], a ISO) e o trilho, sempre à vista (linha-fix-escala-sem-caixas: o topo não tem
@@ -222,12 +222,12 @@ export async function marcarNoFiltro(page, id, valores, { fechar = true } = {}) 
 }
 
 // A tabela que os filtros deixam sem nenhuma linha: a linha que diz por quê; a contagem já escrita (ela espera a
-// digitação parar: a tela é conferida com o texto mais longo, "0 de 40 instrutores"; a Demanda, sem aba, não tem); e o
+// digitação parar: a tela é conferida com o texto mais longo, "0 de 40 instrutores"; a Demanda, sem a contagem, não tem); e o
 // "Limpar filtros" inteiro na parte à vista da tabela e da tela (a grade do dia e a Demanda, mais largas que o celular,
 // rolam para o lado)
-export async function nenhumComOsFiltros(page, corpo, aba) {
+export async function nenhumComOsFiltros(page, corpo, tela) {
   await expect(page.locator(`#${corpo} tr.sem-resultado`)).toBeVisible();
-  if (aba) await expect(page.locator(`#${aba}-contagem`)).toHaveText(/^0 de \d+ /);
+  if (tela) await expect(page.locator(`#${tela}-contagem`)).toHaveText(/^0 de \d+ /);
   const fora = await page.locator(`#limpar-filtros-${corpo}`).evaluate(botao => {
     const caixa = botao.getBoundingClientRect(), tabela = botao.closest('.tw');
     const esquerda = tabela.getBoundingClientRect().left + tabela.clientLeft, direita = esquerda + tabela.clientWidth;

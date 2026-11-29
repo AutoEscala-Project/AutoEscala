@@ -1,8 +1,8 @@
 // As conferências que valem para todas as telas (dono: F1): o nome de cada controle para o leitor de tela, a área de
-// toque no celular e a página que não rola para o lado; e o passeio por todas as telas, as abas e os ESTADOS de cada
+// toque no celular e a página que não rola para o lado; e o passeio por todas as telas e os ESTADOS de cada
 // driver. Uma tela nova entra no passeio pelos ESTADOS do driver dela
 import { expect } from '@playwright/test';
-import { ABAS, irPara } from './casca.js';
+import { TODAS_AS_TELAS, irPara } from './casca.js';
 import { ESTADOS as DE_INSTRUTORES } from './instrutores.js';
 import { ESTADOS as DE_ALUNOS } from './alunos.js';
 import { ESTADOS as DO_PROCESSAMENTO } from './processamento.js';
@@ -103,17 +103,17 @@ export const semNome = (page, raiz) => page.evaluate(seletor => {
   return [...problemas];
 }, raiz);
 
-// Os ESTADOS dos drivers, na ordem do passeio: as telas que não são a de abertura de uma aba (as outras vistas, os
+// Os ESTADOS dos drivers, na ordem do passeio: as telas que não são a de abertura de uma tela (as outras vistas, os
 // painéis abertos dos filtros de vários valores, as tabelas que os filtros deixam sem nenhuma linha, outro curso)
 const ESTADOS = [...DE_INSTRUTORES, ...DE_ALUNOS, ...DO_PROCESSAMENTO, ...DE_RECURSOS, ...DE_CURSOS];
 
-// Todas as telas: cada aba como ela abre (naAba(aba); sem ela, conferir(`aba ${aba}`)) e, depois, cada estado dos drivers
-// (conferir(nome)). As abas são ABAS, ou as que o teste leu da página (abas: uma aba nova também é conferida). No fim, a
+// Todas as telas: cada tela como ela abre (naTela(tela); sem ela, conferir(`tela ${tela}`)) e, depois, cada estado dos drivers
+// (conferir(nome)). As telas são TODAS_AS_TELAS, ou as que o teste leu da página (telas: uma tela nova também é conferida). No fim, a
 // busca e as marcas voltam a vazias, Recursos, à Disponibilidade do dia, e Cursos, ao primeiro curso
-export async function percorrerTelas(page, conferir, { abas = ABAS, naAba = aba => conferir(`aba ${aba}`) } = {}) {
-  for (const aba of abas) {
-    await irPara(page, aba);
-    await naAba(aba);
+export async function percorrerTelas(page, conferir, { telas = TODAS_AS_TELAS, naTela = tela => conferir(`tela ${tela}`) } = {}) {
+  for (const tela of telas) {
+    await irPara(page, tela);
+    await naTela(tela);
   }
   for (const { nome, preparar } of ESTADOS) {
     await preparar(page);

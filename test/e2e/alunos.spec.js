@@ -525,17 +525,17 @@ test.describe('Celular', () => {
     await abrirComExemplo(page);
     for (const largura of [390, 320]) {
       await page.setViewportSize({ width: largura, height: 800 });
-      for (const [aba, abaixoDele] of [['alu', '#alu'], ['proc', '#proc']]) {
-        await irPara(page, aba);
-        await filtrarCursos(page, aba, ['PP', 'sem-curso'], { fechar: false });
-        const [botao, painel, abaixo] = await Promise.all([`#flt-${aba}-cur`, `#flt-${aba}-cur-painel`, abaixoDele].map(seletor => page.locator(seletor).boundingBox()));
-        expect(botao.x + botao.width, `${largura} ${aba}: o botão na tela`).toBeLessThanOrEqual(largura);
-        expect(painel.x, `${largura} ${aba}: o painel na tela`).toBeGreaterThanOrEqual(0);
-        expect(painel.x + painel.width, `${largura} ${aba}: o painel na tela`).toBeLessThanOrEqual(largura);
-        expect(abaixo.y, `${largura} ${aba}: a lista embaixo do painel`).toBeGreaterThanOrEqual(painel.y + painel.height);
-        expect(await larguraDaPagina(page), `${largura} ${aba}: a página não rola para o lado`).toBeLessThanOrEqual(largura);
-        expect(await alvosPequenos(page), `${largura} ${aba}: alvos de 44 px`).toEqual([]);
-        await filtrarCursos(page, aba, []);
+      for (const [tela, abaixoDele] of [['alu', '#alu'], ['proc', '#proc']]) {
+        await irPara(page, tela);
+        await filtrarCursos(page, tela, ['PP', 'sem-curso'], { fechar: false });
+        const [botao, painel, abaixo] = await Promise.all([`#flt-${tela}-cur`, `#flt-${tela}-cur-painel`, abaixoDele].map(seletor => page.locator(seletor).boundingBox()));
+        expect(botao.x + botao.width, `${largura} ${tela}: o botão na tela`).toBeLessThanOrEqual(largura);
+        expect(painel.x, `${largura} ${tela}: o painel na tela`).toBeGreaterThanOrEqual(0);
+        expect(painel.x + painel.width, `${largura} ${tela}: o painel na tela`).toBeLessThanOrEqual(largura);
+        expect(abaixo.y, `${largura} ${tela}: a lista embaixo do painel`).toBeGreaterThanOrEqual(painel.y + painel.height);
+        expect(await larguraDaPagina(page), `${largura} ${tela}: a página não rola para o lado`).toBeLessThanOrEqual(largura);
+        expect(await alvosPequenos(page), `${largura} ${tela}: alvos de 44 px`).toEqual([]);
+        await filtrarCursos(page, tela, []);
       }
     }
   });

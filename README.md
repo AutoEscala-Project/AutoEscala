@@ -252,7 +252,7 @@ As funções (todas `security definer` com o `search_path` vazio, menos a contag
 
 As regras estão também no modo local (`js/backends/local.js`, sem contas: quem usa tem os direitos de operador, e os
 pedidos de antes, sem as colunas da aprovação, são convertidos uma vez, com a marca `acpm4_agenda_aprovacoes`, gravada só quando há pedidos; a regra (a) do G2 de novo, uma vez, com a marca `acpm4_agenda_aprovacoes_g`), no servidor falso dos testes
-(`test/e2e/falso/agenda.js`, com o atalho de 13) e no cliente falso de `test/unit/backend-supabase.test.js`, com os casos
+(`test/e2e/falso/agenda.js`, só a de 16 desde o passo I) e no cliente falso de `test/unit/backend-supabase.test.js`, com os casos
 de `test/helpers/casos-da-agenda.js` e `test/helpers/casos-das-solicitacoes.js`, que são verificações de
 `agenda-aprovacao.test.sql`, `agenda-preferencias.test.sql`, `agenda-locais.test.sql` e `agenda-missao-do-curso.test.sql`
 (`test/unit/espelho-do-banco.test.js` confere os nomes, as recusas e as constantes).

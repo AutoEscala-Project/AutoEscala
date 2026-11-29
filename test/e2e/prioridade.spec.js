@@ -41,7 +41,7 @@ test.describe('A prioridade desligada (o padrão)', () => {
     await expect(page.locator('[data-dica="prioridade"]')).toHaveCount(0);
     expect(await page.locator('#painel-restricoes').textContent()).not.toMatch(/prioridade/i);
     await fecharRestricoes(page);
-    for (const aba of ['esc', 'proc', 'age', 'rec', 'ins', 'alu', 'cur', 'rod', 'analise']) await irPara(page, aba);
+    for (const tela of ['esc', 'proc', 'age', 'rec', 'ins', 'alu', 'cur', 'rod', 'analise']) await irPara(page, tela);
     await page.locator('#btn-manual').click();
     await expect(page.locator('#s-manual')).toBeVisible();
     expect(await textoDaPagina(page)).not.toMatch(/prioridade/i);

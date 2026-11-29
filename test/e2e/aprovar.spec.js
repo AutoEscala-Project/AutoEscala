@@ -1,7 +1,7 @@
 // Aprovar (H, #s-apr): as pendências da data, cada uma um link para onde se resolve (nada impede a aprovação), a Aprovação
 // (as contagens ao lado do botão, o texto armado fixo), as exportações com o registro de cada uma e "Copiar o link". Quem
 // só consulta lê e baixa, sem registrar. Aprovar, reabrir e "Fixar os N voos novos" em detalhe: aprovacao.spec.js
-import { test, expect, abrir, irPara, entrar, prepararContexto, AMANHA, REGIOES, alternarVem, alvosPequenos, aprovar, abrirRestricoesDaData, instrutorAutomatico, refazer, soltarVoo, botaoAprovar, botaoReabrir, botaoDaAba, botaoDoLink, botaoExportar, botaoFixarNovos, contagemDasPendencias, dataAberta, diaSeguinte, estadoDaAprovacao, exportar, larguraDaPagina, mudarData, pendencias, reabrir, registroDaExportacao, semNome, situacaoDasExportacoes, tabelaDaPlanilha } from './fixtures.js';
+import { test, expect, abrir, irPara, entrar, prepararContexto, AMANHA, REGIOES, alternarVem, alvosPequenos, aprovar, abrirRestricoesDaData, instrutorAutomatico, refazer, soltarVoo, botaoAprovar, botaoReabrir, botaoDaTela, botaoDoLink, botaoExportar, botaoFixarNovos, contagemDasPendencias, dataAberta, diaSeguinte, estadoDaAprovacao, exportar, larguraDaPagina, mudarData, pendencias, reabrir, registroDaExportacao, semNome, situacaoDasExportacoes, tabelaDaPlanilha } from './fixtures.js';
 import { textoDoConflito } from './telas/operacao.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 import { estadoSintetico } from '../helpers/estado.js';
@@ -47,7 +47,7 @@ test.describe('As pendências', () => {
     await expect(pendencias(page).nth(0).getByRole('link')).toHaveAccessibleName(/^Erro Aluno 1001/);
     await pendencias(page).nth(0).getByRole('link').click();
     await expect(page.locator('#s-esc h2')).toBeFocused();
-    await expect(botaoDaAba(page, 'esc')).toHaveAttribute('aria-current', 'page');
+    await expect(botaoDaTela(page, 'esc')).toHaveAttribute('aria-current', 'page');
   });
 
   test('a do que se resolve noutra tela leva a ela (o avião perto da revisão, a Recursos)', async ({ page }) => {
@@ -55,7 +55,7 @@ test.describe('As pendências', () => {
     await irPara(page, 'apr');
     await pendencias(page, 'A Sala Ground está indisponível nesta data').getByRole('link').click();
     await expect(page.locator('#s-rec')).toBeVisible();
-    await expect(botaoDaAba(page, 'rec')).toHaveAttribute('aria-current', 'page');
+    await expect(botaoDaTela(page, 'rec')).toHaveAttribute('aria-current', 'page');
   });
 
   test('a Secretaria não abre Recursos: a pendência dela é só texto, sem link', async ({ page, context }) => {

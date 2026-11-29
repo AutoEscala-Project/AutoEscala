@@ -39,7 +39,7 @@ test('carga: 60 pedidos no modo compartilhado: o tempo do motor e a resposta da 
   const voos = await lerVoos(o);
   expect(voos.length).toBeGreaterThanOrEqual(50);
   await conferirInvariantes(o, fonte);
-  for (const aba of ['age', 'proc', 'ins', 'rec', 'alu']) await medir(`tela-${aba}`, () => irPara(o, aba));
+  for (const tela of ['age', 'proc', 'ins', 'rec', 'alu']) await medir(`tela-${tela}`, () => irPara(o, tela));
   await abrirEscala(o);
   await medir('aprovar', () => aprovar(o));
   await conferirInvariantes(o, fonte);

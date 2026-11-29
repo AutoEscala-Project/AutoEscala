@@ -1,6 +1,6 @@
 // No celular (390 px): nenhuma aba rola para o lado e os alvos têm 44 px. Os testes de uma tela no celular estão no
 // spec dela.
-import { test, expect, abrirComExemplo, irPara, alvosPequenos, botaoDaAba, botaoDaEscala, larguraDaPagina, paineisQueRolamParaOLado, percorrerTelas } from './fixtures.js';
+import { test, expect, abrirComExemplo, irPara, alvosPequenos, botaoDaTela, botaoDaEscala, larguraDaPagina, paineisQueRolamParaOLado, percorrerTelas } from './fixtures.js';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -38,7 +38,7 @@ test.describe('Celular', () => {
       const r = b.getBoundingClientRect(), faixa = b.closest('.linha-corpo, .topo-nav-lista').getBoundingClientRect();
       return r.left >= faixa.left - 0.5 && r.right <= faixa.right + 0.5;
     });
-    expect(await naFaixa(botaoDaAba(page, 'alu'))).toBe(true);
+    expect(await naFaixa(botaoDaTela(page, 'alu'))).toBe(true);
     // A faixa do topo rolada até o fim, como depois de tocar num dos últimos links: a Escala fica fora, à esquerda
     await page.locator('#navegacao .topo-nav-lista').evaluate(faixa => { faixa.scrollLeft = faixa.scrollWidth; });
     expect(await naFaixa(botaoDaEscala(page))).toBe(false);
@@ -46,10 +46,10 @@ test.describe('Celular', () => {
     await page.locator('#s-alu').evaluate(tela => tela.insertAdjacentHTML('afterbegin', '<a class="btn quiet" href="#/proc" data-focar>Abrir o Processamento</a>'));
     await page.getByRole('link', { name: 'Abrir o Processamento' }).click();
     await expect(page.locator('#s-proc h2')).toBeFocused();
-    await expect(botaoDaAba(page, 'proc')).toHaveAttribute('aria-current', 'page');
+    await expect(botaoDaTela(page, 'proc')).toHaveAttribute('aria-current', 'page');
     await expect(botaoDaEscala(page)).toHaveAttribute('aria-current', 'true');
     await expect.poll(() => naFaixa(botaoDaEscala(page))).toBe(true);
-    await expect.poll(() => naFaixa(botaoDaAba(page, 'proc'))).toBe(true);
+    await expect.poll(() => naFaixa(botaoDaTela(page, 'proc'))).toBe(true);
     expect(await larguraDaPagina(page)).toBeLessThanOrEqual(390);
   });
 });

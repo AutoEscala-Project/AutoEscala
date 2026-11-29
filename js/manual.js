@@ -4,7 +4,7 @@ import { MIS, DEFAULT_LIM, GROUND_DURATION_MIN, COMBUSTIVEL } from './config.js'
 import { HORARIO_DO_NOTURNO } from './horarios.js';
 import { HABILITACOES, exigencias } from './habilitacoes.js';
 import { CATEGORIAS_DO_RODIZIO } from './rodizio.js';
-import { GLOSSARIO, ABAS_DO_GLOSSARIO } from './glossario.js';
+import { GLOSSARIO, TELAS_DO_GLOSSARIO } from './glossario.js';
 import { hm, duracaoHm } from './format.js';
 
 // Os rótulos curtos são os da linha e do filtro das habilitações de INVAs
@@ -47,7 +47,7 @@ export const combustivelDoManual = () => Object.entries(COMBUSTIVEL).map(([tipo,
   `${tipo}: ${galoes} gal, ${autonomiaMin % 60 ? duracaoHm(autonomiaMin) : `${autonomiaMin / 60}h`}`);
 export const rodizioDoManual = () => CATEGORIAS_DO_RODIZIO.map(c => c.nome);
 
-// O Glossário: os termos das dicas, aba por aba, na ordem das abas
-export const glossarioDoManual = () => ABAS_DO_GLOSSARIO.map(aba => ({
-  aba, termos: Object.values(GLOSSARIO).filter(t => t.aba === aba).map(({ termo, texto }) => ({ termo, texto }))
+// O Glossário: os termos das dicas, tela por tela, na ordem das telas
+export const glossarioDoManual = () => TELAS_DO_GLOSSARIO.map(tela => ({
+  tela, termos: Object.values(GLOSSARIO).filter(t => t.tela === tela).map(({ termo, texto }) => ({ termo, texto }))
 }));
