@@ -1,7 +1,7 @@
 // A casca (F1a): a linha das etapas no lugar das abas, as telas com nome e endereço (#/<tela>[/<item>]), quem vê cada uma,
 // Aprovar, Voltar e Avançar, a rolagem de cada entrada e o estado da linha (aberta, recolhida ou a faixa do celular). Os
 // padrões do produto, de propósito: nenhum teste guarda uma preferência antes
-import { test, expect, abrir, abrirComExemplo, entrar, irPara, abrirEscala, aprovar, botaoAprovar, botaoReabrir, estadoDaAprovacao, exportar, botaoDaAba, botaoDaEscala, rotulosDasAbas, mudarData, AMANHA, REGIOES, botaoDoTrilho, rotuloDaData, botaoDoMenuDaConta, larguraDaPagina, percorrerTelas, semNome, trilhoParado } from './fixtures.js';
+import { test, expect, abrir, abrirComExemplo, entrar, irPara, abrirEscala, aprovar, botaoAprovar, botaoReabrir, estadoDaAprovacao, exportar, botaoDaTela, botaoDaEscala, rotulosDasTelas, mudarData, AMANHA, REGIOES, botaoDoTrilho, rotuloDaData, botaoDoMenuDaConta, larguraDaPagina, percorrerTelas, semNome, trilhoParado } from './fixtures.js';
 import { razaoDeContraste } from '../helpers/contraste.js';
 import { instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { estadoSintetico } from '../helpers/estado.js';
@@ -53,12 +53,12 @@ test.describe('A linha e as telas', () => {
     await expect(topo.locator('#navegacao a[data-nav]')).toHaveText(['Escala', 'Alunos', 'INVAs', 'Recursos', 'Cursos', 'Rodízio', 'Análise']);
     await expect(page.locator('#navegacao')).toHaveAccessibleName('Telas');
     await expect(page.getByText('Cadastros', { exact: true })).toHaveCount(0);
-    const caixa = async aba => {
-      const { height } = await botaoDaAba(page, aba).boundingBox();
+    const caixa = async tela => {
+      const { height } = await botaoDaTela(page, tela).boundingBox();
       return Math.round(height * 2) / 2;
     };
     const antes = await caixa('alu');
-    const estilo = aba => botaoDaAba(page, aba).evaluate(a => {
+    const estilo = tela => botaoDaTela(page, tela).evaluate(a => {
       const e = getComputedStyle(a), cor = v => {
         const t = document.createElement('i');
         t.style.color = `var(${v})`;
@@ -70,7 +70,7 @@ test.describe('A linha e as telas', () => {
       return { cor: e.color === cor('--ye'), sublinhado: `${e.borderBottomWidth} ${e.borderBottomStyle}`, corDoSublinhado: e.borderBottomColor === cor('--ye'), topo: getComputedStyle(a.closest('header')).backgroundColor, texto: e.color };
     });
     await irPara(page, 'alu');
-    await expect(botaoDaAba(page, 'alu')).toHaveAttribute('aria-current', 'page');
+    await expect(botaoDaTela(page, 'alu')).toHaveAttribute('aria-current', 'page');
     expect(await caixa('alu')).toBe(antes);
     expect(await caixa('ins')).toBe(antes);
     for (const tema of ['light', 'dark']) {
@@ -84,13 +84,13 @@ test.describe('A linha e as telas', () => {
     // Nas etapas, o link Escala do topo diz que a tela é dele (aria-current="true"; a página é a da etapa, no cartão)
     await irPara(page, 'proc');
     await expect(botaoDaEscala(page)).toHaveAttribute('aria-current', 'true');
-    await expect(botaoDaAba(page, 'proc')).toHaveAttribute('aria-current', 'page');
+    await expect(botaoDaTela(page, 'proc')).toHaveAttribute('aria-current', 'page');
     expect((await estilo('alu')).cor).toBe(false);
     expect(await botaoDaEscala(page).evaluate(a => getComputedStyle(a).borderBottomStyle)).toBe('solid');
     // O anel do foco do teclado fica dentro do link (a faixa rola), sem tocar o sublinhado, a 1440 px e no celular
     for (const largura of [1440, 390]) {
       await page.setViewportSize({ width: largura, height: 900 });
-      const link = botaoDaAba(page, 'rec');
+      const link = botaoDaTela(page, 'rec');
       await link.focus();
       await page.keyboard.press('Shift+Tab');
       await page.keyboard.press('Tab');
@@ -119,8 +119,8 @@ test.describe('A linha e as telas', () => {
     await abrirComExemplo(page);
     await expect(page.locator('#linha')).toBeVisible();
     await expect(botaoDaEscala(page)).toHaveAttribute('href', '#/');
-    for (const [aba, titulo] of [['alu', 'Alunos'], ['rod', 'Rodízio'], ['analise', 'Análise']]) {
-      await irPara(page, aba);
+    for (const [tela, titulo] of [['alu', 'Alunos'], ['rod', 'Rodízio'], ['analise', 'Análise']]) {
+      await irPara(page, tela);
       await expect(page.locator('#linha')).toBeHidden();
       await expect(botaoDaEscala(page)).not.toHaveAttribute('aria-current');
       await expect(page).toHaveTitle(`${titulo} · AutoEscala - ACPM`);
@@ -165,7 +165,7 @@ test.describe('A linha e as telas', () => {
     await abrir(page, { url: './#/bi' });
     await expect(page.locator('#s-analise')).toBeVisible();
     await expect(page.locator('#s-analise h2')).toHaveText('Análise');
-    await expect(botaoDaAba(page, 'analise')).toHaveAttribute('aria-current', 'page');
+    await expect(botaoDaTela(page, 'analise')).toHaveAttribute('aria-current', 'page');
     await expect(page).toHaveURL(/#\/analise$/);
     await expect(page).toHaveTitle('Análise · AutoEscala - ACPM');
     // Digitado (ou um link antigo aberto com o app já aberto): o endereço também vira o da Análise
@@ -218,9 +218,9 @@ test.describe('A linha e as telas', () => {
     await abrir(page, { url: './#/cur' });
     await expect(page.locator('#s-cur')).toBeVisible();
     await expect(atual(page)).toHaveAttribute('href', '#/cur');
-    await page.goto('./#/manual/manual-aba-rodizio');
+    await page.goto('./#/manual/manual-tela-rodizio');
     await expect(page.locator('body')).toHaveAttribute('data-pronto', '1');
-    await expect(page.locator('#manual-aba-rodizio')).toBeInViewport();
+    await expect(page.locator('#manual-tela-rodizio')).toBeInViewport();
     await expect(page).toHaveURL(/#\/manual$/);
   });
 
@@ -239,7 +239,7 @@ test.describe('A linha e as telas', () => {
   test('o que cada perfil vê na navegação: a Secretaria sem o Processamento, os Recursos, o Rodízio e a Análise', async ({ page, context }) => {
     await instalarSupabaseFalso(context, documentosAtuais(comExemplo(estadoSintetico()), AMANHA));
     await entrar(page, CONTAS.secretaria);
-    await expect(rotulosDasAbas(page, { visiveis: true })).toHaveText(['Escala', 'Alunos', 'INVAs', 'Cursos', 'Pedidos', 'Escala', 'Aprovar']);
+    await expect(rotulosDasTelas(page, { visiveis: true })).toHaveText(['Escala', 'Alunos', 'INVAs', 'Cursos', 'Pedidos', 'Escala', 'Aprovar']);
     await expect(atual(page)).toHaveAttribute('href', '#/age');
   });
 
@@ -263,7 +263,7 @@ test.describe('Aprovar', () => {
   test('o cartão abre a tela de Aprovar; a tarefa "aprovada" leva o foco ao botão, com o estado anunciado', async ({ page }) => {
     await abrirComExemplo(page);
     await irPara(page, 'proc');
-    await botaoDaAba(page, 'apr').click();
+    await botaoDaTela(page, 'apr').click();
     await expect(page.locator('#s-apr')).toBeVisible();
     await expect(page.locator('#s-esc')).toBeHidden();
     await expect(atual(page)).toHaveAttribute('href', '#/apr');
@@ -447,7 +447,7 @@ test.describe('O desenho da linha', () => {
       const nav = await page.locator('#navegacao .topo-nav-lista').evaluate(el => ({ rola: el.scrollWidth > el.clientWidth, overflow: getComputedStyle(el).overflowX }));
       expect(nav).toEqual({ rola: true, overflow: 'auto' });
       await irPara(page, 'analise');
-      const analise = await botaoDaAba(page, 'analise').evaluate(a => {
+      const analise = await botaoDaTela(page, 'analise').evaluate(a => {
         const r = a.getBoundingClientRect(), f = a.closest('.topo-nav-lista').getBoundingClientRect();
         return r.left >= f.left - 0.5 && r.right <= f.right + 0.5 && r.height >= 44;
       });

@@ -85,7 +85,7 @@ function mostrarNaFaixa(link) {
 // A tela de um controle da navegação: o href (#/<tela>)
 const telaDoControle = el => (destinoDoEndereco(el.getAttribute('href')) || {}).tela;
 
-// Um id de elemento dentro de uma tela ('#manual-aba-rodizio', do índice do Manual): a tela dele, com o lugar deixado ao
+// Um id de elemento dentro de uma tela ('#manual-tela-rodizio', do índice do Manual): a tela dele, com o lugar deixado ao
 // navegador; o #/ (o link Escala do topo, aberto em outra aba, digitado ou na abertura): os Pedidos; senão, a tela do endereço
 export function destinoDoHash(hash) {
   const destino = destinoDoEndereco(hash);

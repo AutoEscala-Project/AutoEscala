@@ -111,10 +111,6 @@ a.hd-btn { text-decoration: none; }
 #btn-theme[aria-checked="true"] .tema-trilho { background: var(--ac); }
 #btn-theme[aria-checked="true"] .tema-botao { left: 16px; }
 #btn-theme[aria-checked="false"] .ico:first-child, #btn-theme[aria-checked="true"] .ico:last-child { color: var(--ink); }
-/* O selo das abas: o da Disponibilidade do dia, em Recursos, saiu no B (os pontos das linhas e o trilho); a regra sai no I */
-.aba-selo { min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px; font: 700 11px/18px 'Barlow', sans-serif; background: rgba(255,255,255,.18); color: #fff; text-align: center; }
-.aba-selo.aviso { background: var(--ye); color: #12263A; }
-.aba-selo.erro { background: #C62828; color: #fff; }
 /* A Secretaria trabalha na agenda: as telas que ela vê são as da linha (js/telas.js); sem o Histórico e o Compartilhar */
 body[data-perfil="secretaria"] #btn-open-log,
 body[data-perfil="secretaria"] #btn-share-link { display: none !important; }
@@ -183,8 +179,6 @@ main#conteudo > section { display: none; }
 main#conteudo > section.on { display: block; }
 /* Perfil Gestor: só consulta */
 body[data-role="gestor"] .edit-only { display: none !important; }
-/* Dados pessoais: só operadores, administradores e a secretaria (que no resto entra como consulta) */
-body[data-role="gestor"]:not([data-perfil="secretaria"]) .so-dados { display: none !important; }
 body[data-role="gestor"] main label.alvo { cursor: default !important; }
 body[data-role="gestor"] .st-sel,
 body[data-role="gestor"] main input:not(.flt-ctrl):not(.agenda-campo):not(.conta-campo):not(.dado-campo):not(#bi-dt),

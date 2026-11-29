@@ -7,7 +7,7 @@ import {
   caixaVem, dataAberta, diaSeguinte, linhaDoInstrutor, linhasDosInstrutores, nomesDosInstrutores, buscaDosInstrutores, contagemDosInstrutores,
   faixasNaLinha, voosNaLinha, habilitacoesNaLinha, tiraDaLinha, abrirInstrutor, campoDoInstrutor, habilitacaoDoInstrutor, secaoDoInstrutor,
   faixasDoAberto, pausasDoAberto, botaoDoTurno, aplicarTurno, campoDaFaixa, editarFaixas, abrirLimitesDaLei, nenhumNaLista, alvosPequenos,
-  larguraDaPagina, entradasDoHistorico, botaoDaAba, diaAnterior, confirmarAgendamento, marcarAtributo, retirarRecurso, linhaDoRecurso, textosDaEscala,
+  larguraDaPagina, entradasDoHistorico, botaoDaTela, diaAnterior, confirmarAgendamento, marcarAtributo, retirarRecurso, linhaDoRecurso, textosDaEscala,
   medirVazioDoDetalhe
 } from './fixtures.js';
 import { razaoDeContraste } from '../helpers/contraste.js';
@@ -25,7 +25,7 @@ test.describe('INVAs: a lista', () => {
   test('a tela se chama INVAs: o link da linha, o título, a lista e o item fixo dos limites da lei no alto', async ({ page }) => {
     await abrirSintetico(page);
     await irPara(page, 'ins');
-    await expect(botaoDaAba(page, 'ins')).toHaveText('INVAs');
+    await expect(botaoDaTela(page, 'ins')).toHaveText('INVAs');
     await expect(page.locator('#s-ins h2')).toHaveText('INVAs');
     await expect(page.locator('#ins')).toHaveAccessibleName('INVAs');
     await expect(linhasDosInstrutores(page)).toHaveCount(40);
