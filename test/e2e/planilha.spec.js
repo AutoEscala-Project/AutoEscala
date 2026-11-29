@@ -261,11 +261,14 @@ test.describe('Planilha no modelo do aeroclube (Excel), numa aba nova', () => {
   });
 
   test('o app não responde: a aba espera um minuto e diz; a planilha que chega depois ainda aparece', async ({ page, context }) => {
+    // O relógio da aba com um desvio controlado desde a abertura: o início da espera é lido com desvio 0, seja quando for
+    // (trocar o Date.now depois da abertura podia chegar antes do início, que então já levava o desvio: o CI do #144)
+    await context.addInitScript(() => { const agora = Date.now; window.__desvio = 0; Date.now = () => agora() + window.__desvio; });
     const aba = await abaSemResposta(page, context);
-    await aba.evaluate(() => { const agora = Date.now; Date.now = () => agora() + 55000; });
+    await aba.evaluate(() => { window.__desvio = 55000; });
     await aba.waitForTimeout(2500);
     await expect(erroDaAba(aba), 'o controle: antes do prazo, a aba espera').toBeHidden();
-    await aba.evaluate(() => { const agora = Date.now; Date.now = () => agora() + 10000; });
+    await aba.evaluate(() => { window.__desvio = 65000; });
     await expect(erroDaAba(aba)).toHaveText(NAO_VEIO);
     const bytes = [...readFileSync(new URL('../../modelos/escala-cavok.xlsx', import.meta.url))];
     await aba.evaluate(dados => {
