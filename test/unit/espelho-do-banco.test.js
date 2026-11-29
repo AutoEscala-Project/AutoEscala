@@ -6,7 +6,7 @@
 // com os mesmos dados, e cada erro que a gravação devolve tem um caso.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { MIS, GROUND_EQ_TYPE, GROUND_DURATION_H, DURACAO_MAXIMA_H, NOTURNO, MISSOES_LOCAIS, LIMITE_DE_VOOS_LOCAIS } from '../../js/config.js';
 import { RECURSO_DO_PEDIDO, HORARIOS_FIXOS, FUSO_DO_AEROCLUBE } from '../../js/agenda.js';
 import { horariosDaMissao } from '../../js/horarios.js';
@@ -396,22 +396,19 @@ describe('O banco espelha o app: a aprovação dos pedidos', () => {
 });
 
 // A regra (a) de novo (G2, a migração #4): o arquivo só chama a conversão do D1 sem a regra dos operadores (nada de esquema
-// muda), e cada caso de test/helpers/casos-dos-importados.js é uma verificação do pgTAP dela, que roda a conversão duas vezes
+// muda). A conversão saiu do banco com a migração #5 (o passo I), e o pgTAP dela com ela: os casos de
+// test/helpers/casos-dos-importados.js continuam no modo local (test/unit/backend-local.test.js)
 describe('O banco espelha o app: os importados já aprovados (G2)', () => {
   const G2 = ler('supabase/migrations/20261129100100_importados_ja_aprovados.sql');
-  const TESTE = ler('supabase/tests/database/importados-ja-aprovados.test.sql');
   it('a migração é a conversão do D1, só a regra (a), e nada mais', () => {
     const comandos = G2.split('\n').filter(l => l.trim() && !l.trim().startsWith('--'));
     assert.deepEqual(comandos, ['select public.aprovar_solicitacoes_de_antes_da_aprovacao(false);']);
   });
-  it('o pgTAP roda a conversão duas vezes, com uma verificação por caso, e o plano conta todas', () => {
-    assert.equal([...TESTE.matchAll(/public\.aprovar_solicitacoes_de_antes_da_aprovacao\(false\)/g)].length, 2);
+  it('o pgTAP da conversão saiu com ela (a migração #5); os casos ficam, sem nomes repetidos, no modo local', () => {
+    assert.equal(existsSync(new URL('../../supabase/tests/database/importados-ja-aprovados.test.sql', import.meta.url)), false);
     const nomes = CASOS_DOS_IMPORTADOS.map(c => c.nome);
+    assert.ok(nomes.length > 0);
     assert.equal(new Set(nomes).size, nomes.length, 'sem nomes repetidos');
-    assert.deepEqual(nomes.filter(nome => !TESTE.includes(`'${nome}');`)), []);
-    const verificacoes = [...TESTE.matchAll(/^select (?:is|ok|results_eq)\(/gm)].length;
-    assert.equal(Number(/select plan\((\d+)\);/.exec(TESTE)[1]), verificacoes);
-    assert.equal(CASOS_DOS_IMPORTADOS.filter(c => c.aprovado).length, Number(/aprovar_solicitacoes_de_antes_da_aprovacao\(false\), (\d+),/.exec(TESTE)[1]));
   });
 });
 
@@ -463,5 +460,85 @@ describe('O banco espelha o app: as planilhas temporárias', () => {
   it('o pgTAP das planilhas conta todas as verificações no plano', () => {
     const verificacoes = [...TESTE.matchAll(/^select (?:is|ok|lives_ok|throws_ok)\(/gm)].length;
     assert.equal(Number(/select plan\((\d+)\);/.exec(TESTE)[1]), verificacoes);
+  });
+});
+
+// A agenda sem a versão anterior (a migração #5, o passo I, aplicada só depois do lançamento): saem as funções de 13, 11 e
+// 10 argumentos do registrar_solicitacao (os atalhos das abas do app de antes) e a conversão dos pedidos de antes, com as
+// assinaturas exatas das migrações que as criaram; fica a de 16. O pgTAP chama só a de 16, diz que as outras saíram, e
+// o plano de cada arquivo da agenda conta todas as verificações (o pgTAP não roda no CI)
+describe('O banco espelha o app: a agenda sem a versão anterior (a migração #5)', () => {
+  const ARGUMENTOS = ['date', 'integer', 'text', 'text', 'text', 'text', 'numeric', 'text', 'text', 'boolean'];
+  const SAEM = [
+    ['registrar_solicitacao', [...ARGUMENTOS, 'text', 'uuid', 'boolean']],
+    ['registrar_solicitacao', [...ARGUMENTOS, 'text']],
+    ['registrar_solicitacao', ARGUMENTOS],
+    ['aprovar_solicitacoes_de_antes_da_aprovacao', ['boolean']]
+  ];
+  const assinatura = ([nome, tipos]) => `${nome}(${tipos.join(', ')})`;
+  const D1 = ler('supabase/migrations/20261129100000_aprovacao_dos_pedidos.sql');
+  const MIGRACAO_5 = ler('supabase/migrations/20261130100000_agenda_sem_a_versao_anterior.sql');
+  const PASTA = 'supabase/tests/database';
+  const TESTES = Object.fromEntries(readdirSync(new URL(`../../${PASTA}/`, import.meta.url)).filter(n => n.endsWith('.test.sql')).map(n => [n, ler(`${PASTA}/${n}`)]));
+
+  // Os argumentos de cada chamada de public.registrar_solicitacao( (fora de um texto entre aspas simples, como o de um
+  // regprocedure): quantos, e se são pelos nomes; e o que vem depois dela, até o fim do comando
+  function chamadas(texto) {
+    const lista = [];
+    for (const r of texto.matchAll(/public\.registrar_solicitacao\(/g)) {
+      if (texto[r.index - 1] === "'") continue;
+      let nivel = 1, n = 1, aspas = false, i = r.index + r[0].length;
+      const inicio = i;
+      for (; nivel > 0; i++) {
+        const c = texto[i];
+        if (c === "'") aspas = !aspas;
+        else if (!aspas && c === '(') nivel++;
+        else if (!aspas && c === ')') nivel--;
+        else if (!aspas && c === ',' && nivel === 1) n++;
+      }
+      lista.push({ n, nomes: texto.slice(inicio, i).includes('=>'), depois: texto.slice(i, texto.indexOf(';', i)) });
+    }
+    return lista;
+  }
+
+  it('a migração tira as de 13, 11 e 10 argumentos e a conversão, com if exists, e nada mais', () => {
+    const comandos = MIGRACAO_5.split('\n').filter(l => l.trim() && !l.trim().startsWith('--'));
+    assert.deepEqual(comandos, SAEM.map(f => `drop function if exists public.${assinatura(f)};`));
+  });
+
+  it('cada assinatura que sai é uma das que a migração do D1 deixou, e a de 16 fica', () => {
+    for (const f of SAEM) assert.ok(D1.includes(`revoke execute on function public.${assinatura(f)} from`), assinatura(f));
+    const comandos = MIGRACAO_5.split('\n').filter(l => !l.trim().startsWith('--')).join('\n');
+    assert.ok(!comandos.includes(`${ARGUMENTOS.join(', ')}, text, uuid, boolean, text, boolean, boolean`), 'a de 16 fica');
+    assert.ok(!comandos.includes('registrar_solicitacao_interna'), 'a interna fica');
+  });
+
+  it('o pgTAP chama só a função de 16 argumentos (uma chamada pelos nomes, só para ver que nenhuma outra existe)', () => {
+    const outras = Object.entries(TESTES).flatMap(([arquivo, texto]) => chamadas(texto)
+      .filter(c => (c.nomes ? !c.depois.includes("'42883'") : c.n !== 16)).map(c => `${arquivo}: ${c.n} argumentos`));
+    assert.deepEqual(outras, []);
+    assert.ok(Object.values(TESTES).some(t => chamadas(t).length > 0), 'a busca acha as chamadas');
+    const conversao = Object.entries(TESTES).filter(([, t]) => /aprovar_solicitacoes_de_antes_da_aprovacao\((?:true|false)\)/.test(t)).map(([a]) => a);
+    assert.deepEqual(conversao, []);
+  });
+
+  it('o pgTAP diz que cada uma saiu (hasnt_function), e nenhum diz que ela existe', () => {
+    const todos = Object.values(TESTES).join('\n').replace(/\s+/g, ' ');
+    for (const [nome, tipos] of SAEM) {
+      const lista = `array[${tipos.map(t => `'${t}'`).join(', ')}]`;
+      assert.ok(todos.includes(`hasnt_function('public', '${nome}', ${lista}`), `hasnt_function ${nome}(${tipos.length})`);
+      assert.ok(!todos.includes(`has_function('public', '${nome}', ${lista}`), `has_function ${nome}(${tipos.length})`);
+    }
+  });
+
+  it('o plano de cada pgTAP da agenda conta todas as verificações', () => {
+    const verificacao = /^select (?:is|isnt|ok|results_eq|throws_ok|lives_ok|has_function|hasnt_function|has_column|has_table|col_is_null|is_empty)\(/gm;
+    for (const [arquivo, texto] of Object.entries(TESTES).filter(([a]) => a.startsWith('agenda'))) {
+      assert.equal(Number(/select plan\((\d+)\);/.exec(texto)[1]), [...texto.matchAll(verificacao)].length, arquivo);
+    }
+  });
+
+  it('o reinício do ensaio da prévia não chama mais a conversão', () => {
+    assert.doesNotMatch(ler('scripts/reiniciar-ensaio-previa.mjs'), /aprovar_solicitacoes_de_antes_da_aprovacao/);
   });
 });
