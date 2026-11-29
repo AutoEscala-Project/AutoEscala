@@ -5,7 +5,7 @@
 import {
   test, expect, abrir, abrirComExemplo, abrirOTrilho, mostrarAvisos, entrar, preencherLogin, irPara, abrirHistorico, AMANHA, URL_APP, REGIOES, dataAberta, botaoDoTrilho,
   corpoDoTrilho, botaoDosAvisos, corpoDosAvisos, contagemNosAvisos, relativoDaData, rotuloDaData, trilho, diaDoCalendario, diasDoCalendario, contagemDoDia, paradasDoCalendario, escolherNoCalendario, mudarData, alvosPequenos,
-  larguraDaPagina, semNome, prepararContexto, vigiarErros, avisosDaData, contagemDosAvisos, abrirEscala, aprovar, alternarDisponivel, botaoDaAba, abrirMenuDaConta, linhasDosPedidos
+  larguraDaPagina, semNome, trilhoParado, prepararContexto, vigiarErros, avisosDaData, contagemDosAvisos, abrirEscala, aprovar, alternarDisponivel, botaoDaAba, abrirMenuDaConta, linhasDosPedidos, caixaDe
 } from './fixtures.js';
 import { instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { estadoSintetico } from '../helpers/estado.js';
@@ -100,8 +100,10 @@ test.describe('O trilho ao lado', () => {
     await expect(diaDoCalendario(page, '2026-11-12')).toHaveAttribute('aria-current', 'date');
     await expect(page.locator('#anuncio')).toHaveText('Data aberta: quinta-feira, 12/11');
     await expect(diaDoCalendario(page, '2026-11-12')).toBeFocused();
-    await expect(rotuloDaData(page)).toHaveText('quinta-feira, 12/11', { useInnerText: true });
+    // Aberto, a data fica só na linha dela, em cima dos avisos (linha-fix-polimento-da-tela: sem o alto do trilho)
     await expect(page.locator('#trilho-data')).toHaveText('Quinta-feira · 12 de novembro');
+    await expect(rotuloDaData(page)).toBeHidden();
+    await expect(rotuloDaData(page)).toHaveText(/12\/11/);
   });
 
   test('as teclas andam pela grade, e a página do mês segue o dia', async ({ page }) => {
@@ -239,7 +241,7 @@ test.describe('O trilho ao lado', () => {
       await abrirComExemplo(page);
       await expect(page.locator('body')).toHaveAttribute('data-trilho', 'aberto');
       await abrirHistorico(page);
-      const [gaveta, tela] = await Promise.all([page.locator('#historico').boundingBox(), page.locator('main#conteudo').boundingBox()]);
+      const [gaveta, tela] = await Promise.all([caixaDe(page.locator('#historico')), page.locator('main#conteudo').boundingBox()]);
       expect(Math.abs(gaveta.x + gaveta.width - largura), `${largura} px`).toBeLessThanOrEqual(1);
       // A tela fica à vista à esquerda da gaveta em pelo menos metade da largura dela
       expect(gaveta.x - tela.x, `${largura} px`).toBeGreaterThanOrEqual(tela.width / 2);
@@ -251,7 +253,7 @@ test.describe('O trilho ao lado', () => {
       await page.setViewportSize({ width: largura, height: 800 });
       await abrirComExemplo(page);
       await abrirHistorico(page);
-      const [gaveta, lado] = await Promise.all([page.locator('#historico').boundingBox(), trilho(page).boundingBox()]);
+      const [gaveta, lado] = await Promise.all([caixaDe(page.locator('#historico')), trilho(page).boundingBox()]);
       expect(Math.abs(gaveta.x + gaveta.width - (lado.x - 12)), `${largura} px`).toBeLessThanOrEqual(1);
       await diaDoCalendario(page, '2026-11-12').click();
       await expect(dataAberta(page)).toHaveAttribute('data-data', '2026-11-12');
@@ -454,6 +456,7 @@ test.describe('Recolher o calendário e os avisos', () => {
     await abrir(page, { estado: cenario({ ins: [instrutor(1, 1)], stu: [aluno(1000, { mis: 'Multimotor', eq: 'PA-34' })] }) });
     const aberta = await page.locator('main#conteudo').boundingBox();
     await botaoDoTrilho(page).click();
+    await trilhoParado(page);
     await expect(page.locator('body')).toHaveAttribute('data-trilho', 'recolhido');
     await expect(botaoDoTrilho(page)).toHaveAttribute('aria-expanded', 'false');
     await expect(botaoDoTrilho(page)).toHaveAccessibleName('Abrir o calendário');
@@ -528,12 +531,97 @@ test.describe('Recolher o calendário e os avisos', () => {
     expect(erros).toEqual([]);
   });
 
-  test('com o movimento reduzido, a seta do botão não anima', async ({ page }) => {
+  // linha-fix-polimento-da-tela (Pedro, 28/11): sem a data no alto do trilho aberto (ela fica na linha em cima dos avisos); o
+  // botão ao lado das setas do mês, com o X para fechar e o calendário para abrir, sempre à vista (também recolhido: o bug
+  // de antes, o calendário minimizado que não voltava); recolher e abrir anima a largura da coluna
+  for (const largura of [1280, 390]) {
+    test(`a ${largura} px, o botão ao lado das setas do mês: o X fecha, o calendário abre, sempre à vista`, async ({ page }) => {
+      await page.setViewportSize({ width: largura, height: 844 });
+      await abrirComExemplo(page);
+      await abrirOTrilho(page);
+      await expect(rotuloDaData(page)).toBeHidden();
+      await expect(page.locator('#trilho-data')).toBeVisible();
+      const [prox, botao, data, avisos] = await Promise.all([page.locator('#cal-mes-prox'), botaoDoTrilho(page), page.locator('#trilho-data'), botaoDosAvisos(page)].map(l => l.boundingBox()));
+      expect(Math.abs((prox.y + prox.height / 2) - (botao.y + botao.height / 2))).toBeLessThanOrEqual(1);
+      expect(botao.x).toBeGreaterThanOrEqual(prox.x + prox.width);
+      expect(botao.x - (prox.x + prox.width)).toBeLessThanOrEqual(12);
+      expect(data.y + data.height).toBeLessThanOrEqual(avisos.y + 1);
+      await expect(botaoDoTrilho(page).locator('use')).toHaveAttribute('href', '#i-fechar');
+      await expect(botaoDoTrilho(page)).toHaveAccessibleName('Recolher o calendário');
+      // As setas do mês e o X do tamanho dos controles do app (36 px; 44 abaixo de 1024 px), como o botão recolhido
+      // (revisão do polimento: 34 × 32 aberto e 36 × 36 recolhido)
+      const lado = largura < 1024 ? 44 : 36;
+      const tamanhos = await page.locator('.trilho-cab .x').evaluateAll(bs => bs.map(b => `${Math.round(b.getBoundingClientRect().width)}x${Math.round(b.getBoundingClientRect().height)}`));
+      expect(tamanhos).toEqual([`${lado}x${lado}`, `${lado}x${lado}`, `${lado}x${lado}`]);
+      await botaoDoTrilho(page).click();
+      await trilhoParado(page);
+      await expect(botaoDoTrilho(page).locator('use')).toHaveAttribute('href', '#i-calendario');
+      await expect(botaoDoTrilho(page)).toHaveAccessibleName('Abrir o calendário');
+      await expect(botaoDoTrilho(page)).toBeFocused();
+      await expect(botaoDoTrilho(page)).toBeInViewport({ ratio: 1 });
+      await expect(page.locator('#cal-mes-prox')).toBeHidden();
+      const recolhido = await botaoDoTrilho(page).boundingBox();
+      expect([Math.round(recolhido.width), Math.round(recolhido.height)]).toEqual([lado, lado]);
+      // Recarregada, a página continua recolhida, com o botão à vista, e ele abre de novo
+      await page.reload();
+      await expect(page.locator('body')).toHaveAttribute('data-pronto', '1');
+      await expect(botaoDoTrilho(page)).toBeInViewport({ ratio: 1 });
+      await botaoDoTrilho(page).click();
+      await expect(corpoDoTrilho(page)).toBeVisible();
+      await expect(botaoDoTrilho(page).locator('use')).toHaveAttribute('href', '#i-fechar');
+      expect(await larguraDaPagina(page)).toBeLessThanOrEqual(largura);
+    });
+  }
+
+  test('recolher e abrir anima a largura da coluna do trilho, só depois do clique', async ({ page }) => {
+    await abrirComExemplo(page);
+    const transicao = () => page.locator('.casca').evaluate(c => `${getComputedStyle(c).transitionProperty} ${getComputedStyle(c).transitionDuration}`);
+    expect(await transicao()).not.toContain('grid-template-columns');
+    const larguras = [];
+    // A largura do trilho a cada quadro, desde o clique no botão
+    const botao = await botaoDoTrilho(page).elementHandle();
+    await trilho(page).evaluate((t, b) => {
+      window.__larguras = [];
+      const medir = () => { window.__larguras.push(Math.round(t.getBoundingClientRect().width)); if (window.__larguras.length < 40) requestAnimationFrame(medir); };
+      b.addEventListener('click', () => requestAnimationFrame(medir), { once: true });
+    }, botao);
+    // O clique, a transição e o fim de outra transição dentro da casca (o fundo de um botão, uma seta), na mesma tarefa: a
+    // coluna leva 0,22 s, e num computador rápido ela já terminou antes de uma segunda ida e volta do teste (o CI do #120)
+    const logo = await page.evaluate(b => {
+      b.click();
+      const animando = document.body.hasAttribute('data-trilho-animando');
+      const estilo = getComputedStyle(document.querySelector('.casca'));
+      const transicao = `${estilo.transitionProperty} ${estilo.transitionDuration}`;
+      // O fim de outra transição não termina a da coluna (revisão do polimento)
+      document.querySelector('.trilho-cab').dispatchEvent(new TransitionEvent('transitionend', { bubbles: true, propertyName: 'opacity' }));
+      return { animando, transicao, depoisDeOutra: document.body.hasAttribute('data-trilho-animando') };
+    }, botao);
+    expect(logo.animando).toBe(true);
+    expect(logo.transicao).toMatch(/grid-template-columns 0\.22s/);
+    expect(logo.depoisDeOutra).toBe(true);
+    await trilhoParado(page);
+    larguras.push(...await page.evaluate(() => window.__larguras));
+    // Entre a largura aberta e a da faixa, pelo menos uma no meio do caminho
+    expect(larguras.some(l => l > 90 && l < 270), larguras.join(' ')).toBe(true);
+    expect(Math.round((await trilho(page).boundingBox()).width)).toBeLessThanOrEqual(80);
+  });
+
+  test('a seta dos avisos vira aos poucos', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await abrirComExemplo(page);
+    expect(await botaoDosAvisos(page).locator('svg').evaluate(s => `${getComputedStyle(s).transitionProperty} ${getComputedStyle(s).transitionDuration}`)).toBe('transform 0.15s');
+  });
+
+  test('com o movimento reduzido, nada anima: a seta dos avisos, a coluna do trilho e o calendário que aparece', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await abrirComExemplo(page);
-    for (const botao of [botaoDoTrilho(page), botaoDosAvisos(page)]) {
-      expect(await botao.locator('svg').evaluate(s => getComputedStyle(s).transitionDuration)).toMatch(/^0s/);
-    }
+    expect(await botaoDosAvisos(page).locator('svg').evaluate(s => getComputedStyle(s).transitionDuration)).toMatch(/^0s/);
+    await botaoDoTrilho(page).click();
+    expect(await page.locator('.casca').evaluate(c => getComputedStyle(c).transitionDuration)).toMatch(/^0s/);
+    expect(Math.round((await trilho(page).boundingBox()).width)).toBeLessThanOrEqual(80);
+    await botaoDoTrilho(page).click();
+    expect(await corpoDoTrilho(page).evaluate(c => getComputedStyle(c).animationName)).toBe('none');
+    expect(await page.locator('#linha .linha-alternar .seta').evaluate(s => getComputedStyle(s).transitionDuration)).toMatch(/^0s/);
   });
 });
 
@@ -677,17 +765,26 @@ test.describe('O trilho no celular', () => {
 });
 
 test.describe('Os pedidos de cada dia', () => {
-  test('o número de pedidos de cada dia (sem os cancelados); acima de 99, "99+"', async ({ page, context }) => {
+  // Os que aguardam a aprovação (linha-fix-pedido-sem-aprovar): o dia marcado (aguarda) e dito ao leitor de tela; o dia só
+  // com aprovados, não
+  test('o número de pedidos de cada dia (sem os cancelados), com os que aguardam a aprovação; acima de 99, "99+"', async ({ page, context }) => {
     const servidor = await instalarSupabaseFalso(context, comAluno());
-    servidor.solicitacoes.push(pedido(1, AMANHA), pedido(2, AMANHA), pedido(3, '2026-11-13'), pedido(4, '2026-11-13', { cancelada_em: '2026-11-10T15:00:00.000Z' }),
-      ...Array.from({ length: 100 }, (_, i) => pedido(100 + i, '2026-11-20')));
+    const aprovado = { aprovada_em: '2026-11-10T14:30:00.000Z', aprovada_por: 'Operador de Teste' };
+    servidor.solicitacoes.push(pedido(1, AMANHA), pedido(2, AMANHA, aprovado), pedido(3, '2026-11-13', aprovado), pedido(4, '2026-11-13', { cancelada_em: '2026-11-10T15:00:00.000Z' }),
+      ...Array.from({ length: 100 }, (_, i) => pedido(100 + i, '2026-11-20')), pedido(5, '2026-11-09'));
     await entrar(page, CONTAS.operador);
     await expect(contagemDoDia(page, AMANHA)).toHaveText('2');
+    // Numa data que já passou, o que aguarda não pede mais nada: o dia não é marcado
+    await expect(diaDoCalendario(page, '2026-11-09')).toHaveAccessibleName('segunda-feira, 9 de novembro de 2026: 1 pedido');
+    await expect(diaDoCalendario(page, '2026-11-09')).not.toHaveClass(/\baguarda\b/);
     await expect(contagemDoDia(page, '2026-11-13')).toHaveText('1');
     await expect(contagemDoDia(page, '2026-11-12')).toHaveCount(0);
     await expect(contagemDoDia(page, '2026-11-20')).toHaveText('99+');
-    await expect(diaDoCalendario(page, AMANHA)).toHaveAccessibleName('quarta-feira, 11 de novembro de 2026, amanhã, data aberta: 2 pedidos');
-    await expect(diaDoCalendario(page, '2026-11-20')).toHaveAccessibleName('sexta-feira, 20 de novembro de 2026: 100 pedidos');
+    await expect(diaDoCalendario(page, AMANHA)).toHaveAccessibleName('quarta-feira, 11 de novembro de 2026, amanhã, data aberta: 2 pedidos, 1 aguardando aprovação');
+    await expect(diaDoCalendario(page, AMANHA)).toHaveClass(/\baguarda\b/);
+    await expect(diaDoCalendario(page, '2026-11-13')).toHaveAccessibleName('sexta-feira, 13 de novembro de 2026: 1 pedido');
+    await expect(diaDoCalendario(page, '2026-11-13')).not.toHaveClass(/\baguarda\b/);
+    await expect(diaDoCalendario(page, '2026-11-20')).toHaveAccessibleName('sexta-feira, 20 de novembro de 2026: 100 pedidos, 100 aguardando aprovação');
   });
 
   for (const perfil of ['gestor', 'secretaria']) {
@@ -916,7 +1013,7 @@ test.describe('Os avisos da data', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     // Um instrutor só, sem habilitação para o Multimotor: a missão não entra
     await abrir(page, { estado: cenario({ ins: [instrutor(1, 1)], stu: [aluno(1000, { mis: 'Multimotor', eq: 'PA-34' })] }) });
-    await irPara(page, 'bi');
+    await irPara(page, 'analise');
     // Recolhido (o padrão no celular), a linha da data tem o número; aberto, os avisos
     await expect(contagemDosAvisos(page)).toBeVisible();
     await expect(corpoDoTrilho(page)).toBeHidden();
@@ -989,7 +1086,7 @@ test('Voltar com o servidor lento: o endereço já tem a data aberta', async ({ 
   await abrirMenuDaConta(page);
   await page.locator('#btn-conta').click();
   await expect(page.locator('#s-conta')).toBeVisible();
-  await irPara(page, 'proc');
+  await irPara(page, 'rod');
   await mudarData(page, '2026-11-12');
   let soltar;
   const espera = new Promise(resolve => { soltar = resolve; });

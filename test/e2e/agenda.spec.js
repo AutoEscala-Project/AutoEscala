@@ -4,6 +4,7 @@ import { test, comProgresso, expect, abrir, irPara, abrirEscala, lerEscala, camp
   escolherMissaoDoCurso, missaoDoCursoNaAgenda, appPronto, exportar, AMANHA, linhaDoProcessamento, situacaoNoProcessamento, avisoDoProcessamento, entradasDoHistorico, linhasDosPedidos, linhaDaLista, grupoDosPedidos, buscaDosPedidos, aprovarNaLinha,
   escolherPedido, campoDoDetalhe, acaoDoPedido, botaoDosPedidos, avisoDosPedidos, estadoDoFormulario, botaoDoFormulario, medirVazioDoDetalhe, textosDaEscala } from './fixtures.js';
 import { razaoDeContraste } from '../helpers/contraste.js';
+import { semAprovarNaDataAberta, semAprovarEmOutraData, SABADO_AO_MEIO_DIA } from './telas/pedido-sem-aprovar.js';
 import { readFileSync } from 'node:fs';
 import { documentosAtuais } from './supabase-falso.js';
 import { aluno, cenario } from '../helpers/montar.js';
@@ -1082,6 +1083,36 @@ test.describe('A página dos pedidos', () => {
     await expect(situacaoNoProcessamento(page, '1001_0_1')).toHaveText(/^Na escala 08:20/);
   });
 
+  // linha-fix-polimento-da-tela (Pedro, 28/11): a barra de Pedidos arrumada (a busca e "+ Novo pedido" numa fileira, "Aprovar
+  // todos" na de baixo, a contagem por último) e os controles da tela do mesmo tamanho: a altura, a letra e o raio de
+  // --ctl-h (css/base.css) nos botões e nos campos, na barra e no formulário; no celular, 44 px
+  for (const largura of [1280, 390]) {
+    test(`a ${largura} px, a barra de Pedidos alinhada, e os botões e os campos do mesmo tamanho`, async ({ page }) => {
+      await page.setViewportSize({ width: largura, height: 900 });
+      await abrirComOsCursos(page, { agenda: [comAprovacao(1, daMaria), comAprovacao(2, { ...daAna, horario: '10:10' })] });
+      const altura = largura < 641 ? 44 : 36;
+      const caixa = sel => page.locator(sel).boundingBox();
+      const [busca, novo, todos, contagem] = await Promise.all([caixa('#s-age [data-flt="age"]'), caixa('#agenda-novo'), caixa('#agenda-aprovar-todos'), caixa('#age-contagem')]);
+      expect(Math.abs((busca.y + busca.height / 2) - (novo.y + novo.height / 2))).toBeLessThanOrEqual(1);
+      expect(novo.x).toBeGreaterThan(busca.x + busca.width);
+      expect(todos.y).toBeGreaterThanOrEqual(busca.y + busca.height);
+      expect(contagem.y).toBeGreaterThanOrEqual(todos.y + todos.height);
+      for (const c of [busca, novo, todos]) expect(Math.round(c.height)).toBe(altura);
+      // O formulário do pedido novo: os campos e os botões com a mesma altura, a mesma letra e o mesmo raio
+      if (largura < 800) await botaoDosPedidos(page, 'novo').click();
+      const medidas = await page.locator('#form-agenda').evaluate(form => [...form.querySelectorAll('select, input, .ag-botoes button')]
+        .filter(el => el.checkVisibility()).map(el => {
+          const e = getComputedStyle(el);
+          return { id: el.id || el.textContent.trim(), altura: Math.round(el.getBoundingClientRect().height), letra: e.fontSize, raio: e.borderTopLeftRadius };
+        }));
+      expect(medidas.length).toBeGreaterThan(8);
+      expect(medidas.filter(m => m.altura !== altura), JSON.stringify(medidas)).toEqual([]);
+      expect(new Set(medidas.map(m => m.letra)).size).toBe(1);
+      expect(new Set(medidas.map(m => m.raio))).toEqual(new Set(['6px']));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(largura);
+    });
+  }
+
   test('"Aprovar todos" aprova só os que a busca mostra', async ({ page }) => {
     await abrirComOsCursos(page, { agenda: [comAprovacao(1, daMaria), comAprovacao(2, { ...daAna, horario: '10:10' }), comAprovacao(3, { ...doAluno1001, horario: '12:40' })] });
     await expect(botaoDosPedidos(page, 'aprovar-todos')).toHaveText('Aprovar todos (3)');
@@ -1177,6 +1208,19 @@ test.describe('A página dos pedidos', () => {
     await aprovarNaLinha(page, id).click();
     await expect(page.locator('#toast-box')).toContainText(/Pedido aprovado: .+ na escala \d\d:\d\d · /);
     await expect.poll(async () => (await diaGuardadoDe(page)).importadas).toEqual([id]);
+  });
+
+  // O Pedro, na prévia: "I am making pedidos sem aprovar and they are not shown as requiring approval" (o roteiro, nos dois
+  // modos: test/e2e/telas/pedido-sem-aprovar.js)
+  test('"Registrar sem aprovar" na data aberta: listado aguardando, com "Aprovar"; o cartão e o trilho o contam; "Aprovar" o aprova', async ({ page }) => {
+    await abrir(page, { estado: comAlunos() });
+    await semAprovarNaDataAberta(page, { dia: '2026-11-11' });
+  });
+
+  test('"Registrar sem aprovar" depois do prazo da data aberta: o aviso de Pedidos e o calendário dizem a data em que ele aguarda, que abre com ele listado; "Aprovar" o aprova', async ({ page, context }) => {
+    await context.clock.setFixedTime(SABADO_AO_MEIO_DIA);
+    await abrir(page, { estado: comAlunos() });
+    await semAprovarEmOutraData(page, { aberta: '2026-11-30', dia: '2026-12-01', rotulo: 'ter 01/12' });
   });
 
   test('a 2ª preferência: desligada até a missão e o recurso; os horários do recurso, sem a 1ª; a que deixa de valer sai, e o app diz', async ({ page }) => {

@@ -176,7 +176,8 @@ export function criarMestreDetalhe(opcoes) {
 
   // ——— Os ouvintes, no documento ———
   const naLista = el => el instanceof Element && el.closest(`ul[data-lista="${id}"]`);
-  const noDetalhe = el => el instanceof Element && el.closest(`#det-${id}`);
+  // (uma gaveta posta dentro do detalhe, as restrições abertas pelo Processamento, cuida das teclas dela)
+  const noDetalhe = el => el instanceof Element && el.closest(`#det-${id}`) && !el.closest('.gaveta');
 
   document.addEventListener('input', e => {
     if (e.target instanceof Element && e.target.matches(`[data-flt="${id}"]`)) lista.buscar(e.target.value);

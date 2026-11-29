@@ -20,7 +20,7 @@ import { esc, opts, hm, fmtH, somarDias, chaveDeBusca } from '../format.js';
 import { registraNaAgenda, operaEscala } from '../perfis.js';
 import {
   recursosDaMissao, recursoValido, missoesDoAluno, FUSO_DO_AEROCLUBE, prazoDaAgendaPermite, prazoDaData, datasParaRegistrar, hojeEmSaoPaulo, situacaoDaSolicitacao,
-  opcoesDaSegundaPreferencia, pedidoVoaNoDia, textoDasNovidades, solicitacaoAprovada, agoraEmSaoPaulo
+  opcoesDaSegundaPreferencia, pedidoVoaNoDia, textoDasNovidades, solicitacaoAprovada, agoraEmSaoPaulo, textoDaAprovacao, aguardandoNasOutrasDatas, contagemDaLista
 } from '../agenda.js';
 import { porQueOVooFica, POR_QUE_FICA, PEDEM_CONFERIR, missaoDaEntrada } from '../processamento.js';
 import { programaParaInferir } from './etapas.js';
@@ -264,7 +264,7 @@ function textoDaSituacao(p, comDia = false) {
   const em = instante => (comDia ? `em ${quando(instante)}` : aHora(instante));
   const situacao = situacaoDaSolicitacao(p);
   if (situacao === 'cancelada') return `Cancelado por ${p.cancelada_por} em ${quando(p.cancelada_em)}`;
-  if (situacao === 'aprovada') return `Aprovado por ${p.aprovada_por || 'Operador'} ${em(p.aprovada_em)}`;
+  if (situacao === 'aprovada') return textoDaAprovacao(p, em);
   if (dataPassada()) return 'Sem aprovação';
   return comDia ? 'Aguardando aprovação' : p.aprovacao_retirada_em
     ? `Aprovação retirada por ${p.aprovacao_retirada_por || 'Operador'} ${aHora(p.aprovacao_retirada_em)}` : `Registrado por ${p.registrado_por} ${aHora(p.registrado_em)}`;
@@ -390,10 +390,46 @@ function desenharAprovarTodos() {
   if (botao.textContent !== texto) botao.textContent = texto;
 }
 
+// Os pedidos aguardando aprovação nas outras datas, para quem aprova (linha-fix-pedido-sem-aprovar). Depois do prazo da data
+// aberta (o dia de semana depois das 13:00, o sábado depois das 10:00), a "Data do pedido" é a próxima que aceita pedidos, e o
+// pedido registrado sem aprovar ia para uma data que nem a lista, nem o cartão, nem os avisos do trilho mostravam: o Pedro, na
+// prévia, "I am making pedidos sem aprovar and they are not shown as requiring approval". A contagem do servidor
+// (contagemDaAgenda) de hoje até a última data do campo (datasParaRegistrar: hoje e os 14 dias seguintes), lida quando Pedidos
+// abre e depois de registrar ou cancelar; a da data aberta segue os pedidos dela já lidos (aprovar e retirar a aprovação
+// mudam só ela)
+const DIAS_DA_DATA_DO_PEDIDO = 14;
+let contagemDasOutrasDatas = {};
+let leituraDasOutrasDatas = 0;
+export async function lerAguardandoNasOutrasDatas() {
+  const vez = ++leituraDasOutrasDatas;
+  if (!aprovaPedidos()) { contagemDasOutrasDatas = {}; desenharAvisos(); return; }
+  const hoje = hojeEmSaoPaulo();
+  let lida;
+  try {
+    lida = await ApiClient.contagemDaAgenda(hoje, somarDias(hoje, DIAS_DA_DATA_DO_PEDIDO));
+  } catch {
+    // Sem a leitura, o aviso fica como estava (a próxima abertura de Pedidos lê de novo)
+    return;
+  }
+  if (vez !== leituraDasOutrasDatas) return;
+  contagemDasOutrasDatas = lida || {};
+  desenharAvisos();
+}
+function avisoDasOutrasDatas() {
+  if (!aprovaPedidos() || !DATA) return '';
+  const { lista, leitura } = solicitacoesDaData();
+  if (leitura === 'lidos') contagemDasOutrasDatas[DATA] = contagemDaLista(lista);
+  const outras = aguardandoNasOutrasDatas(contagemDasOutrasDatas, { hoje: hojeEmSaoPaulo(), aberta: DATA });
+  if (!outras.length) return '';
+  const botoes = outras.map(o => `<button type="button" class="btn quiet" data-abrir-data="${o.data}">${esc(dataCurta(o.data))} (${o.aguardando})</button>`).join(', ');
+  return `<p id="agenda-aguardando-outras">Pedidos aguardando aprovação em outras datas: ${botoes}. Abra a data para aprovar.</p>`;
+}
+
 // Os avisos da lista, nesta ordem: a leitura que falhou (com a lista da leitura de antes); a escala desta data que mudou em
-// outro computador ("Atualizar"). "Atualizar a escala" é do Processamento (G2): o cartão dele diz quantos aprovados estão
-// fora da escala
+// outro computador ("Atualizar"); as outras datas com pedidos aguardando aprovação. "Atualizar a escala" é do Processamento
+// (G2): o cartão dele diz quantos aprovados estão fora da escala
 function desenharAvisos() {
+  if (!agendaAberta) return;
   const { lista, leitura, lidaEm, diaMudou } = solicitacoesDaData();
   const partes = [];
   if (leitura === 'erro' && lista) {
@@ -402,6 +438,7 @@ function desenharAvisos() {
   if (diaMudou) {
     partes.push('<p>A escala desta data mudou em outro computador. <button type="button" class="btn quiet" id="agenda-atualizar-data">Atualizar</button></p>');
   }
+  partes.push(avisoDasOutrasDatas());
   const html = partes.join('');
   const lugar = $('#agenda-aviso');
   lugar.hidden = !html;

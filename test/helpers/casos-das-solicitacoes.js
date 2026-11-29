@@ -72,6 +72,9 @@ export const CASOS_DAS_SOLICITACOES = [
   { nome: 'a secretaria não registra já aprovado', passos: [{ como: 'secretaria', registrar: { data: 'aberta', aprovar: true }, ...recusa('42501', 'aprovar') }], fica: {} },
   { nome: 'o operador registra e aprova de uma vez', passos: [{ como: 'operador', registrar: { data: 'aberta', aprovar: true }, chave: 'n' }], fica: { n: 'aprovada' }, aprovadaPor: { n: 'operador' } },
   { nome: 'o operador registra sem aprovar: o pedido aguarda', passos: [{ como: 'operador', registrar: { data: 'aberta' }, chave: 'n' }], fica: { n: 'aguardando' } },
+  // O Pedro (o administrador conta como operador) na prévia: "I am making pedidos sem aprovar and they are not shown as
+  // requiring approval" (linha-fix-pedido-sem-aprovar). O servidor guarda o pedido sem a aprovação; o que faltava era a tela
+  { nome: 'o administrador registra sem aprovar: o pedido aguarda', passos: [{ como: 'administrador', registrar: { data: 'aberta', aprovar: false }, chave: 'n' }], fica: { n: 'aguardando' } },
   {
     nome: 'pela exceção da coordenação, o pedido nasce aprovado mesmo sem pedir',
     passos: [{ como: 'operador', registrar: { data: 'fechada', excecao: true }, chave: 'n' }], fica: { n: 'aprovada' }, aprovadaPor: { n: 'operador' }

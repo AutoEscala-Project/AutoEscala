@@ -91,12 +91,37 @@ $('#trilho').addEventListener('click', e => {
   const botao = e.target.closest('.cal-dia');
   if (botao) escolherData(botao.dataset.dia);
 });
+// Um botão fora do calendário que abre uma data ([data-abrir-data]: o aviso de Pedidos das outras datas com pedidos
+// aguardando aprovação) a abre como o dia do calendário: o trilho continua o único que troca a data
+document.addEventListener('click', e => {
+  const botao = e.target instanceof Element && e.target.closest('[data-abrir-data]');
+  if (botao) escolherData(botao.dataset.abrirData);
+});
 $('#cal-mes-ant').onclick = () => mudarMes(-1);
 $('#cal-mes-prox').onclick = () => mudarMes(1);
+
+// A coluna do trilho muda de largura aos poucos (css/casca.css) só depois de um clique no botão: body[data-trilho-animando]
+// até a mudança terminar (a abertura da página e a largura da janela não animam). Termina com o fim da transição da própria
+// coluna (o transitionend de um botão ou de uma seta dentro da casca sobe até ela e não conta), ou depois de 400 ms (com o
+// movimento reduzido, nenhuma transição termina)
+let animacao = 0;
+function animarOTrilho() {
+  const vez = ++animacao;
+  const casca = $('.casca');
+  document.body.dataset.trilhoAnimando = '';
+  const terminar = () => {
+    casca.removeEventListener('transitionend', aoTerminar);
+    if (vez === animacao) delete document.body.dataset.trilhoAnimando;
+  };
+  const aoTerminar = e => { if (e.target === casca && e.propertyName === 'grid-template-columns') terminar(); };
+  casca.addEventListener('transitionend', aoTerminar);
+  setTimeout(terminar, 400);
+}
 
 // Recolher e abrir o calendário: aberto de novo, ele mostra o mês da data aberta, com os números lidos de novo
 $('#btn-recolher-trilho').onclick = () => {
   const abrir = estado.calendario === 'recolhido';
+  animarOTrilho();
   estado = guardar({ calendario: abrir ? 'aberto' : 'recolhido' });
   if (abrir && DATA) mostrarMes(DATA.slice(0, 7));
   mostrarTrilho(estado);

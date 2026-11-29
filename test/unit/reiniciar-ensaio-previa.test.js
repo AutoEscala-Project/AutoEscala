@@ -1,5 +1,6 @@
 // O reinício do ensaio da Onda 3 na prévia (scripts/reiniciar-ensaio-previa.mjs, G2): recusa a produção antes de qualquer
-// consulta; apaga as datas do ensaio (2098) e volta o formato guardado ao 29; com --converter, só a regra (a) de novo. O
+// consulta (o --ref só aceita a prévia); apaga só as datas do ensaio (2098), sem mudar o formato guardado do cadastro nem
+// das outras datas; com --converter, só a regra (a) de novo (no banco da prévia inteiro), sem apagar nada. O
 // Supabase CLI de verdade nunca é chamado: um CLI falso, rodado pelo node (SUPABASE_CLI_JS), guarda cada consulta
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';

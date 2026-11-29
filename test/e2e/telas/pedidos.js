@@ -62,3 +62,9 @@ export const botaoDosPedidos = (page, botao) => page.locator(`#agenda-${botao}`)
 // Os avisos da lista (os aprovados fora da demanda, a escala que mudou em outro computador) e a linha de estado do formulário
 export const avisoDosPedidos = page => page.locator('#agenda-aviso');
 export const estadoDoFormulario = page => page.locator('#agenda-status');
+// Os pedidos aguardando aprovação em outras datas (de hoje em diante, sem a aberta), no aviso de Pedidos, para quem aprova:
+// o aviso e o botão de uma data, que a abre (pelo calendário do trilho)
+export const aguardandoEmOutrasDatas = page => page.locator('#agenda-aguardando-outras');
+export const abrirDataQueAguarda = (page, dia) => aguardandoEmOutrasDatas(page).locator(`button[data-abrir-data="${dia}"]`);
+// A tarefa de um cartão da linha do dia ('aguardando', 'aprovados', 'registrados', 'fora-da-escala' no de Pedidos)
+export const tarefaDaLinha = (page, id) => page.locator(`#linha .tarefa[data-tarefa="${id}"]`);

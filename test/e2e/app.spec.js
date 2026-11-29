@@ -1,14 +1,16 @@
-import { test, expect, abrir, irPara, abrirMenuDaConta, botaoDaAba, dataAberta, diaAnterior, diaSeguinte, relativoDaData, rotuloDaData, rotulosDasAbas, mudarData, botaoDoTrilho, abrirOTrilho, horariosFechados, trilho } from './fixtures.js';
+import { test, expect, abrir, irPara, abrirMenuDaConta, botaoDaAba, dataAberta, diaAnterior, diaSeguinte, relativoDaData, rotuloDaData, rotulosDasAbas, mudarData, botaoDoTrilho, abrirOTrilho, recolherOTrilho, linhaDaData, horariosFechados, trilho, caixaDe } from './fixtures.js';
 import { GLOSSARIO } from '../../js/glossario.js';
 import { FRASES_QUE_SAIRAM, FRASES_DO_MANUAL } from './manual-frases.js';
 
 test.describe('Aplicação', () => {
-  test('abre na Escala, com a linha das etapas, os cadastros, o Rodízio e o BI na ordem de uso', async ({ page }) => {
+  // linha-fix-polimento-da-tela (Pedro, 28/11): a navegação no topo (a Escala primeiro, os cadastros, o Rodízio e a Análise),
+  // a linha das etapas embaixo dele, só na Escala; o título da página diz a tela
+  test('abre na Escala, com a navegação do topo e a linha das etapas, na ordem de uso', async ({ page }) => {
     await abrir(page);
-    await expect(page).toHaveTitle('AutoEscala - ACPM');
+    await expect(page).toHaveTitle('Escala · AutoEscala - ACPM');
     await expect(page.locator('meta[name="application-name"]')).toHaveAttribute('content', 'AutoEscala - ACPM');
     await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute('content', 'AutoEscala');
-    await expect(rotulosDasAbas(page)).toHaveText(['Pedidos', 'Processamento', 'Escala', 'Aprovar', 'Alunos', 'INVAs', 'Recursos', 'Cursos', 'Rodízio', 'BI']);
+    await expect(rotulosDasAbas(page)).toHaveText(['Escala', 'Alunos', 'INVAs', 'Recursos', 'Cursos', 'Rodízio', 'Análise', 'Pedidos', 'Processamento', 'Escala', 'Aprovar']);
     await expect(page.locator('#s-esc')).toBeVisible();
     await expect(botaoDaAba(page, 'esc')).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('#s-rec')).toBeHidden();
@@ -32,22 +34,28 @@ test.describe('Aplicação', () => {
     expect(Math.max(...centros) - Math.min(...centros)).toBeLessThanOrEqual(1);
   });
 
-  test('a data em uso fica no alto do trilho, em todas as telas; o calendário troca o dia', async ({ page }) => {
+  // linha-fix-polimento-da-tela (Pedro, 28/11): com o calendário aberto, a data fica só na linha dela, em cima dos avisos (o
+  // alto do trilho sai); recolhido, ela fica no alto dele, curta
+  test('a data em uso fica no trilho, em todas as telas: aberto, na linha em cima dos avisos; recolhido, no alto; o calendário troca o dia', async ({ page }) => {
     await abrir(page);
     await abrirOTrilho(page);
-    await expect(rotuloDaData(page)).toHaveText('quarta-feira, 11/11', { useInnerText: true });
-    await expect(relativoDaData(page)).toHaveText('amanhã');
+    await expect(linhaDaData(page)).toHaveText('Amanhã · quarta-feira · 11 de novembro');
+    await expect(rotuloDaData(page)).toBeHidden();
     await irPara(page, 'proc');
-    await expect(rotuloDaData(page)).toBeVisible();
+    await expect(linhaDaData(page)).toBeVisible();
     await diaSeguinte(page);
     await expect(dataAberta(page)).toHaveAttribute('data-data', '2026-11-12');
-    await expect(rotuloDaData(page)).toHaveText('quinta-feira, 12/11', { useInnerText: true });
+    await expect(linhaDaData(page)).toHaveText('Quinta-feira · 12 de novembro');
+    await recolherOTrilho(page);
+    await expect(rotuloDaData(page)).toBeVisible();
+    await expect(rotuloDaData(page)).toHaveText(/^qui\.\s*12\/11$/, { useInnerText: true });
     await expect(relativoDaData(page)).toBeHidden();
     await diaAnterior(page);
     await expect(dataAberta(page)).toHaveAttribute('data-data', '2026-11-11');
     await diaAnterior(page);
     await expect(dataAberta(page)).toHaveAttribute('data-data', '2026-11-10');
     await expect(relativoDaData(page)).toHaveText('hoje');
+    await expect(relativoDaData(page)).toBeVisible();
   });
 
   for (const largura of [1280, 560, 360]) test(`o botão que recolhe o calendário não sai do lugar quando a data muda (${largura} px)`, async ({ page }) => {
@@ -68,12 +76,13 @@ test.describe('Aplicação', () => {
   // ficam no detalhe dele, "Nesta data"); a navegação é a da linha
   test('navega pelas abas; sem os botões "Próximo" de um passo a passo', async ({ page }) => {
     await abrir(page);
-    for (const aba of ['ins', 'alu', 'cur', 'proc', 'esc', 'bi', 'rec']) {
+    for (const aba of ['ins', 'alu', 'cur', 'proc', 'esc', 'analise', 'rec']) {
       await irPara(page, aba);
       await expect(botaoDaAba(page, aba)).toHaveAttribute('aria-current', 'page');
       await expect(page.locator('main#conteudo > section.on')).toHaveCount(1);
       await expect(page).toHaveURL(new RegExp(`#/${aba}$`));
     }
+    await expect(page).toHaveTitle('Recursos · AutoEscala - ACPM');
     await expect(page.getByRole('button', { name: /^Próximo:/ })).toHaveCount(0);
     await expect(page.locator('main#conteudo a[href^="#/"]:not([href^="#/manual"])')).toHaveCount(0);
   });
@@ -86,7 +95,7 @@ test.describe('Aplicação', () => {
       tinta: getComputedStyle(document.documentElement).getPropertyValue('--ink').trim(),
       fundo: getComputedStyle(document.body).backgroundColor,
       fonte: getComputedStyle(document.body).fontFamily,
-      secaoInativa: getComputedStyle(document.querySelector('#s-bi')).display,
+      secaoInativa: getComputedStyle(document.querySelector('#s-analise')).display,
       principalMax: getComputedStyle(document.querySelector('.casca')).maxWidth
     }));
     expect(await estilos()).toEqual({
@@ -148,7 +157,7 @@ test.describe('Aplicação', () => {
     await expect(page.locator('#manual-glossario-lista dt')).toHaveCount(Object.keys(GLOSSARIO).length);
     await expect(page.locator('#manual-glossario-lista')).toContainText(GLOSSARIO['horario-livre'].texto);
     // As telas na ordem da linha (as etapas, os cadastros, o Rodízio e o BI), com os nomes dos botões e das vistas
-    await expect(manual.locator('#manual-abas h4')).toHaveText(['Pedidos', 'Processamento', 'Escala', 'Alunos', 'INVAs', 'Recursos', 'Cursos', 'Rodízio', 'BI']);
+    await expect(manual.locator('#manual-abas h4')).toHaveText(['Pedidos', 'Processamento', 'Escala', 'Alunos', 'INVAs', 'Recursos', 'Cursos', 'Rodízio', 'Análise']);
     for (const novo of FRASES_DO_MANUAL) {
       expect(texto, novo).toContain(novo);
     }
@@ -164,9 +173,9 @@ test.describe('Aplicação', () => {
     await abrir(page);
     await irPara(page, 'esc');
     // O bloco dos horários fechados nesta data (B: na Escala), da largura da página
-    const outra = await horariosFechados(page).boundingBox();
+    const outra = await caixaDe(horariosFechados(page));
     await page.locator('#btn-manual').click();
-    const cartao = await page.locator('#s-manual .pn').first().boundingBox();
+    const cartao = await caixaDe(page.locator('#s-manual .pn').first());
     expect(Math.round(cartao.x)).toBe(Math.round(outra.x));
     expect(Math.round(cartao.width)).toBe(Math.round(outra.width));
     // À esquerda, a margem da página (16 px); à direita, o vão (12 px) até o trilho

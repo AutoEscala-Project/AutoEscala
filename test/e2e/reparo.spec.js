@@ -75,7 +75,7 @@ test.describe('Sugestões para um conflito', () => {
   // da Escala, e o Esc devolve o foco ao botão do trilho
   test('fora da Escala, as Sugestões do conflito abrem do trilho, e o Esc devolve o foco ao botão dele', async ({ page }) => {
     await aprovarETirarOInstrutor(page);
-    await irPara(page, 'bi');
+    await irPara(page, 'analise');
     const botao = (await abrirAvisosDaEscala(page, 'conflitos')).locator('[data-reparo]');
     await expect(botao).toHaveAccessibleName(/^Sugestões/);
     await botao.click();

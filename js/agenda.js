@@ -166,6 +166,10 @@ export function recusaDaData(data, agora = new Date()) {
   return null;
 }
 
+// Quem aprova pela regra (a) da conversão dos pedidos de antes da aprovação (no banco, as migrações 20261129100000 e
+// 20261129100100; aqui, o modo local)
+const PELA_IMPORTACAO = 'importação anterior';
+
 // A conversão dos pedidos de antes da aprovação (a do banco, aprovar_solicitacoes_de_antes_da_aprovacao, para o modo local):
 // cada pedido ganha as colunas da aprovação e da 2ª preferência (vazias), e fica aprovado o que não foi cancelado nem teve
 // a aprovação retirada e (a) foi importado ("importadas" do dia dele: numa data que já passou, sempre; de hoje em diante, só
@@ -180,7 +184,7 @@ export function aprovarAsDeAntesDaAprovacao(lista, diaDe, { hoje, agora }) {
     const linha = { ...vazias, ...s };
     if (linha.cancelada_em || linha.aprovada_em || linha.aprovacao_retirada_em) return linha;
     const { importada, regraA } = pelaImportacao(linha, diaDe, hoje);
-    if (regraA) return { ...linha, aprovada_em: agora, aprovada_por: 'importação anterior' };
+    if (regraA) return { ...linha, aprovada_em: agora, aprovada_por: PELA_IMPORTACAO };
     if (!importada && linha.data >= hoje) return { ...linha, aprovada_em: agora, aprovada_por: linha.registrado_por };
     return linha;
   });
@@ -203,7 +207,7 @@ function pelaImportacao(linha, diaDe, hoje) {
 export function aprovarOsImportadosDeNovo(lista, diaDe, { hoje, agora }) {
   return lista.map(s => {
     if (s.cancelada_em || s.aprovada_em || s.aprovacao_retirada_em) return s;
-    return pelaImportacao(s, diaDe, hoje).regraA ? { ...s, aprovada_em: agora, aprovada_por: 'importação anterior' } : s;
+    return pelaImportacao(s, diaDe, hoje).regraA ? { ...s, aprovada_em: agora, aprovada_por: PELA_IMPORTACAO } : s;
   });
 }
 
@@ -211,6 +215,16 @@ export function aprovarOsImportadosDeNovo(lista, diaDe, { hoje, agora }) {
 // retirada volta a aguardar)
 export const situacaoDaSolicitacao = s => (s.cancelada_em ? 'cancelada' : s.aprovada_em ? 'aprovada' : 'aguardando');
 export const solicitacaoAprovada = s => situacaoDaSolicitacao(s) === 'aprovada';
+
+// Quem aprovou, para a tela (Pedidos e o Processamento). O aprovado pela regra (a) da conversão não teve uma aprovação: o
+// aprovada_em dele é a hora em que a conversão rodou (a publicação, para todos os pedidos de antes, também os de datas que
+// já passaram), e a tela diz isso, sem a hora; também depois de cancelado (o detalhe do Processamento mostra o cancelado
+// que ainda voa). O outro: o nome (sem ele, "Operador")
+const aprovadaPelaImportacao = s => s.aprovada_por === PELA_IMPORTACAO;
+export const quemAprovou = s => (aprovadaPelaImportacao(s) ? `${PELA_IMPORTACAO} (na publicação)` : s.aprovada_por || 'Operador');
+// "Aprovado por Maria às 11:00" (hora(instante) dá "às 11:00" ou "em 09/11 11:00"); "Aprovado por importação anterior (na
+// publicação)", sem a hora
+export const textoDaAprovacao = (s, hora) => `Aprovado por ${quemAprovou(s)}${aprovadaPelaImportacao(s) ? '' : ` ${hora(s.aprovada_em)}`}`;
 
 // O resumo da data (o cartão Pedidos): os registrados (sem os cancelados), os aprovados e os que aguardam e pedem atenção
 // (pedeAtencao: o pedido que alguém pode aprovar; o do aluno inativo ou fora do cadastro, que Pedidos não aprova, não)
@@ -264,15 +278,34 @@ export function textoDasNovidades({ novas, aprovadas, semAprovacao, canceladas }
   return `Pedidos de ${data}: ${partes.join(', ')}.${espera.join('')}`;
 }
 
-// Os pedidos de cada dia do trilho, da contagem do servidor (solicitacoes_por_dia: { data: { aguardando, aprovadas } }): os
-// que aguardam e os aprovados; o domingo não tem número
+// Os pedidos de cada dia do trilho, da contagem do servidor (solicitacoes_por_dia: { data: { aguardando, aprovadas } }):
+// { data: { pedidos, aguardando } }, os pedidos (os que aguardam e os aprovados) e, deles, os que aguardam a aprovação (o
+// calendário marca o dia: o pedido registrado sem aprovar para uma data que não é a aberta não aparecia em lugar nenhum);
+// o domingo não tem número
 export function contagemPorDia(resposta) {
   const contagem = {};
   for (const [data, n] of Object.entries(resposta || {})) {
-    const total = ((n && n.aguardando) || 0) + ((n && n.aprovadas) || 0);
-    if (total && !ehDomingo(data)) contagem[data] = total;
+    const aguardando = (n && n.aguardando) || 0;
+    const pedidos = aguardando + ((n && n.aprovadas) || 0);
+    if (pedidos && !ehDomingo(data)) contagem[data] = { pedidos, aguardando };
   }
   return contagem;
+}
+
+// A contagem de um dia (a de contagemPorDia) pelos pedidos dele já lidos: a da data aberta segue a lista dela
+export function contagemDaLista(lista) {
+  const situacoes = (lista || []).map(situacaoDaSolicitacao);
+  return { pedidos: situacoes.filter(s => s !== 'cancelada').length, aguardando: situacoes.filter(s => s === 'aguardando').length };
+}
+
+// As datas, de hoje em diante e sem a aberta, com pedidos aguardando aprovação (contagem: a de contagemPorDia), em ordem:
+// [{ data, aguardando }]. Pedidos as diz a quem aprova: depois do prazo da data aberta (o dia de semana depois das 13:00,
+// o sábado depois das 10:00), a "Data do pedido" é outra, e o pedido registrado sem aprovar vai para ela
+export function aguardandoNasOutrasDatas(contagem, { hoje, aberta }) {
+  return Object.entries(contagem || {})
+    .filter(([data, n]) => data >= hoje && data !== aberta && n && n.aguardando > 0)
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([data, n]) => ({ data, aguardando: n.aguardando }));
 }
 
 // A ação de Pedidos muda a escala na hora (G2, depoisDeMudarPedidos) só com as cinco condições: a data dela é a aberta; os
