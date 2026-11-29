@@ -1,7 +1,7 @@
 // Fumaça (C16): a data que já passou e o domingo, no modo compartilhado. A quarta aprovada, e o relógio (o das páginas e o do
 // servidor) anda para a quinta ao meio-dia: aberta a quarta, ela é a mesma, e os pedidos dela não têm "Aprovar", "Retirar
-// aprovação" nem "Cancelar pedido" (o servidor os recusaria), o voo cancelado não tem Sugestões, e o status ainda se registra, com a entrada no
-// Histórico. O formulário dos pedidos não oferece o domingo
+// aprovação" nem "Cancelar pedido" (e o servidor os recusa, chamados direto), o voo cancelado não tem Sugestões, e o status
+// ainda se registra, com a entrada no Histórico. O formulário dos pedidos não oferece o domingo
 import { test, expect, irPara, atualizarAEscala, abrirEscala, aprovar, mudarData, dataAberta, appPronto, escolherPedido, acaoDoPedido, aprovarNaLinha, linhaDaLista } from '../fixtures.js';
 import { lerVoos, linhaDoVoo, mudarStatus, datasDoFormulario } from '../telas/operacao.js';
 import { DIA, CONTAS, mundo, pedido, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, comHistorico, conferirInvariantes } from './mundo.js';
@@ -31,8 +31,7 @@ test('(C16) a data que já passou: os pedidos dela não se aprovam, retiram ou c
   await abrirEscala(o);
   expect((await lerVoos(o)).map(v => `${v.aluno} ${v.inicio} ${v.recurso}`)).toEqual(aprovada.map(v => `${v.aluno} ${v.inicio} ${v.recurso}`));
 
-  // Pedidos: o que aguarda não tem "Aprovar"; o aprovado não tem "Retirar aprovação" nem "Cancelar pedido" (o servidor os
-  // recusaria: PT403), e nada é gravado
+  // Pedidos: o que aguarda não tem "Aprovar"; o aprovado não tem "Retirar aprovação" nem "Cancelar pedido", e nada é gravado
   await irPara(o, 'age');
   const registro = (await fonte.registro()).length;
   await expect(linhaDaLista(o, 100)).toBeVisible();
@@ -44,6 +43,24 @@ test('(C16) a data que já passou: os pedidos dela não se aprovam, retiram ou c
   const pedido1 = servidor.solicitacoes.find(p => p.id === 1);
   expect([Boolean(pedido1.aprovada_em), pedido1.cancelada_em]).toEqual([true, null]);
   expect((await fonte.registro()).slice(registro), 'nada gravado').toEqual([]);
+  // E o servidor os recusa mesmo assim, chamados direto (o cliente do app, com a sessão do Operador): a retirada e o
+  // cancelamento do aprovado com PT403; a aprovação do que aguarda não aprova nenhum
+  const errosAntes = operador.erros.length;
+  const recusas = await o.evaluate(async () => {
+    const { ApiClient } = await import('./js/storage.js');
+    const resultado = async chamada => { try { return { aceito: await chamada() ?? null }; } catch (e) { return { codigo: e.code }; } };
+    return {
+      retirar: await resultado(() => ApiClient.retirarAprovacaoDaSolicitacao(1)),
+      cancelar: await resultado(() => ApiClient.cancelarSolicitacao(1, 'Coordenação')),
+      aprovar: await resultado(() => ApiClient.aprovarSolicitacoes([100]))
+    };
+  });
+  expect(recusas).toEqual({ retirar: { codigo: 'PT403' }, cancelar: { codigo: 'PT403' }, aprovar: { aceito: [] } });
+  expect(servidor.solicitacoes.filter(p => [1, 100].includes(p.id)).map(p => [p.id, Boolean(p.aprovada_em), p.cancelada_em])).toEqual([[1, true, null], [100, false, null]]);
+  // (as duas recusas são as únicas mensagens novas do navegador: o 403 de cada chamada)
+  expect(operador.erros.slice(errosAntes)).toHaveLength(2);
+  expect(operador.erros.slice(errosAntes).every(e => /status of 403/.test(e))).toBe(true);
+  operador.erros.splice(errosAntes);
 
   // O status ainda se registra (o voo pousou; outro foi cancelado), com a entrada no Histórico; o cancelado não tem Sugestões
   await abrirEscala(o);

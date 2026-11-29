@@ -7,10 +7,10 @@ import {
   escolherPedido, confirmar
 } from '../fixtures.js';
 import { avisosDoApp, lerVoos, linhaDoVoo, mudarStatus, detalheDoStatus, campoDoEditor, salvarNoEditor, abrirAgendamento, previaDoAgendamento, fecharHistorico } from '../telas/operacao.js';
-import { MODOS, mundo, pedidosDoDia, abrirOperador, idDoPedido, comHistorico, soNoPedido, conferirInvariantes } from './mundo.js';
+import { MODOS, mundo, pedidosDoDia, abrirOperador, idDoPedido, comHistorico, soNoPedido, conferirInvariantes, conferirPinosDaAprovacao } from './mundo.js';
 
-// Os testes de fumaça percorrem um dia inteiro: o dobro do tempo padrão de cada teste
-test.describe.configure({ timeout: 60_000 });
+// O dia mais longo dos testes de fumaça (uns 40–50 s aqui; o CI é até 1,4 vez mais lento): 90 s, como a carga
+test.describe.configure({ timeout: 90_000 });
 
 const hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const vooDe = async (o, aluno) => (await lerVoos(o)).find(v => v.aluno === aluno);
@@ -105,6 +105,7 @@ for (const modo of MODOS) {
 
       // Na data aprovada, o editor muda só aquele voo: sem a pergunta, e os outros voos ficam onde estavam
       await comHistorico(fonte, () => aprovar(o));
+      await conferirPinosDaAprovacao(o, fonte);
       const antes = await lerVoos(o);
       await comHistorico(fonte, async () => {
         await editarPelaLista(o, '1006_0_1');

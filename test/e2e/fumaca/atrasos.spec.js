@@ -63,10 +63,11 @@ test('(C9) fora da escala aprovada, o voo seguinte sai do horário novo do atras
   }, { entradas: 1 });
   await expect(detalheDoStatus(page, x.aluno)).toHaveText(`nova decolagem ${hm(nova)}`);
   await expect(avisosDeAtraso(page)).toHaveCount(0);
-  // O seguinte não está mais no avião no horário novo do atrasado (outro avião, ou outro horário)
+  // O seguinte continua na escala, mas não mais no avião no horário novo do atrasado (outro avião, ou outro horário)
   const depois = await lerVoos(page);
   const seguinte = depois.find(v => v.aluno === y.aluno && !v.cancelado);
-  if (seguinte) expect(seguinte.recurso === x.recurso && seguinte.a < nova + x.b - x.a && nova < seguinte.b, `${y.aluno} fora do horário novo de ${x.aluno}`).toBe(false);
+  expect(seguinte, `${y.aluno} continua na escala`).toBeTruthy();
+  expect(seguinte.recurso === x.recurso && seguinte.a < nova + x.b - x.a && nova < seguinte.b, `${y.aluno} fora do horário novo de ${x.aluno}`).toBe(false);
   await conferirInvariantes(page, fonte);
 });
 

@@ -36,8 +36,9 @@ test.describe('Fumaça: os dados de um formato antigo', () => {
     await abrirEscala(page);
     const fonte = fonteLocal(page);
     const voos = await lerVoos(page);
-    // As missões de antes viram as de agora, nos aviões, e os simuladores com os nomes novos
-    expect(voos.length).toBeGreaterThanOrEqual(20);
+    // Cada um dos 24 alunos voa a missão dele (uma linha cada); as missões de antes viram as de agora, nos aviões, e os
+    // simuladores com os nomes novos
+    expect(voos.map(v => v.aluno).sort()).toEqual(Array.from({ length: 24 }, (_, i) => `Aluno ${1000 + i}`));
     expect(new Set(voos.map(v => v.missao.split(' ')[0]))).toEqual(new Set(['Voo', 'Navegação', 'Multimotor', 'Simulador']));
     expect(voos.filter(v => v.missao === 'Simulador').every(v => /^SIM-MONO-[AC]$/.test(v.recurso))).toBe(true);
     // O cadastro foi regravado no formato de agora (as habilitações no lugar do nível)
@@ -64,8 +65,9 @@ test.describe('Fumaça: os dados de um formato antigo', () => {
     const fonte = fonteDoServidor(servidor);
     const operador = await abrirConta(browser, servidor, CONTAS.operador);
     const o = operador.page;
+    // A escala dos 24 alunos com demanda (uma linha cada), sem os seis sem demanda
     const voos = await lerVoos(o);
-    expect(voos.length).toBeGreaterThanOrEqual(20);
+    expect(voos.map(v => v.aluno).sort()).toEqual(Array.from({ length: 24 }, (_, i) => `Aluno ${1000 + i}`));
     // Regravados no formato de agora
     await expect.poll(() => typeof servidor.dias.get(DIA).conteudo.esquema).toBe('number');
     expect(typeof servidor.banco.get('cadastro').conteudo.esquema).toBe('number');

@@ -11,7 +11,7 @@ import {
 import { avisosDoApp, lerVoos, tarefaDaLinha, linhaDoVoo } from '../telas/operacao.js';
 import {
   DIA, CONTAS, MODOS, mundo, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, abrirLocal, abrirOperador, fonteLocal, fonteDoServidor, comHistorico, soNoPedido,
-  conferirInvariantes
+  conferirInvariantes, conferirPinosDaAprovacao
 } from './mundo.js';
 
 // Os testes de fumaça percorrem um dia inteiro: o dobro do tempo padrão de cada teste
@@ -109,6 +109,8 @@ for (const modo of MODOS) {
     await abrirEscala(o);
     await comHistorico(fonte, () => aprovar(o));
     await expect(botaoReabrir(o)).toBeVisible();
+    // Aprovada, cada voo é fixo (o que a escala aprovada guarda e o que as conferências abaixo comparam)
+    await conferirPinosDaAprovacao(o, fonte);
     const aprovada = await lerVoos(o);
     const fixos = Object.keys((await fonte.dia()).fixos).sort();
 
@@ -171,6 +173,13 @@ test('(2) local: "Registrar sem aprovar" para outra data (qui 12/11, com qua 11/
   await expect(linhaDaLista(page, pedido.id)).toContainText(/aguardando aprovação/i);
   await expect(grupoDosPedidos(page, 'aguardando')).toBeVisible();
   await expect(avisosDaData(page, '1 pedido aguardando aprovação')).toHaveCount(1);
+  // Antes da aprovação, ele não voa na quinta: o Processamento diz que aguarda, e "Atualizar a escala" não aparece (a
+  // quinta ainda não tem escala: nenhum pedido aprovado para fazê-la)
+  await irPara(page, 'proc');
+  await expect(situacaoNoProcessamento(page, 'Aluno 1030')).toHaveText('Aguardando aprovação');
+  await expect(botaoAtualizarAEscala(page)).toBeHidden();
+  expect(await fonte.dia(QUINTA), 'nem a quinta gravada').toBeNull();
+  await irPara(page, 'age');
   await aprovarNaLinha(page, pedido.id).click();
   await expect(avisosDoApp(page)).toContainText('Pedido aprovado');
   await expect.poll(async () => (await fonte.pedidos()).find(p => p.id === pedido.id).aprovada_em).not.toBeNull();
