@@ -656,9 +656,9 @@ describe('Backend Supabase: escala por data e histórico', () => {
     await assert.rejects(backend.cancelarSolicitacao(id, 'Maria'), e => e.code === 'P0002');
   });
 
-  // Sempre a função de 17 argumentos (a migração precede o app): nenhum erro chama outra, e a missão do curso, a
+  // A função de 17 argumentos; só o PGRST202 (o banco ainda sem a migração: nada rodou) chama a de 16, e a missão do curso, a
   // confirmação do 7º voo local, a 2ª preferência, a aprovação e a lista de espera vão com o pedido
-  it('agenda: a missão do curso, a confirmação, a 2ª preferência, a aprovação, a lista de espera e a chave vão na função de 17 argumentos; nenhum erro chama outra função', async () => {
+  it('agenda: a missão do curso, a confirmação, a 2ª preferência, a aprovação, a lista de espera e a chave vão na função de 17 argumentos; nenhum erro além do PGRST202 chama outra função', async () => {
     const pedido = (extra = {}) => ({ data: '2026-11-12', aluno: 1000, aluno_nome: 'Aluno 1000', missao: 'Navegação', janela: 'horario', horario: '07:30', horas: 3, registrado_por: 'Maria', recurso: 'PA-34', ...extra });
     const cliente = clienteFalso();
     cliente.guardarCursos([...cursosIniciais(), CURSO_DOS_CASOS]);
@@ -681,8 +681,30 @@ describe('Backend Supabase: escala por data e histórico', () => {
         return { data: null, error: erro };
       };
       await assert.rejects(criarBackendSupabase(outro).registrarSolicitacao(pedido()), e => e.code === erro.code && e.message === erro.message);
-      assert.deepEqual(tamanhos, [17], erro.message);
+      assert.deepEqual(tamanhos, erro.code === 'PGRST202' ? [17, 16] : [17], erro.message);
     }
+  });
+
+  // O banco ainda sem a migração da chave: o PostgREST não acha a função de 17 argumentos (nada rodou), e o pedido vai uma vez
+  // pela de 16, sem a chave. O erro dela diz que foi sem a chave (semChave): a releitura não acha o pedido por ela
+  it('agenda: sem a função de 17 argumentos no banco, o pedido vai uma vez pela de 16, sem a chave; o erro dela diz que foi sem a chave', async () => {
+    const pedido = { data: '2026-11-12', aluno: 1000, aluno_nome: 'Aluno 1000', missao: 'Navegação', janela: 'horario', horario: '07:30', horas: 3, registrado_por: 'Maria', recurso: 'PA-34', aprovar: true, chave: 'a-chave' };
+    for (const daDe16 of [{ data: 7, error: null }, { data: null, error: { code: '', message: 'TypeError: Failed to fetch' } }, { data: null, error: { code: 'PT403', message: 'prazo', hint: 'prazo' } }]) {
+      const cliente = clienteFalso(), chamadas = [];
+      cliente.rpc = async (nome, args) => {
+        chamadas.push(args);
+        return 'p_chave' in args ? { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } } : daDe16;
+      };
+      const registro = criarBackendSupabase(cliente).registrarSolicitacao(pedido);
+      if (daDe16.error) await assert.rejects(registro, e => e.code === daDe16.error.code && e.campo === (daDe16.error.hint || null) && e.semChave === true);
+      else assert.equal(await registro, 7);
+      const { p_chave, ...semAChave } = chamadas[0];
+      assert.equal(p_chave, 'a-chave');
+      assert.deepEqual(chamadas.slice(1), [semAChave]);
+    }
+    const comAChave = clienteFalso();
+    comAChave.rpc = async () => ({ data: null, error: { code: '', message: 'TypeError: Failed to fetch' } });
+    await assert.rejects(criarBackendSupabase(comAChave).registrarSolicitacao(pedido), e => !e.semChave);
   });
 
   // A aprovação (o passo D1): aprovar uma lista, retirar a aprovação e a contagem por dia, pelas funções do banco; a recusa

@@ -465,6 +465,26 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
   });
 
   // A rede que cai no meio do registro: não se sabe se ele chegou, e o app não tenta de novo sozinho
+  // #125, a revisão: o app publicado antes da migração da chave (o PostgREST não acha a função de 17 argumentos)
+  for (const perdida of [false, true]) {
+    test(`com o banco ainda sem a chave do registro, ${perdida ? 'a resposta perdida não diz que o pedido não foi registrado' : 'o pedido é registrado'}`, async ({ page, context }) => {
+      const servidor = await instalarSupabaseFalso(context, comAlunos());
+      await entrar(page, CONTAS.secretaria);
+      await irPara(page, 'age');
+      await page.route('**/rpc/registrar_solicitacao', rota => ('p_chave' in rota.request().postDataJSON()
+        ? rota.fulfill({ status: 404, json: { code: 'PGRST202', message: 'Could not find the function' } }) : rota.fallback()));
+      if (perdida) servidor.perderRespostas('registrar_solicitacao');
+      await registrarPedido(page, { aluno: 'Aluno 1001', horario: '14:30', por: 'Maria' });
+      if (perdida) {
+        await expect(campoDaAgenda(page, 'erro')).toContainText('Sem resposta do servidor: não se sabe se o pedido foi registrado.');
+        await expect(linhasDosPedidos(page)).toHaveCount(1);
+        await enviarDaAgenda(page).click();
+        await expect(campoDaAgenda(page, 'erro')).toContainText('já tem este mesmo pedido');
+      } else await expect(page.locator('#toast-box')).toContainText('Aluno 1001');
+      expect(servidor.solicitacoes.map(p => p.aluno)).toEqual([1001]);
+    });
+  }
+
   test('o registro sem resposta não é repetido', async ({ browser }) => {
     const contexto = await browser.newContext({ baseURL: test.info().project.use.baseURL, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
     await prepararContexto(contexto);
