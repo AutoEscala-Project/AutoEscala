@@ -9,6 +9,7 @@ import { montarCsv, nomeDoCsv } from './csv.js';
 import { textoDoStatus } from './status.js';
 import { statusDoVoo } from './voo.js';
 import { MODELO, nomeDaPlanilha, montarPlanilha } from './planilha.js';
+import { fechamentosDoEstado } from './fechamentos.js';
 
 // Baixa o arquivo pelo navegador; o navegador que não deixar recebe um aviso (o que é: "o CSV", "o PDF", "a planilha")
 function baixar(nome, dados, oQue) {
@@ -129,8 +130,12 @@ export async function planilha() {
   if (montando) return false;
   montando = true;
   try {
-    // O recurso inativo no cadastro solta a coluna dele (um com voo na escala continua com a sua)
-    return await baixarPlanilha(RES, DATA, { frota: S.frota ? S.frota.filter(f => !inativoNaDataAberta(f)) : undefined, av: { ...estadoDaEscala().av }, fStatus: { ...S.fStatus }, fObs: { ...S.fObs } });
+    // O recurso inativo no cadastro solta a coluna dele (um com voo na escala continua com a sua). As linhas de cada bloco
+    // são os horários do cadastro abertos na data (os fechamentos dela)
+    return await baixarPlanilha(RES, DATA, {
+      frota: S.frota ? S.frota.filter(f => !inativoNaDataAberta(f)) : undefined, av: { ...estadoDaEscala().av }, fStatus: { ...S.fStatus }, fObs: { ...S.fObs },
+      horarios: S.horarios ? structuredClone(S.horarios) : undefined, fechamentos: structuredClone(fechamentosDoEstado(S))
+    });
   } finally {
     montando = false;
   }

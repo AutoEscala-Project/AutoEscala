@@ -429,17 +429,21 @@ export function conferirConteudo({ celulas, estilos, alturas }, voos, { data, fr
       const lidas = entradasDaCelula(celulas[ref]);
       conferir(mesmos(lidas.flatMap(y => y.nomes), e.entradas.flatMap(y => y.nomes)),
         `${ref} (${x.nome}, ${hm(l.inicio)}): "${celulas[ref]}", esperado ${JSON.stringify(e.entradas.flatMap(y => y.nomes))}`);
-      for (const entrada of e.entradas) {
-        const lida = lidas.find(y => y.nomes.includes(entrada.nomes[0]));
-        conferir(lida && lida.anotacao === entrada.anotacao && mesmos(lida.nomes, entrada.nomes),
-          `${ref} (${x.nome}): a entrada de ${entrada.nomes.join(', ')} deveria ter "${entrada.anotacao}" (está "${celulas[ref]}")`);
-      }
+      // Cada entrada lida é uma das esperadas (os mesmos nomes e a mesma anotação; o mesmo aluno pode estar duas vezes na
+      // célula: a continuação de um voo e o voo seguinte), cada esperada usada uma vez
+      const livres = [...e.entradas];
+      const pares = lidas.map(y => {
+        const i = livres.findIndex(z => mesmos(z.nomes, y.nomes) && z.anotacao === y.anotacao);
+        return i < 0 ? null : livres.splice(i, 1)[0];
+      });
+      conferir(pares.every(Boolean) && !livres.length,
+        `${ref} (${x.nome}): "${celulas[ref]}", esperado ${e.entradas.map(z => `${z.nomes.join(', ')}${z.anotacao}`).join(' / ')}`);
       // O instrutor de cada entrada, na ordem dos alunos (o mesmo em todas: uma vez só)
       const instrutores = e.entradas.map(y => y.instrutor);
       const lidos = (celulas[refInstrutor] || '').split(' / ');
       if (new Set(instrutores).size === 1) conferir(lidos.length === 1 && lidos[0] === instrutores[0], `${refInstrutor} (${x.nome}): "${celulas[refInstrutor]}", esperado "${instrutores[0]}"`);
       else {
-        conferir(lidos.length === lidas.length && lidas.every((y, k) => e.entradas.find(z => z.nomes.includes(y.nomes[0]))?.instrutor === lidos[k]),
+        conferir(lidos.length === lidas.length && pares.every((z, k) => z && z.instrutor === lidos[k]),
           `${refInstrutor} (${x.nome}): "${celulas[refInstrutor]}" não acompanha os alunos "${celulas[ref]}"`);
       }
     }
