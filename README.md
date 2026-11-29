@@ -61,7 +61,7 @@ npm run test:e2e       # aplicação no navegador (Playwright)
 
 - Quanto leva: `CI=1 npm test` leva uns 4 minutos num Mac de 10 núcleos (medido em 24/11/2026: o lint em segundos, os
   unitários em uns 5 s, os 578 testes E2E em 3,6 min, 6 deles pulados sem as senhas do site publicado). No CI, o E2E
-  roda em duas partes paralelas (`npx playwright test --project=chromium --shard=1/2` e `2/2`), cada uma com 15 minutos,
+  roda em três partes paralelas (`npx playwright test --project=chromium --shard=1/3`, `2/3` e `3/3`), cada uma com 15 minutos,
   e os testes de fumaça (`test/e2e/fumaca/`, o projeto `fumaca`: um dia de operação inteiro em cada teste) num job ao
   lado (`npx playwright test --project=fumaca`); sem `--project`, rodam os dois.
 - Os testes E2E sobem o próprio servidor na porta seguinte à da pasta (com `PORT`, na seguinte a ela;
