@@ -10,6 +10,7 @@ Na terça de manhã o app muda de versão. Não abra o app até o Pedro avisar: 
 - **Manhã, Tarde e Noite** saíram dos pedidos. O Pedro entrega a lista dos pedidos que tinham um desses: confira cada um.
 - **Horário de decolagem** das 06:00 às 06:29 vira 06:30.
 - **Datas passadas e domingos** não aceitam pedido, nem com a Exceção da Coordenação. **Pedido aprovado de data que já passou** não se cancela mais.
+- **Excel (Aprovar › Excel):** abre numa **aba nova**, para conferir antes de baixar. **Baixar** salva o arquivo; **Copiar link** copia um link que abre a mesma planilha no computador do CAVOK sem entrar no app, e vale por **1 hora** (depois, exporte de novo). Cada bloco tem uma linha por horário de decolagem da categoria (com os horários padrão aparece a linha das **13:40**), e a linha do **ALMOÇO** virou a das **11:30**. Se o navegador bloquear a aba nova, a planilha é baixada direto.
 - **Pedidos de antes de 01/12:** o horário de aprovação que aparece neles ("Aprovado por importação anterior", ou "Aprovado por" com o nome de quem registrou) é o do dia em que o app mudou, e não o de uma aprovação de verdade.
 
 Dúvidas: o botão **Manual**, no alto do app, e o Pedro.
