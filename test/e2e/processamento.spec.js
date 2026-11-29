@@ -428,3 +428,115 @@ test.describe('O Processamento: a revisão', () => {
     await expect(noBI).toContainText('Ângelo Brandão');
   });
 });
+
+// A revisão do G2 (#114): "Recomeçar pelos pedidos" não tem "↶", e só age na data em que foi armado, com os pedidos, os
+// resultados e os programas lidos
+test.describe('As ações só valem na data e com os dados lidos', () => {
+  const OUTRA = '2026-11-12';
+  const voando = id => aluno(id, { mis: 'IFR', eq: 'C172', p1: 610 });
+  const abrirData = (page, data) => page.evaluate(async d => { const { carregarData } = await import('./js/actions.js'); await carregarData(d); }, data);
+  const dataAberta = page => page.evaluate(async () => (await import('./js/state.js')).DATA);
+  const voam = page => page.evaluate(async () => (await import('./js/state.js')).S.stu.filter(a => a.fly).map(a => a.id));
+  const botao = page => page.locator('#proc-recomecar');
+  const frase = page => page.locator('#proc-recomecar-frase');
+  // A leitura dos pedidos passa a falhar, sem perder a lista lida antes
+  const falharALeitura = page => page.evaluate(async () => {
+    const { ApiClient } = await import('./js/storage.js');
+    ApiClient.agenda = () => Promise.reject(new TypeError('Failed to fetch'));
+  });
+
+  test('armado numa data, o segundo acionamento em outra só arma: nada recomeça, e a frase é a da data aberta', async ({ page }) => {
+    await abrirComPedidos(page, { stu: [voando(1000), voando(1001)], outrosDias: { [OUTRA]: [voando(1000), aluno(1001, { fly: false })] } });
+    await irPara(page, 'proc');
+    await page.locator('#btn-mais-proc').click();
+    await botao(page).click();
+    await expect(frase(page)).toHaveText('Recomeçar a data (2 sem pedido saíram)');
+    // A troca e o acionamento numa tarefa só, dentro dos 3,5 s
+    const estado = await page.evaluate(async outra => {
+      const { carregarData } = await import('./js/actions.js');
+      const b = document.querySelector('#proc-recomecar'), f = document.querySelector('#proc-recomecar-frase');
+      const armado = b.dataset.arm;
+      await carregarData(outra);
+      const depois = [b.textContent, f.textContent];
+      b.click();
+      return [armado, depois, [b.textContent, f.textContent]];
+    }, OUTRA);
+    expect(await dataAberta(page)).toBe(OUTRA);
+    expect(await voam(page)).toEqual([1000]);
+    expect(estado).toEqual(['1', ['Recomeçar pelos pedidos', ''], ['Confirmar: recomeçar a data', 'Recomeçar a data (1 sem pedido saiu)']]);
+  });
+
+  test('sem trocar a data, o segundo acionamento recomeça (o controle)', async ({ page }) => {
+    await abrirComPedidos(page, { stu: [voando(1000)] });
+    await irPara(page, 'proc');
+    await page.locator('#btn-mais-proc').click();
+    await botao(page).click();
+    await botao(page).click();
+    expect(await voam(page)).toEqual([]);
+  });
+
+  test('"Recomeçar" com a última leitura dos pedidos com erro não recomeça', async ({ page }) => {
+    await abrirComPedidos(page, { stu: [voando(1000), aluno(1001, { fly: false })], agenda: [pedido(1, 1001)] });
+    await irPara(page, 'proc');
+    await falharALeitura(page);
+    await page.evaluate(async () => { await (await import('./js/solicitacoes-da-data.js')).lerSolicitacoesDaData(); });
+    await page.locator('#btn-mais-proc').click();
+    await botao(page).click();
+    await expect(frase(page)).toHaveText('Os pedidos desta data não foram lidos: tente de novo.');
+    await expect(botao(page)).toHaveText('Recomeçar pelos pedidos');
+    expect(await voam(page)).toEqual([1000]);
+  });
+
+  // Armado com tudo lido, o segundo acionamento confere de novo
+  test('"Recomeçar" armado, e a leitura seguinte falha: nada recomeça, e o botão desarma', async ({ page }) => {
+    await abrirComPedidos(page, { stu: [voando(1000)] });
+    await irPara(page, 'proc');
+    await page.locator('#btn-mais-proc').click();
+    await botao(page).click();
+    await falharALeitura(page);
+    await page.evaluate(async () => {
+      await (await import('./js/solicitacoes-da-data.js')).lerSolicitacoesDaData();
+      document.querySelector('#proc-recomecar').click();
+    });
+    await expect(frase(page)).toHaveText('Os pedidos desta data não foram lidos: tente de novo.');
+    await expect(botao(page)).toHaveText('Recomeçar pelos pedidos', { timeout: 1000 });
+    expect(await voam(page)).toEqual([1000]);
+  });
+
+  for (const [parte, texto] of [['resultados', 'Os resultados dos cursos não foram lidos: tente de novo.'], ['cursos', 'Os programas dos cursos não foram lidos: tente de novo.']]) {
+    test(`"Recomeçar" sem os dados (${parte}) diz o que falta e não arma`, async ({ page }) => {
+      await abrirComPedidos(page, { stu: [voando(1000)] });
+      await irPara(page, 'proc');
+      await page.evaluate(async p => { (await import('./js/state.js')).S.indisponiveis = [p]; }, parte);
+      await page.locator('#btn-mais-proc').click();
+      await botao(page).click();
+      await expect(frase(page)).toHaveText(texto);
+      await expect(botao(page)).toHaveText('Recomeçar pelos pedidos');
+    });
+  }
+
+  test('"Atualizar a escala": a resposta "mudou" que chega com outra data aberta não volta para a de antes', async ({ page }) => {
+    await abrirComPedidos(page, { stu: [aluno(1000, { fly: false })], agenda: [pedido(1, 1000)], outrosDias: { [OUTRA]: [voando(1000)] } });
+    await irPara(page, 'proc');
+    await page.evaluate(async amanha => {
+      const { ApiClient } = await import('./js/storage.js');
+      ApiClient.diaMudou = data => (data === amanha ? new Promise(r => { window.responder = r; }) : Promise.resolve(false));
+    }, AMANHA);
+    await botaoAtualizarAEscala(page).click();
+    await expect.poll(() => page.evaluate(() => typeof window.responder)).toBe('function');
+    await abrirData(page, OUTRA);
+    await page.evaluate(() => window.responder(true));
+    await expect(page.locator('#toast-box')).toContainText('A data mudou durante a atualização da escala: nada foi gravado.');
+    expect(await dataAberta(page)).toBe(OUTRA);
+  });
+
+  test('Pedidos: cancelado com a releitura falhando, a resposta não diz que o voo saiu: pede "Atualizar a escala"', async ({ page }) => {
+    await abrirComPedidos(page, { stu: [comPedido(1000, 1)], importadas: [1], agenda: [pedido(1, 1000)] });
+    await irPara(page, 'age');
+    await escolherPedido(page, 1);
+    await falharALeitura(page);
+    await confirmar(page, '#det-age-cancelar');
+    await expect(page.locator('#toast-box')).toContainText('O voo continua na escala até “Atualizar a escala”, no Processamento.');
+    expect(await voam(page)).toEqual([1000]);
+  });
+});
