@@ -482,7 +482,7 @@ test.describe('As ações só valem na data e com os dados lidos', () => {
     await page.evaluate(async () => { const { lerSolicitacoesDaData } = await import('./js/solicitacoes-da-data.js'); await lerSolicitacoesDaData(); });
     await page.locator('#btn-mais-proc').click();
     await botao(page).click();
-    await expect(frase(page)).toHaveText('Os pedidos desta data não foram lidos: tente de novo.');
+    await expect(frase(page)).toHaveText('Os pedidos desta data não foram lidos: clique em “Tentar de novo” em Pedidos.');
     await expect(botao(page)).toHaveText('Recomeçar pelos pedidos');
     expect(await voam(page)).toEqual([1000]);
   });
@@ -499,12 +499,12 @@ test.describe('As ações só valem na data e com os dados lidos', () => {
       await lerSolicitacoesDaData();
       document.querySelector('#proc-recomecar').click();
     });
-    await expect(frase(page)).toHaveText('Os pedidos desta data não foram lidos: tente de novo.');
+    await expect(frase(page)).toHaveText('Os pedidos desta data não foram lidos: clique em “Tentar de novo” em Pedidos.');
     await expect(botao(page)).toHaveText('Recomeçar pelos pedidos', { timeout: 1000 });
     expect(await voam(page)).toEqual([1000]);
   });
 
-  for (const [parte, texto] of [['resultados', 'Os resultados dos cursos não foram lidos: tente de novo.'], ['cursos', 'Os programas dos cursos não foram lidos: tente de novo.']]) {
+  for (const [parte, texto] of [['resultados', 'Os resultados dos cursos não foram lidos: clique em “Tentar de novo” no aviso do alto.'], ['cursos', 'Os programas dos cursos não foram lidos: clique em “Tentar de novo” no aviso do alto.']]) {
     test(`"Recomeçar" sem os dados (${parte}) diz o que falta e não arma`, async ({ page }) => {
       await abrirComPedidos(page, { stu: [voando(1000)] });
       await irPara(page, 'proc');
@@ -540,4 +540,53 @@ test.describe('As ações só valem na data e com os dados lidos', () => {
     await expect(page.locator('#toast-box')).toContainText('O voo continua na escala até “Atualizar a escala”, no Processamento.');
     expect(await voam(page)).toEqual([1000]);
   });
+
+  // Os menores da revisão do #129
+  test('a frase da recusa sai quando a leitura dá certo, e fica enquanto ela falha', async ({ page }) => {
+    await abrirComPedidos(page, { stu: [voando(1000), aluno(1001, { fly: false })], agenda: [pedido(1, 1001)] });
+    await irPara(page, 'proc');
+    const ler = falha => page.evaluate(async f => {
+      const { ApiClient } = await import('./js/storage.js');
+      const { lerSolicitacoesDaData } = await import('./js/solicitacoes-da-data.js');
+      if (!window.agendaDeVerdade) window.agendaDeVerdade = ApiClient.agenda;
+      ApiClient.agenda = f ? () => Promise.reject(new TypeError('Failed to fetch')) : window.agendaDeVerdade;
+      await lerSolicitacoesDaData();
+    }, falha);
+    await ler(true);
+    await page.locator('#btn-mais-proc').click();
+    await botao(page).click();
+    await expect(frase(page)).toContainText('Os pedidos desta data não foram lidos');
+    await ler(true);
+    await expect(frase(page), 'o controle').toContainText('Os pedidos desta data não foram lidos');
+    await ler(false);
+    await expect(frase(page)).toHaveText('');
+  });
+
+  for (const outra of [false, true]) {
+    test(`"Atualizar a escala" enquanto a data relê (${outra ? 'com outra data: o controle' : 'a mesma data'}): ${outra ? 'diz que a data mudou' : 'só o aviso de que a escala ainda não abriu'}`, async ({ page }) => {
+      await abrirComPedidos(page, { stu: [aluno(1000, { fly: false })], agenda: [pedido(1, 1000)], outrosDias: { [OUTRA]: [voando(1000)] } });
+      await irPara(page, 'proc');
+      const avisos = [];
+      await page.exposeFunction('__aviso', t => avisos.push(t));
+      await page.evaluate(async () => {
+        const { ApiClient } = await import('./js/storage.js');
+        new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => window.__aviso(n.textContent)))).observe(document.querySelector('#toast-box'), { childList: true, subtree: true });
+        ApiClient.diaMudou = () => new Promise(r => { window.responder = r; });
+      });
+      await botaoAtualizarAEscala(page).click();
+      await expect.poll(() => page.evaluate(() => typeof window.responder)).toBe('function');
+      await page.evaluate(async data => {
+        const { carregarData } = await import('./js/actions.js');
+        const { DATA } = await import('./js/state.js');
+        if (data) { await carregarData(data); window.responder(false); return; }
+        const lendo = carregarData(DATA);
+        window.responder(false);
+        await lendo;
+      }, outra ? OUTRA : null);
+      await expect.poll(() => avisos.length).toBeGreaterThan(0);
+      await page.waitForTimeout(300);
+      expect(avisos.some(t => t.includes('A data mudou durante'))).toBe(outra);
+      expect(avisos.some(t => t.includes('A escala ainda não abriu'))).toBe(!outra);
+    });
+  }
 });
