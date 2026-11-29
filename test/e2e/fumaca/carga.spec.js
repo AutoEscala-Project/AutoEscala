@@ -2,7 +2,7 @@
 // página: "Atualizar a escala" até a resposta; fora dela: runAllocationEngine no dia gravado) e a resposta da página (abrir
 // cada tela, a tarefa mais longa do navegador). E um ano de escalas gravadas (C18: todos os dias de operação de 2026 antes
 // de hoje, cada um com uma escala de tamanho real): abrir o app, mudar o mês do calendário, abrir uma data passada, INVAs
-// (as horas da lei do ano inteiro, horas_dos_instrutores, conferidas no detalhe de um INVA) e o BI. Cada medida tem um orçamento com folga para a máquina do
+// (as horas da lei do ano inteiro, horas_dos_instrutores, conferidas no detalhe de um INVA) e a Análise (o antigo BI). Cada medida tem um orçamento com folga para a máquina do
 // CI; as medidas vão para as anotações do teste (o relatório) e para a saída
 import { performance } from 'node:perf_hooks';
 import { test, expect, irPara, atualizarAEscala, aprovar, abrirEscala, escolherNoCalendario, trilho, mudarData, dataAberta, abrirInstrutor, secaoDoInstrutor } from '../fixtures.js';
@@ -91,7 +91,7 @@ function horasPorInstrutor(out) {
   return horas;
 }
 
-test('carga (C18): um ano de escalas gravadas: abrir o app, mudar o mês, abrir uma data passada, INVAs com as horas do ano e o BI cabem no orçamento', async ({ browser }) => {
+test('carga (C18): um ano de escalas gravadas: abrir o app, mudar o mês, abrir uma data passada, INVAs com as horas do ano e a Análise cabem no orçamento', async ({ browser }) => {
   test.setTimeout(90_000);
   // O cadastro e a demanda de hoje são os do dia de exemplo (o mesmo das datas gravadas)
   const { estado, dias, escala } = umAnoDeEscalas();
@@ -135,11 +135,11 @@ test('carga (C18): um ano de escalas gravadas: abrir o app, mudar o mês, abrir 
   await expect(secao).toContainText(`No mês: ${total(datas.filter(d => d.startsWith('2026-11')).length)} h`);
   await expect(secao).toContainText(`No semestre: ${total(datas.filter(d => d >= '2026-07').length)} h`);
   await expect(secao).toContainText(`No ano: ${total(datas.length)} h`);
-  await medir('bi', () => irPara(o, 'bi'));
+  await medir('analise', () => irPara(o, 'analise'));
 
   test.info().annotations.push({ type: 'medidas', description: JSON.stringify(medidas) });
   console.log('carga (um ano):', JSON.stringify(medidas));
   expect(medidas.abrir, 'abrir o app com um ano gravado').toBeLessThan(ORCAMENTO.abrir);
-  for (const nome of ['mes', 'dataPassada', 'instrutores', 'bi']) expect(medidas[nome], nome).toBeLessThan(ORCAMENTO.tela);
+  for (const nome of ['mes', 'dataPassada', 'instrutores', 'analise']) expect(medidas[nome], nome).toBeLessThan(ORCAMENTO.tela);
   await fecharContas(operador);
 });
