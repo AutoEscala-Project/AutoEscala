@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Esboço: Análise, o valor entregue (#116)</title>
+<style>
+:root{color-scheme:light;--bg:#EEF2F5;--pn:#FFF;--pn2:#F6F8FA;--ink:#12263A;--mu:#5B6B7A;--ln:#DCE3E9;--ln2:#C5CFD8;--ac:#1F5FA8;--ye:#F2B705;--wa:#8A5A00;--wa-bg:#FFF5DB;--ok:#197A47;--er:#B3261E;--hd:#12263A;--hdT:#EAF0F5}
+*{box-sizing:border-box}body{margin:0;background:#CFD8DF;color:var(--ink);font:15px/1.45 Barlow,'Segoe UI',Arial,sans-serif}
+.rot{font-weight:700;margin:20px auto 8px;max-width:1120px;padding:0 12px}
+.quadro{container-type:inline-size;background:var(--bg);margin:0 auto 24px;max-width:1120px;border:1px solid var(--ln2);overflow:hidden}
+.quadro.fone{width:100%;max-width:375px}
+.topo{background:var(--hd);color:var(--hdT);padding:0 20px;min-height:52px;display:flex;align-items:center;gap:24px}.topo strong{font-size:20px}
+.topo nav{display:flex;gap:18px;font-weight:600;overflow:hidden;white-space:nowrap}.topo .on{color:var(--ye);border-bottom:3px solid var(--ye)}
+.corpo{padding:14px 20px}h1,h2,h3{font-family:'Barlow Semi Condensed',Barlow,'Segoe UI',Arial,sans-serif}h2{margin:0 0 8px;font-size:22px}h3{margin:0 0 8px;font-size:17px}
+.pn{background:var(--pn);border:1px solid var(--ln);border-radius:8px;padding:12px 14px;margin-bottom:12px}.pn p{margin:6px 0}.fraco{border-style:dashed;color:var(--mu)}
+.aviso{background:var(--wa-bg);color:var(--wa);border:1px solid var(--ye);border-radius:8px;padding:8px 12px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}.btn{display:inline-flex;align-items:center;min-height:36px;padding:4px 12px;border:1px solid var(--ln2);border-radius:6px;background:var(--pn);font-weight:600}.btn.pri{background:var(--ac);color:#fff;border-color:var(--ac)}
+.so{font:600 12px Barlow,'Segoe UI',Arial,sans-serif;color:var(--mu);border:1px solid var(--ln2);border-radius:10px;padding:1px 8px;white-space:nowrap}
+.st{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:8px 0 12px}.st div{background:var(--pn);border:1px solid var(--ln);border-radius:8px;padding:8px 12px;font-weight:600;font-size:13px;color:var(--mu)}.st strong{display:block;font-size:24px;line-height:1.15;color:var(--ink)}.st small{display:block;font-weight:400;font-size:12px}
+.tw{border:1px solid var(--ln);border-radius:8px;overflow:hidden}table{border-collapse:collapse;width:100%}th,td{padding:6px 10px;text-align:right;border-top:1px solid var(--ln);font-variant-numeric:tabular-nums}thead th{background:var(--pn2);color:var(--mu);font-size:12.5px;border-top:0}th:first-child{text-align:left}tbody th{font-weight:600}th small{color:var(--mu);font-weight:400}.tot>*{font-weight:700;border-top:2px solid var(--ln2)}
+.nota{color:var(--mu);font-size:13px}.tag{background:#EDF1F4;color:var(--mu);border-radius:4px;padding:1px 6px;font-size:12.5px;white-space:nowrap}.bom{color:var(--ok);font-weight:600}.ruim{color:var(--er);font-weight:600}
+.campo{display:inline-block;min-width:96px;border:1px solid var(--ln2);border-radius:6px;padding:4px 8px;background:#fff}.falta{border-color:var(--wa);color:var(--wa)}
+.duas{display:grid;grid-template-columns:1fr 1fr;gap:12px}.grande{font-size:24px;font-weight:700}.pn ul{margin:0;padding-left:18px}
+@container (max-width:700px){.topo{padding:8px 12px;flex-direction:column;align-items:flex-start;gap:4px}.topo nav{width:100%;justify-content:flex-end}.corpo{padding:12px}.st{grid-template-columns:1fr 1fr}.duas{grid-template-columns:1fr;gap:0}.st strong{font-size:20px}
+table,tbody,tr{display:block}thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}tbody tr{padding:8px 10px;border-top:1px solid var(--ln)}tbody tr:first-child{border-top:0}tbody th{display:block;padding:0 0 4px;border:0;text-align:left}td{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:2px 0;border:0}td::before{content:attr(data-r);color:var(--mu)}.tot>*{border:0}}
+</style></head><body>
+<p class="rot">Esboço do issue #116, com números inventados · no computador</p>
+<div class="quadro">
+<header class="topo"><strong>AutoEscala</strong><nav aria-label="Exemplo da navegação"><span>Escala</span><span>Alunos</span><span>INVAs</span><span>Recursos</span><span>Cursos</span><span>Rodízio</span><span class="on">Análise</span></nav></header>
+<div class="corpo">
+<h2>Análise</h2>
+<div class="aviso"><b>Números de exemplo, inventados.</b> Esboço para aprovação: nada disto está no app.</div>
+<div class="bar"><span class="btn">‹</span><b>Mês de exemplo</b><span class="btn">›</span><span class="so">Só Administrador e Gestor</span></div>
+<div class="st">
+<div><strong>R$ 1.325</strong>Margem das horas escaladas<small>receita 4.800 − recursos 2.760 − INVAs 715</small></div>
+<div><strong>R$ 347,50/h</strong>Custo total por hora<small>recurso e INVA</small></div>
+<div><strong>10,0 h</strong>Horas com valor<small>83% dos voos e aulas marcados Pousou ou Concluída</small></div>
+<div><strong>90,9%</strong>Cobertura<small>1,0 h de 11,0 h sem valor, fora dos totais</small></div>
+</div>
+<div class="pn"><h3>Por recurso</h3><div class="tw"><table class=""><thead><tr><th scope="col">Recurso</th><th scope="col">Horas</th><th scope="col">Receita</th><th scope="col">Custo</th><th scope="col">Custo/h</th><th scope="col">INVA</th><th scope="col">Margem</th></tr></thead><tbody>
+<tr><th scope="row">Avião B <small>C172</small></th><td data-r="Horas">5,0</td><td data-r="Receita">R$ 3.500</td><td data-r="Custo">R$ 2.100</td><td data-r="Custo/h">R$ 420</td><td data-r="INVA">R$ 400</td><td data-r="Margem">R$ 1.000</td></tr>
+<tr><th scope="row">Avião A <small>C152</small></th><td data-r="Horas">1,5</td><td data-r="Receita">R$ 780</td><td data-r="Custo">R$ 450</td><td data-r="Custo/h">R$ 300</td><td data-r="INVA">R$ 120</td><td data-r="Margem">R$ 210</td></tr>
+<tr><th scope="row">Simulador A</th><td data-r="Horas">2,0</td><td data-r="Receita">R$ 400</td><td data-r="Custo">R$ 180</td><td data-r="Custo/h">R$ 90</td><td data-r="INVA">R$ 120</td><td data-r="Margem">R$ 100</td></tr>
+<tr><th scope="row">Sala Ground</th><td data-r="Horas">1,5</td><td data-r="Receita">R$ 120</td><td data-r="Custo">R$ 30</td><td data-r="Custo/h">R$ 20</td><td data-r="INVA">R$ 75</td><td data-r="Margem">R$ 15</td></tr>
+<tr><th scope="row">Avião C <small>PA-34</small></th><td data-r="Horas">1,0</td><td data-r="Receita"><span class="tag">sem valor</span></td><td data-r="Custo"><span class="tag">sem valor</span></td><td data-r="Custo/h"><span class="tag">sem valor</span></td><td data-r="INVA"><span class="tag">sem valor</span></td><td data-r="Margem"><span class="tag">sem valor</span></td></tr>
+<tr class="tot"><th scope="row">Total com valor</th><td data-r="Horas">10,0</td><td data-r="Receita">R$ 4.800</td><td data-r="Custo">R$ 2.760</td><td data-r="Custo/h">R$ 276</td><td data-r="INVA">R$ 715</td><td data-r="Margem">R$ 1.325</td></tr>
+</tbody></table></div><p class="nota">Margem = receita − custo do recurso − INVA. Não inclui aluguel, seguro, administração nem impostos.</p></div>
+<div class="pn"><h3>Por INVA</h3><div class="tw"><table class=""><thead><tr><th scope="col">INVA</th><th scope="col">Horas</th><th scope="col">Receita</th><th scope="col">Recursos</th><th scope="col">INVA</th><th scope="col">Custo/h</th><th scope="col">Margem</th></tr></thead><tbody>
+<tr><th scope="row">INVA 1</th><td data-r="Horas">6,5</td><td data-r="Receita">R$ 4.280</td><td data-r="Recursos">R$ 2.550</td><td data-r="INVA">R$ 520</td><td data-r="Custo/h">R$ 80</td><td data-r="Margem">R$ 1.210</td></tr>
+<tr><th scope="row">INVA 2</th><td data-r="Horas">3,5</td><td data-r="Receita">R$ 520</td><td data-r="Recursos">R$ 210</td><td data-r="INVA">R$ 195</td><td data-r="Custo/h">R$ 55,71</td><td data-r="Margem">R$ 115</td></tr>
+<tr class="tot"><th scope="row">Total com valor</th><td data-r="Horas">10,0</td><td data-r="Receita">R$ 4.800</td><td data-r="Recursos">R$ 2.760</td><td data-r="INVA">R$ 715</td><td data-r="Custo/h">R$ 71,50</td><td data-r="Margem">R$ 1.325</td></tr>
+</tbody></table></div><p class="nota">A margem depende do recurso em que o INVA foi escalado: não compara o desempenho das pessoas. INVA 2 tem mais 1,0 h sem valor (PA-34).</p></div>
+<div class="pn"><h3>Tempo parado entre voos</h3><div class="tw"><table class="curta"><thead><tr><th scope="col">Categoria</th><th scope="col">Base</th><th scope="col">Agora</th><th scope="col">Horas</th><th scope="col">Diferença</th></tr></thead><tbody>
+<tr><th scope="row">C152</th><td data-r="Base">0,40</td><td data-r="Agora">0,30</td><td data-r="Horas">250</td><td data-r="Diferença"><span class="bom">25,0 h a menos</span></td></tr>
+<tr><th scope="row">C172</th><td data-r="Base">0,50</td><td data-r="Agora">0,45</td><td data-r="Horas">100</td><td data-r="Diferença"><span class="bom">5,0 h a menos</span></td></tr>
+<tr><th scope="row">PA-34</th><td data-r="Base">0,30</td><td data-r="Agora">0,36</td><td data-r="Horas">50</td><td data-r="Diferença"><span class="ruim">3,0 h a mais</span></td></tr>
+<tr><th scope="row">Simulador</th><td data-r="Base"><span class="tag">sem base</span></td><td data-r="Agora">0,20</td><td data-r="Horas">60</td><td data-r="Diferença">—</td></tr>
+<tr><th scope="row">Sala Ground</th><td data-r="Base"><span class="tag">poucos dados</span></td><td data-r="Agora">0,10</td><td data-r="Horas">12</td><td data-r="Diferença">—</td></tr>
+</tbody></table></div><p class="nota">Hora parada por hora escalada, contra o período-base "v1" (4 semanas). Outro conjunto de exemplo, independente das horas acima. É diferença, não efeito: chuva, demanda e frota também mudam o índice. O detalhe por recurso e por INVA abre na linha.</p></div>
+<div class="duas">
+<div class="pn"><h3>Tempo de montagem da escala</h3><p class="grande">cerca de 20 h a menos no mês</p><p>De 11 h a 30 h. À mão: mediana 90 min (5 medidas). No AutoEscala: 35 min (5 medidas). 22 escalas aprovadas.</p><p class="nota">Cronometrado, da escola inteira; não se divide por recurso nem por pessoa. Com menos de 3 medidas de cada lado: "ainda não medido".</p></div>
+<div class="pn"><h3>Fora da conta</h3><ul><li>1 unidade sem valor (1,0 h): PA-34</li><li>2 datas não aprovadas</li><li>Cancelados por motivo: Meteorologia 1</li></ul></div>
+</div>
+<div class="pn"><h3>Valores por hora <span class="so">só Administrador</span></h3><div class="tw"><table class="curta"><thead><tr><th scope="col">Valor</th><th scope="col">Quem ou o quê</th><th scope="col">R$ por hora</th><th scope="col">Vale de</th></tr></thead><tbody>
+<tr><th scope="row">Recurso</th><td data-r="Quem ou o quê">Avião A (C152)</td><td data-r="R$ por hora"><span class="campo">300,00</span></td><td data-r="Vale de"><span class="campo">dd/mm/aaaa</span></td></tr>
+<tr><th scope="row">Recurso</th><td data-r="Quem ou o quê">Avião C (PA-34)</td><td data-r="R$ por hora"><span class="campo falta">falta</span></td><td data-r="Vale de"><span class="campo">dd/mm/aaaa</span></td></tr>
+<tr><th scope="row">INVA</th><td data-r="Quem ou o quê">Padrão, voo</td><td data-r="R$ por hora"><span class="campo">80,00</span></td><td data-r="Vale de"><span class="campo">dd/mm/aaaa</span></td></tr>
+<tr><th scope="row">INVA</th><td data-r="Quem ou o quê">Padrão, simulador</td><td data-r="R$ por hora"><span class="campo">60,00</span></td><td data-r="Vale de"><span class="campo">dd/mm/aaaa</span></td></tr>
+<tr><th scope="row">INVA</th><td data-r="Quem ou o quê">Padrão, Ground</td><td data-r="R$ por hora"><span class="campo">50,00</span></td><td data-r="Vale de"><span class="campo">dd/mm/aaaa</span></td></tr>
+<tr><th scope="row">Receita</th><td data-r="Quem ou o quê">C152</td><td data-r="R$ por hora"><span class="campo">520,00</span></td><td data-r="Vale de"><span class="campo">dd/mm/aaaa</span></td></tr>
+<tr><th scope="row">Receita</th><td data-r="Quem ou o quê">Ground, por aluno</td><td data-r="R$ por hora"><span class="campo">40,00</span></td><td data-r="Vale de"><span class="campo">dd/mm/aaaa</span></td></tr>
+</tbody></table></div><p class="nota">Um valor novo vale da data em diante; o passado não muda. Os valores não vão para o Histórico.</p><p><span class="btn pri">Salvar valores</span> <span class="btn">Ver valores anteriores</span></p></div>
+<div class="pn fraco"><h3>Horas por recurso, instrutor e missão</h3><p>A Análise de hoje continua aqui, sem mudança. Operador vê só esta parte; a Secretaria não vê a tela.</p></div>
+</div>
+</div>
+<p class="rot">A mesma tela no celular (375 px)</p>
+<div class="quadro fone">
+<header class="topo"><strong>AutoEscala</strong><nav aria-label="Exemplo da navegação"><span>Escala</span><span>Alunos</span><span>INVAs</span><span>Recursos</span><span>Cursos</span><span>Rodízio</span><span class="on">Análise</span></nav></header>
+<div class="corpo">
+<h2>Análise</h2>
+<div class="aviso"><b>Números de exemplo, inventados.</b> Esboço para aprovação: nada disto está no app.</div>
+<div class="bar"><span class="btn">‹</span><b>Mês de exemplo</b><span class="btn">›</span><span class="so">Só Administrador e Gestor</span></div>
+<div class="st">
+<div><strong>R$ 1.325</strong>Margem das horas escaladas<small>receita 4.800 − recursos 2.760 − INVAs 715</small></div>
+<div><strong>R$ 347,50/h</strong>Custo total por hora<small>recurso e INVA</small></div>
+<div><strong>10,0 h</strong>Horas com valor<small>83% dos voos e aulas marcados Pousou ou Concluída</small></div>
+<div><strong>90,9%</strong>Cobertura<small>1,0 h de 11,0 h sem valor, fora dos totais</small></div>
+</div>
+<div class="pn"><h3>Por recurso</h3><div class="tw"><table class=""><thead><tr><th scope="col">Recurso</th><th scope="col">Horas</th><th scope="col">Receita</th><th scope="col">Custo</th><th scope="col">Custo/h</th><th scope="col">INVA</th><th scope="col">Margem</th></tr></thead><tbody>
+<tr><th scope="row">Avião B <small>C172</small></th><td data-r="Horas">5,0</td><td data-r="Receita">R$ 3.500</td><td data-r="Custo">R$ 2.100</td><td data-r="Custo/h">R$ 420</td><td data-r="INVA">R$ 400</td><td data-r="Margem">R$ 1.000</td></tr>
+<tr><th scope="row">Avião A <small>C152</small></th><td data-r="Horas">1,5</td><td data-r="Receita">R$ 780</td><td data-r="Custo">R$ 450</td><td data-r="Custo/h">R$ 300</td><td data-r="INVA">R$ 120</td><td data-r="Margem">R$ 210</td></tr>
+<tr><th scope="row">Simulador A</th><td data-r="Horas">2,0</td><td data-r="Receita">R$ 400</td><td data-r="Custo">R$ 180</td><td data-r="Custo/h">R$ 90</td><td data-r="INVA">R$ 120</td><td data-r="Margem">R$ 100</td></tr>
+<tr><th scope="row">Sala Ground</th><td data-r="Horas">1,5</td><td data-r="Receita">R$ 120</td><td data-r="Custo">R$ 30</td><td data-r="Custo/h">R$ 20</td><td data-r="INVA">R$ 75</td><td data-r="Margem">R$ 15</td></tr>
+<tr><th scope="row">Avião C <small>PA-34</small></th><td data-r="Horas">1,0</td><td data-r="Receita"><span class="tag">sem valor</span></td><td data-r="Custo"><span class="tag">sem valor</span></td><td data-r="Custo/h"><span class="tag">sem valor</span></td><td data-r="INVA"><span class="tag">sem valor</span></td><td data-r="Margem"><span class="tag">sem valor</span></td></tr>
+<tr class="tot"><th scope="row">Total com valor</th><td data-r="Horas">10,0</td><td data-r="Receita">R$ 4.800</td><td data-r="Custo">R$ 2.760</td><td data-r="Custo/h">R$ 276</td><td data-r="INVA">R$ 715</td><td data-r="Margem">R$ 1.325</td></tr>
+</tbody></table></div><p class="nota">Margem = receita − custo do recurso − INVA. Não inclui aluguel, seguro, administração nem impostos.</p></div>
+<div class="pn"><h3>Por INVA</h3><div class="tw"><table class=""><thead><tr><th scope="col">INVA</th><th scope="col">Horas</th><th scope="col">Receita</th><th scope="col">Recursos</th><th scope="col">INVA</th><th scope="col">Custo/h</th><th scope="col">Margem</th></tr></thead><tbody>
+<tr><th scope="row">INVA 1</th><td data-r="Horas">6,5</td><td data-r="Receita">R$ 4.280</td><td data-r="Recursos">R$ 2.550</td><td data-r="INVA">R$ 520</td><td data-r="Custo/h">R$ 80</td><td data-r="Margem">R$ 1.210</td></tr>
+<tr><th scope="row">INVA 2</th><td data-r="Horas">3,5</td><td data-r="Receita">R$ 520</td><td data-r="Recursos">R$ 210</td><td data-r="INVA">R$ 195</td><td data-r="Custo/h">R$ 55,71</td><td data-r="Margem">R$ 115</td></tr>
+<tr class="tot"><th scope="row">Total com valor</th><td data-r="Horas">10,0</td><td data-r="Receita">R$ 4.800</td><td data-r="Recursos">R$ 2.760</td><td data-r="INVA">R$ 715</td><td data-r="Custo/h">R$ 71,50</td><td data-r="Margem">R$ 1.325</td></tr>
+</tbody></table></div><p class="nota">A margem depende do recurso em que o INVA foi escalado: não compara o desempenho das pessoas. INVA 2 tem mais 1,0 h sem valor (PA-34).</p></div>
+<div class="pn"><h3>Tempo parado entre voos</h3><div class="tw"><table class="curta"><thead><tr><th scope="col">Categoria</th><th scope="col">Base</th><th scope="col">Agora</th><th scope="col">Horas</th><th scope="col">Diferença</th></tr></thead><tbody>
+<tr><th scope="row">C152</th><td data-r="Base">0,40</td><td data-r="Agora">0,30</td><td data-r="Horas">250</td><td data-r="Diferença"><span class="bom">25,0 h a menos</span></td></tr>
+<tr><th scope="row">C172</th><td data-r="Base">0,50</td><td data-r="Agora">0,45</td><td data-r="Horas">100</td><td data-r="Diferença"><span class="bom">5,0 h a menos</span></td></tr>
+<tr><th scope="row">PA-34</th><td data-r="Base">0,30</td><td data-r="Agora">0,36</td><td data-r="Horas">50</td><td data-r="Diferença"><span class="ruim">3,0 h a mais</span></td></tr>
+<tr><th scope="row">Simulador</th><td data-r="Base"><span class="tag">sem base</span></td><td data-r="Agora">0,20</td><td data-r="Horas">60</td><td data-r="Diferença">—</td></tr>
+<tr><th scope="row">Sala Ground</th><td data-r="Base"><span class="tag">poucos dados</span></td><td data-r="Agora">0,10</td><td data-r="Horas">12</td><td data-r="Diferença">—</td></tr>
+</tbody></table></div><p class="nota">Hora parada por hora escalada, contra o período-base "v1" (4 semanas). Outro conjunto de exemplo, independente das horas acima. É diferença, não efeito: chuva, demanda e frota também mudam o índice. O detalhe por recurso e por INVA abre na linha.</p></div>
+<div class="duas">
+<div class="pn"><h3>Tempo de montagem da escala</h3><p class="grande">cerca de 20 h a menos no mês</p><p>De 11 h a 30 h. À mão: mediana 90 min (5 medidas). No AutoEscala: 35 min (5 medidas). 22 escalas aprovadas.</p><p class="nota">Cronometrado, da escola inteira; não se divide por recurso nem por pessoa. Com menos de 3 medidas de cada lado: "ainda não medido".</p></div>
+<div class="pn"><h3>Fora da conta</h3><ul><li>1 unidade sem valor (1,0 h): PA-34</li><li>2 datas não aprovadas</li><li>Cancelados por motivo: Meteorologia 1</li></ul></div>
+</div>
+<div class="pn"><h3>Valores por hora <span class="so">só Administrador</span></h3><div class="tw"><table class="curta"><thead><tr><th scope="col">Valor</th><th scope="col">Quem ou o quê</th><th scope="col">R$ por hora</th><th scope="col">Vale de</th></tr></thead><tbody>
+<tr><th scope="row">Recurso</th><td data-r="Quem ou o quê">Avião A (C152)</td><td data-r="R$ por hora"><span class="campo">300,00</span></td><td data-r="Vale de"><span class="campo">dd/mm/aaaa</span></td></tr>
+<tr><th scope="row">Recurso</th><td data-r="Quem ou o quê">Avião C (PA-34)</td><td data-r="R$ por hora"><span class="campo falta">falta</span></td><td data-r="Vale de"><span class="campo">dd/mm/aaaa</span></td></tr>
+<tr><th scope="row">INVA</th><td data-r="Quem ou o quê">Padrão, voo</td><td data-r="R$ por hora"><span class="campo">80,00</span></td><td data-r="Vale de"><span class="campo">dd/mm/aaaa</span></td></tr>
+<tr><th scope="row">INVA</th><td data-r="Quem ou o quê">Padrão, simulador</td><td data-r="R$ por hora"><span class="campo">60,00</span></td><td data-r="Vale de"><span class="campo">dd/mm/aaaa</span></td></tr>
+<tr><th scope="row">INVA</th><td data-r="Quem ou o quê">Padrão, Ground</td><td data-r="R$ por hora"><span class="campo">50,00</span></td><td data-r="Vale de"><span class="campo">dd/mm/aaaa</span></td></tr>
+<tr><th scope="row">Receita</th><td data-r="Quem ou o quê">C152</td><td data-r="R$ por hora"><span class="campo">520,00</span></td><td data-r="Vale de"><span class="campo">dd/mm/aaaa</span></td></tr>
+<tr><th scope="row">Receita</th><td data-r="Quem ou o quê">Ground, por aluno</td><td data-r="R$ por hora"><span class="campo">40,00</span></td><td data-r="Vale de"><span class="campo">dd/mm/aaaa</span></td></tr>
+</tbody></table></div><p class="nota">Um valor novo vale da data em diante; o passado não muda. Os valores não vão para o Histórico.</p><p><span class="btn pri">Salvar valores</span> <span class="btn">Ver valores anteriores</span></p></div>
+<div class="pn fraco"><h3>Horas por recurso, instrutor e missão</h3><p>A Análise de hoje continua aqui, sem mudança. Operador vê só esta parte; a Secretaria não vê a tela.</p></div>
+</div>
+</div>
+</body></html>
