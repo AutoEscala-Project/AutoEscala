@@ -94,12 +94,78 @@ export const CASOS_DA_AGENDA = [
   { nome: 'a 2ª preferência num horário com 6 voos locais: aceita (o limite conta o 1º)', locais: 6, pedido: { missao: 'Voo Local', horario: '10:10', horario2: '08:20' }, ...aceito({ horario2: '08:20' }) }
 ];
 
-// O pedido como o backend do Supabase o manda (js/backends/supabase.js): os 16 argumentos da função, pelos nomes
+// Os casos da chave do registro (a migração 20261201100000_chave_do_registro, #125), verificações de
+// supabase/tests/database/agenda-chave.test.sql. Cada passo é de uma conta (a secretaria, sem como) e:
+// - registra o pedido de base com as diferenças dele e a chave ('A' ou 'B'; sem ela, null). Aceito: devolve diz de qual
+//   pedido é o id (1, o 1º registrado; um repetido é o id de um que já existe). Recusado: o erro;
+// - ou aprova, retira a aprovação ou cancela o pedido de número n.
+// total: quantos pedidos ficam. contas: o caso precisa de duas contas (o modo local não as tem).
+const CHAVES = Object.freeze({ A: id('9103', 1), B: id('9103', 2) });
+export const pedidoDaChave = passo => pedidoDosCasos({ ...passo.pedido, chave: passo.chave ? CHAVES[passo.chave] : null });
+const outros = (nome, primeiro, pedido) => ({
+  nome, passos: [{ chave: 'A', pedido: primeiro, devolve: 1 }, { chave: 'A', pedido: { ...primeiro, ...pedido }, ...recusado('PT409', 'chave') }], total: 1
+});
+export const CASOS_DA_CHAVE = [
+  { nome: 'a chave repetida: o id do mesmo pedido, sem outro', passos: [{ chave: 'A', devolve: 1 }, { chave: 'A', devolve: 1 }], total: 1 },
+  { nome: 'chaves diferentes: dois pedidos iguais', passos: [{ chave: 'A', devolve: 1 }, { chave: 'B', devolve: 2 }, { chave: 'A', devolve: 1 }], total: 2 },
+  { nome: 'sem a chave: dois pedidos iguais', passos: [{ devolve: 1 }, { devolve: 2 }], total: 2 },
+  { nome: 'a chave repetida com o horário cheio: o id do mesmo pedido, sem a confirmação', passos: [
+    ...[1, 2, 3, 4, 5].map(n => ({ pedido: { missao: 'Voo Local', aluno: 2000 + n }, devolve: n })),
+    { chave: 'A', pedido: { missao: 'Voo Local' }, devolve: 6 }, { chave: 'A', pedido: { missao: 'Voo Local' }, devolve: 6 },
+    { chave: 'B', pedido: { missao: 'Voo Local' }, ...recusado('PT422', 'locais') }
+  ], total: 6 },
+  { nome: 'a chave repetida com os textos e as horas a arrumar: o id do mesmo pedido', passos: [
+    { chave: 'A', pedido: { observacao: ' de manhã ', registrado_por: ' Maria ', horas: 1.04 }, devolve: 1 },
+    { chave: 'A', pedido: { observacao: 'de manhã' }, devolve: 1 }
+  ], total: 1 },
+  { nome: 'a chave repetida de um Ground, sem as horas: o id do mesmo pedido', passos: [
+    { chave: 'A', pedido: { missao: 'Ground C152', recurso: 'Sala Ground', horas: 3 }, devolve: 1 },
+    { chave: 'A', pedido: { missao: 'Ground C152', recurso: 'Sala Ground', horas: null }, devolve: 1 }
+  ], total: 1 },
+  { nome: 'a recusa não gasta a chave: o pedido corrigido é registrado', passos: [
+    { chave: 'A', pedido: { horario2: '08:20' }, ...recusado('22023', 'horario2') }, { chave: 'A', devolve: 1 }
+  ], total: 1 },
+  outros('a chave repetida com outro aluno: recusada (chave)', {}, { aluno: 1001 }),
+  outros('a chave repetida com outra data: recusada (chave)', {}, { data: '2026-11-17' }),
+  outros('a chave repetida com outra missão: recusada (chave)', {}, { missao: 'Voo Local' }),
+  outros('a chave repetida com outro recurso: recusada (chave)', {}, { recurso: 'C172' }),
+  outros('a chave repetida com outro horário: recusada (chave)', {}, { horario: '10:10' }),
+  outros('a chave repetida com a 2ª preferência: recusada (chave)', {}, { horario2: '10:10' }),
+  outros('a chave repetida sem a 2ª preferência: recusada (chave)', { horario2: '10:10' }, { horario2: null }),
+  outros('a chave repetida com a missão do curso: recusada (chave)', {}, { missaoDoCurso: I.nav }),
+  outros('a chave repetida com outra duração: recusada (chave)', {}, { horas: 2 }),
+  outros('a chave repetida sem a duração: recusada (chave)', {}, { horas: null }),
+  outros('a chave repetida com outra observação: recusada (chave)', {}, { observacao: 'outra' }),
+  outros('a chave repetida anotada por outra pessoa: recusada (chave)', {}, { registrado_por: 'João' }),
+  { nome: 'a chave de um pedido cancelado: recusada (chave)', passos: [{ chave: 'A', devolve: 1 }, { cancelar: 1 }, { chave: 'A', ...recusado('PT409', 'chave') }], total: 1 },
+  { nome: 'a chave repetida do operador que aprova: o id do mesmo pedido', passos: [
+    { como: 'operador', chave: 'A', pedido: { aprovar: true }, devolve: 1 }, { como: 'operador', chave: 'A', pedido: { aprovar: true }, devolve: 1 }
+  ], total: 1 },
+  { nome: 'a chave de um pedido que aguarda, agora com a aprovação: recusada (chave)', passos: [
+    { como: 'operador', chave: 'A', devolve: 1 }, { como: 'operador', chave: 'A', pedido: { aprovar: true }, ...recusado('PT409', 'chave') }
+  ], total: 1 },
+  { nome: 'a chave de um pedido que alguém aprovou: recusada (chave)', passos: [
+    { como: 'operador', chave: 'A', devolve: 1 }, { como: 'operador', aprovar: 1 }, { como: 'operador', chave: 'A', ...recusado('PT409', 'chave') }
+  ], total: 1 },
+  { nome: 'a chave de um pedido de aprovação retirada: recusada (chave)', passos: [
+    { como: 'operador', chave: 'A', pedido: { aprovar: true }, devolve: 1 }, { como: 'operador', retirar: 1 },
+    { como: 'operador', chave: 'A', pedido: { aprovar: true }, ...recusado('PT409', 'chave') }
+  ], total: 1 },
+  { nome: 'a chave de outra conta: recusada (chave)', contas: true, passos: [
+    { como: 'operador', chave: 'A', devolve: 1 }, { como: 'secretaria', chave: 'A', ...recusado('PT409', 'chave') }
+  ], total: 1 },
+  { nome: 'quem não registra pedidos não usa a chave', contas: true, passos: [
+    { como: 'secretaria', chave: 'A', devolve: 1 }, { como: 'gestor', chave: 'A', ...recusado('42501', null) }
+  ], total: 1 }
+];
+
+// O pedido como o backend do Supabase o manda (js/backends/supabase.js): os 17 argumentos da função, pelos nomes
 export const argumentosDoBanco = p => ({
   p_data: p.data, p_aluno: p.aluno, p_aluno_nome: p.aluno_nome, p_missao: p.missao, p_janela: p.janela, p_horario: p.horario, p_horas: p.horas,
   p_registrado_por: p.registrado_por, p_observacao: p.observacao ?? null, p_excecao: Boolean(p.excecao), p_recurso: p.recurso ?? null,
   p_missao_do_curso: p.missaoDoCurso ?? null, p_confirmar_limite: Boolean(p.confirmarLimite),
-  p_horario2: p.horario2 ?? null, p_aprovar: Boolean(p.aprovar), p_esperar: Boolean(p.esperar)
+  p_horario2: p.horario2 ?? null, p_aprovar: Boolean(p.aprovar), p_esperar: Boolean(p.esperar),
+  p_chave: p.chave ?? null
 });
 // O que fica guardado de um pedido aceito, como os casos o dizem
 export const guardadoDoCaso = s => ({

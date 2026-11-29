@@ -1,7 +1,7 @@
 // Backend local: os documentos da escala ficam no localStorage deste navegador (modo sem login).
 // cadastro e dia:AAAA-MM-DD são o formato por data; estado, escala, historico e bi são os documentos antigos, que
 // migrarDocumentosAntigos (storage.js) converte para o formato por data.
-import { prazoDaAgendaPermite, RECURSO_DO_PEDIDO, recusaDoPedido, recusaDaSegundaPreferencia, recusaDaData, aprovarAsDeAntesDaAprovacao, aprovarOsImportadosDeNovo, hojeEmSaoPaulo } from '../agenda.js';
+import { prazoDaAgendaPermite, RECURSO_DO_PEDIDO, recusaDoPedido, recusaDaSegundaPreferencia, recusaDaData, recusaDaChave, aprovarAsDeAntesDaAprovacao, aprovarOsImportadosDeNovo, hojeEmSaoPaulo } from '../agenda.js';
 import { gravarDadosPessoais, semQuemSaiu } from '../dados-pessoais.js';
 import { acumularHoras } from '../limites.js';
 import { hojeISO } from '../format.js';
@@ -227,14 +227,22 @@ export const backendLocal = {
       .sort((a, b) => ordem(a.data, b.data) || ordem(a.registrado_em, b.registrado_em));
   },
 
-  // Como a função de 16 argumentos do servidor (a migração aprovacao_dos_pedidos), na mesma ordem: o pedido é num horário
+  // Como a função de 17 argumentos do servidor: a chave do registro que já registrou um pedido devolve o id dele, ou é
+  // recusada quando ele não é este ou mudou (recusaDaChave; a migração chave_do_registro), antes de tudo; senão, como a de 16
+  // (a migração aprovacao_dos_pedidos), na mesma ordem: o pedido é num horário
   // específico, com a duração de 0,1 a 5 h (o Ground, 01h30); o recurso, o horário fixo e a missão do curso
   // (recusaDoPedido, com os cursos deste navegador); a 2ª preferência (recusaDaSegundaPreferencia); a confirmação e a lista
   // de espera juntas, não; o domingo e a data que já passou (recusaDaData); no máximo LIMITE_DE_VOOS_LOCAIS voos locais no
   // mesmo horário, a não ser com a confirmação (confirmarLimite), que fica registrada quando o limite foi passado (quem:
   // quem anotou, já que este navegador não tem conta), ou na lista de espera (esperar), que não registra nada; o prazo e a
   // exceção da coordenação; e os textos e o formato do recurso. Nasce aprovado (por quem anotou) com aprovar ou pela exceção
-  async registrarSolicitacao({ data, aluno, aluno_nome, missao, janela, horario = null, horas, observacao = null, registrado_por, excecao = false, recurso = null, missaoDoCurso = null, confirmarLimite = false, horario2 = null, aprovar = false, esperar = false }, agora = new Date()) {
+  async registrarSolicitacao({ data, aluno, aluno_nome, missao, janela, horario = null, horas, observacao = null, registrado_por, excecao = false, recurso = null, missaoDoCurso = null, confirmarLimite = false, horario2 = null, aprovar = false, esperar = false, chave = null }, agora = new Date()) {
+    const daChave = chave ? agendaGuardada(agora).find(s => s.chave_do_registro === chave) : null;
+    if (daChave) {
+      const mudou = recusaDaChave(daChave, { data, aluno, missao, missaoDoCurso, recurso, horario, horario2, horas, observacao: (observacao || '').trim().slice(0, 300), registrado_por, aprovar });
+      if (mudou) throw erroDaAgenda(mudou.code, mudou.mensagem, mudou.campo);
+      return daChave.id;
+    }
     if (janela !== 'horario' || !/^[0-2][0-9]:[0-5][0-9]$/.test(horario || '')) throw erroDaAgenda('22023', 'o pedido é num horário específico', 'horario');
     const h = String(missao).startsWith('Ground') ? GROUND_DURATION_H : duracaoDigitada(horas);
     if (h === null) throw erroDaAgenda('22023', `a duração vai de 0,1 h a ${DURACAO_MAXIMA_H} h`, 'horas');
@@ -260,7 +268,7 @@ export const backendLocal = {
     lista.push({
       id, data, aluno, aluno_nome: aluno_nome.trim(), missao, janela, horario, horario2: horario2 ?? null, horas: h, recurso: tipo, missao_do_curso: missaoDoCurso || null,
       observacao: (observacao || '').trim().slice(0, 300) || null, registrado_por: registrado_por.trim(),
-      registrado_em: agora.toISOString(), conta: null, excecao: !noPrazo,
+      registrado_em: agora.toISOString(), conta: null, chave_do_registro: chave || null, excecao: !noPrazo,
       limite_confirmado_por: alemDoLimite ? registrado_por.trim() : null, limite_confirmado_em: alemDoLimite ? agora.toISOString() : null,
       aprovada_em: aprovado ? agora.toISOString() : null, aprovada_por: aprovado ? registrado_por.trim() : null,
       aprovacao_retirada_em: null, aprovacao_retirada_por: null,

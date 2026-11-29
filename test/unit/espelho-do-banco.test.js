@@ -11,7 +11,7 @@ import { MIS, GROUND_EQ_TYPE, GROUND_DURATION_H, DURACAO_MAXIMA_H, NOTURNO, MISS
 import { RECURSO_DO_PEDIDO, HORARIOS_FIXOS, FUSO_DO_AEROCLUBE } from '../../js/agenda.js';
 import { horariosDaMissao } from '../../js/horarios.js';
 import { hm } from '../../js/format.js';
-import { CASOS_DA_AGENDA } from '../helpers/casos-da-agenda.js';
+import { CASOS_DA_AGENDA, CASOS_DA_CHAVE } from '../helpers/casos-da-agenda.js';
 import { CASOS_DAS_SOLICITACOES } from '../helpers/casos-das-solicitacoes.js';
 import { CASOS_DOS_IMPORTADOS } from '../helpers/casos-dos-importados.js';
 import { ESQUEMA, FORMATO_DOS_CURSOS, migrarCadastro, antesDosCursosProprios } from '../../js/migracoes.js';
@@ -409,6 +409,65 @@ describe('O banco espelha o app: os importados já aprovados (G2)', () => {
     const nomes = CASOS_DOS_IMPORTADOS.map(c => c.nome);
     assert.ok(nomes.length > 0);
     assert.equal(new Set(nomes).size, nomes.length, 'sem nomes repetidos');
+  });
+});
+
+// A chave do registro (a migração 20261201100000, #125): a função de 17 argumentos chama a de 16 (que fica, para as abas
+// abertas do app de antes) e só acrescenta a chave; e cada caso é uma verificação do banco
+describe('O banco espelha o app: a chave do registro', () => {
+  const sql = ler('supabase/migrations/20261201100000_chave_do_registro.sql').split('\n').filter(l => !l.trim().startsWith('--')).join('\n');
+  const TESTE = ler('supabase/tests/database/agenda-chave.test.sql');
+  const DE_16 = 'date, integer, text, text, text, text, numeric, text, text, boolean, text, uuid, boolean, text, boolean, boolean';
+  const [, parametros] = /create function public\.registrar_solicitacao\(([\s\S]*?)\)\s+returns bigint/.exec(sql);
+  const corpo = sql.slice(sql.indexOf('as $$'), sql.indexOf('\n$$;'));
+
+  it('nada sai nem é trocado: nenhuma função derrubada, nenhum direito novo na tabela', () => {
+    assert.doesNotMatch(sql, /\bdrop\b|create or replace|\bdelete\b|\bgrant (?:select|insert|update|all)/i);
+    assert.equal([...sql.matchAll(/create function/g)].length, 1);
+  });
+
+  it('a coluna é um uuid que pode faltar, único', () => {
+    assert.match(sql, /add column chave_do_registro uuid,\s+add constraint solicitacoes_chave_do_registro unique \(chave_do_registro\);/);
+  });
+
+  it('a função de 17 argumentos é a de 16 com p_chave no fim, sem valor padrão, com os mesmos direitos', () => {
+    assert.equal(parametros.split(',').length, 17);
+    assert.match(parametros, /p_chave uuid\s*$/);
+    assert.doesNotMatch(parametros, /default|=/i);
+    assert.match(sql, /returns bigint\s+language plpgsql\s+security definer\s+set search_path = ''/);
+    assert.ok(sql.includes(`revoke execute on function public.registrar_solicitacao(${DE_16}, uuid) from public, anon;`));
+    assert.ok(sql.includes(`grant execute on function public.registrar_solicitacao(${DE_16}, uuid) to authenticated;`));
+  });
+
+  it('a ordem: quem pode, a trava da chave, o pedido dela, e só então o registro pela de 16 e a chave gravada', () => {
+    const passos = ["not in ('secretaria', 'operador')", 'pg_advisory_xact_lock(', 'where s.chave_do_registro = p_chave', 'nova := public.registrar_solicitacao(', 'set chave_do_registro = p_chave where id = nova'];
+    const lugares = passos.map(p => corpo.indexOf(p));
+    assert.ok(lugares.every(l => l >= 0), String(lugares));
+    assert.deepEqual([...lugares].sort((a, b) => a - b), lugares);
+    const [, args] = /nova := public\.registrar_solicitacao\(([^;]*)\);/.exec(corpo);
+    assert.deepEqual(args.split(/,\s*/).map(a => a.trim()), parametros.split(',').slice(0, 16).map(a => a.trim().split(' ')[0]), 'os 16, na ordem');
+  });
+
+  it('a chave repetida é comparada com a conta, o cancelamento, a aprovação e tudo o que o pedido grava', () => {
+    for (const trecho of ['v.usuario is distinct from auth.uid()', 'v.cancelada_em is not null', 'v.data is distinct from p_data', 'v.aluno is distinct from p_aluno', 'v.missao is distinct from p_missao',
+      'v.recurso is distinct from nullif(trim(p_recurso), \'\')', 'v.horario is distinct from p_horario\n', 'v.horario2 is distinct from p_horario2', 'v.missao_do_curso is distinct from p_missao_do_curso',
+      'v.observacao is distinct from nullif(trim(p_observacao), \'\')', 'v.registrado_por is distinct from trim(p_registrado_por)',
+      '(v.aprovada_em is not null) is distinct from (coalesce(p_aprovar, false) or v.excecao)']) assert.ok(corpo.includes(trecho), trecho);
+    // As horas como a de 16 grava (o Ground, sempre GROUND_DURATION_H), calculadas num if antes da comparação (o Supabase CLI
+    // corta o corpo da função num "case ... end" dentro de um if)
+    assert.match(corpo, new RegExp(`if p_missao like 'Ground%' then\\s+horas_gravadas := ${String(GROUND_DURATION_H).replace('.', '\\.')};\\s+else\\s+horas_gravadas := round\\(p_horas, 1\\);\\s+end if;`));
+    assert.match(corpo, /v\.horas is distinct from horas_gravadas/);
+    const recusas = [...corpo.matchAll(/errcode = '(\w+)'(?:, hint = '(\w+)')?/g)].map(([, code, campo]) => `${code} ${campo ?? ''}`.trim());
+    assert.deepEqual(recusas, ['42501', 'PT409 chave']);
+  });
+
+  it('cada caso da chave é uma verificação de agenda-chave.test.sql, e o plano conta todas', () => {
+    const nomes = CASOS_DA_CHAVE.map(c => c.nome);
+    assert.equal(new Set(nomes).size, nomes.length, 'sem nomes repetidos');
+    for (const nome of nomes) assert.ok(!nome.includes("'"), nome);
+    assert.deepEqual(nomes.filter(nome => !TESTE.includes(`'${nome}');`)), []);
+    const verificacoes = [...TESTE.matchAll(/^select (?:is|ok|has_column|col_is_null|col_is_unique|throws_ok)\(/gm)].length;
+    assert.equal(Number(/select plan\((\d+)\);/.exec(TESTE)[1]), verificacoes);
   });
 });
 
