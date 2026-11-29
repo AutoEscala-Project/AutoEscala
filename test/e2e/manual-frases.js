@@ -73,7 +73,7 @@ const NOVAS = {
     'a tela aberta fica em dourado, sublinhada', 'Na Escala, embaixo do topo, a linha segue as etapas do dia', 'Tarefas, no fim da fileira dos cartões',
     'O link Escala abre os Pedidos, com os que aguardam aprovação', 'o X ao lado das setas do mês', 'o botão do calendário, no mesmo lugar, abre de novo', 'Análise'],
   perfis: ['na primeira data que ainda aceita pedidos'],
-  escala: ['Atualizada às', 'Ver todos', 'Compartilhar', 'Por recurso',
+  escala: ['Atualizada às', 'Ver todos', 'Copiar o link', 'Restrições do operador', 'Soltar', 'Por recurso',
     // linha-fix-escala-sem-caixas: os alertas da escala nos avisos da data, no trilho
     'ficam nos avisos da data, no trilho, ao lado do calendário', 'os voos com quem está inativo no cadastro (com Refazer a escala',
     // Os horários fechados nesta data, no alto da Escala (B): o bloco, o aviso do trilho e a pergunta

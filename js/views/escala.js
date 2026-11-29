@@ -324,7 +324,7 @@ function rCompactacao() {
   const dicaDa = id => (S.aprovacao && !isGestor() ? 'criterios-travados' : `criterio-${id}`);
   const grupo = (campo, rotulo, dica, opcoes) => `<span class="flt-rotulo"><span>${rotulo}</span><button type="button" class="dica-btn" data-dica="${dica}" aria-label="O que é ${rotulo}?" aria-expanded="false"></button> <span class="seg" role="group" aria-label="${rotulo}">${opcoes.map(([id, nome]) =>
     `<button type="button" data-criterio="${campo}" data-valor="${id}" data-dica="${dicaDa(id)}" aria-pressed="${criterios[campo] === id}"${criterios[campo] === id ? ' class="on"' : ''}${travado ? ' aria-disabled="true"' : ''}>${esc(nome)}</button>`).join('')}</span></span>`;
-  trocarConteudo($('#criterios'), grupo('buracos', 'Redução de ociosidade', 'buracos', OPCOES_DE_BURACOS) + grupo('horarios', 'Prioridade de horários dos alunos', 'horarios', OPCOES_DE_HORARIOS));
+  trocarConteudo($('#criterios'), grupo('buracos', 'Redução de ociosidade', 'buracos', OPCOES_DE_BURACOS) + grupo('horarios', 'Horários', 'horarios', OPCOES_DE_HORARIOS));
 }
 
 const horasEMinutos = min => duracaoHm(Math.round(min));

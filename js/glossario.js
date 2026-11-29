@@ -79,7 +79,7 @@ const TERMOS = {
     funcionalidade: 'hangar', textoSem: `A compactação fecha primeiro o tempo parado dos aviões e evita as paradas de ${INTERVALO_DO_HANGAR / 60} h ou mais no meio do dia.`
   },
   'criterio-maior': { aba: 'Critérios', termo: 'Maior buraco', texto: 'A compactação fecha primeiro os maiores buracos do dia, de instrutor ou de avião.' },
-  horarios: { aba: 'Critérios', termo: 'Prioridade de horários dos alunos', texto: 'Até onde a compactação pode mudar o horário dos voos: no horário do pedido (o exato do pedido; sem ele, qualquer horário da lista), só entre a 1ª e a 2ª preferência, ou não mudar.' },
+  horarios: { aba: 'Critérios', termo: 'Horários', texto: 'Até onde a compactação pode mudar o horário dos voos: no horário do pedido (o exato do pedido; sem ele, qualquer horário da lista), só entre a 1ª e a 2ª preferência, ou não mudar.' },
   'criterio-disponibilidade': { aba: 'Critérios', termo: 'Na disponibilidade', texto: 'O voo pode mudar para qualquer horário da lista; o pedido com o horário exato fica nele.' },
   'criterio-preferencias': { aba: 'Critérios', termo: 'Só 1ª e 2ª', texto: 'O voo só muda entre a 1ª e a 2ª preferência do aluno.' },
   'criterio-fixos': { aba: 'Critérios', termo: 'Não mudar', texto: 'Os horários ficam onde a escala pôs; só os instrutores podem trocar.' },
