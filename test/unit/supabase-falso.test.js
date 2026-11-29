@@ -278,16 +278,19 @@ describe('Servidor falso dos testes E2E: a aprovação dos pedidos', () => {
     });
   }
 
-  // O atalho de 13 argumentos (as abas abertas antes do passo D1): o pedido do operador nasce aprovado, o da secretaria
-  // aguarda; sem a 2ª preferência e sem a lista de espera
-  it('pela função de 13 argumentos, o pedido do operador nasce aprovado e o da secretaria aguarda', async () => {
+  // Só a função de 16 argumentos (o passo I tirou o atalho de 13: o app de hoje não o chama, e a migração #5 tira as de 10,
+  // 11 e 13 do banco): a chamada com outros nomes não acha nenhuma, e nada é registrado
+  it('a chamada de 13, de 15 ou de 10 argumentos não acha a função, e nada é registrado', async () => {
     const servidor = criarSupabaseFalso();
     const { entrar, rpc } = await conectar(servidor);
-    const { p_horario2, p_aprovar, p_esperar, ...treze } = argumentosDoBanco(pedidoDoPasso({ data: 'aberta' }, 1000));
-    for (const como of ['operador', 'secretaria']) assert.equal((await rpc(await entrar(CONTAS[como]), 'registrar_solicitacao', treze)).status, 200);
-    assert.deepEqual(servidor.solicitacoes.map(s => [s.aprovada_por, s.horario2]), [[CONTAS.operador.nome, null], [null, null]]);
-    const { p_esperar: _, ...quinze } = argumentosDoBanco(pedidoDoPasso({ data: 'aberta' }, 1000));
-    assert.equal((await rpc(await entrar(CONTAS.operador), 'registrar_solicitacao', quinze)).status, 404);
+    const todos = argumentosDoBanco(pedidoDoPasso({ data: 'aberta' }, 1000));
+    const { p_horario2, p_aprovar, p_esperar, ...treze } = todos;
+    const { p_esperar: _, ...quinze } = todos;
+    const { p_recurso, p_missao_do_curso, p_confirmar_limite, ...dez } = treze;
+    for (const como of ['operador', 'secretaria']) {
+      for (const args of [treze, quinze, dez]) assert.equal((await rpc(await entrar(CONTAS[como]), 'registrar_solicitacao', args)).status, 404);
+    }
+    assert.deepEqual(servidor.solicitacoes, []);
   });
 });
 
