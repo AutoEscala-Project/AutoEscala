@@ -9,6 +9,7 @@ import { situacaoPorMissao, validarRegistro } from '../resultados.js';
 import { cursosIniciais, gravarCurso, importarProgramas, programaComResultados } from '../programa.js';
 import { GROUND_DURATION_H, DURACAO_MAXIMA_H, MISSOES_LOCAIS, LIMITE_DE_VOOS_LOCAIS } from '../config.js';
 import { duracaoDigitada } from '../rules.js';
+import { recusaDosValores } from '../valor.js';
 
 const CHAVES_LOCAIS = { cadastro: 'acpm4_cadastro', estado: 'acpm3', escala: 'acpm3_res', historico: 'acpm3_audit', bi: 'acpm3_bi' };
 export const CHAVE_LEGADA = 'acpm2';
@@ -35,6 +36,8 @@ const CHAVE_DADOS_PESSOAIS = 'acpm4_dados_pessoais';
 // As colunas da lista dos dados pessoais (as mesmas do modo compartilhado, js/backends/supabase.js)
 const COLUNAS_DA_LISTA = ['nome_completo', 'canac', 'atualizado_em'];
 const CHAVE_RESULTADOS = 'acpm4_resultados';
+// Os valores por hora da Análise (a tabela valores_por_hora do servidor, #116): a lista, na ordem gravada
+const CHAVE_VALORES = 'acpm4_valores';
 // O programa dos cursos (as tabelas dos cursos do servidor): { cursos, alteracoes }, com as últimas 200 alterações
 const CHAVE_CURSOS = 'acpm4_cursos';
 const ALTERACOES_GUARDADAS = 200;
@@ -351,6 +354,26 @@ export const backendLocal = {
     localStorage.setItem(CHAVE_DADOS_PESSOAIS, JSON.stringify(r.tabela));
     const historico = r.descricao ? { id: await this.registrar({ data: data || hojeISO(), tipo: 'mod', descricao: r.descricao }), descricao: r.descricao } : null;
     return { atualizado_em: r.atualizado_em, atualizado_por: autor, historico };
+  },
+
+  // Os valores por hora da Análise neste navegador, só para os testes e a demonstração (a proteção de verdade é a do
+  // servidor: só o Administrador e o Gestor leem, só o Administrador grava). Sem login, quem usa é o Administrador. Como
+  // salvar_valores: a regra da gravação (recusaDosValores, com o código e o campo), tudo ou nada; os ids crescem, e a
+  // lista só cresce
+  async lerValores() {
+    return lerJson(CHAVE_VALORES) || [];
+  },
+
+  async salvarValores(valores, { autor = null, agora = new Date() } = {}) {
+    const recusa = recusaDosValores(valores);
+    if (recusa) throw erroDaAgenda(recusa.code, recusa.mensagem, recusa.campo);
+    const lista = lerJson(CHAVE_VALORES) || [];
+    let id = lista.reduce((maior, v) => Math.max(maior, v.id), 0);
+    for (const v of valores) {
+      lista.push({ id: ++id, tipo: v.tipo, alvo: v.alvo, atividade: v.atividade ?? null, centavos: v.centavos, vale_de: v.vale_de, registrado_em: agora.toISOString(), registrado_por: autor });
+    }
+    localStorage.setItem(CHAVE_VALORES, JSON.stringify(lista));
+    return valores.length;
   },
 
   // Resultados das missões dos cursos neste navegador, com as regras do servidor: só acréscimo; vale o último registro;

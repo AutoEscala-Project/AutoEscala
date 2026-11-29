@@ -13,3 +13,7 @@ export const soPainel = perfil => perfil === 'painel';
 export const veDadosPessoais = perfil => operaEscala(perfil) || perfil === 'secretaria';
 // Quem altera os dados pessoais: quem opera a escala; a secretaria só lê (o servidor confere: grava_dados_pessoais)
 export const editaDadosPessoais = perfil => operaEscala(perfil);
+// O dinheiro da Análise (o issue #116, com a funcionalidade 'valores'): o Administrador e o Gestor veem; só o Administrador
+// digita os valores por hora. O Operador e a Secretaria, nunca (o servidor confere: le_valores e salvar_valores)
+export const veValores = perfil => perfil === 'administrador' || perfil === 'gestor';
+export const gravaValores = perfil => perfil === 'administrador';

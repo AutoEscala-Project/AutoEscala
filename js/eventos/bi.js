@@ -16,13 +16,15 @@ import { rBI } from '../views/bi.js';
 import { registrarDesenho } from '../redesenho.js';
 import { registrarTela } from '../views/telas.js';
 import { inativo } from '../inativos.js';
+import { aoMostrarValores } from './valores.js';
 
 // O desenho do BI (js/redesenho.js): a escala refeita entra no BI da data
 registrarDesenho('bi', rBI, { em: ['escala'], ordem: 90 });
 // A data base do BI volta para a data aberta a cada troca de data
 registrarDesenho('bi-data', () => { $('#bi-dt').value = DATA; }, { em: ['data-aberta'], ordem: 2 });
-// Aberto (também de novo, pelo link dele), o BI é desenhado e lido outra vez
-registrarTela('analise', { aoMostrar: () => { rBI(); carregarBI(); } });
+// Aberto (também de novo, pelo link dele), o BI é desenhado e lido outra vez; com a funcionalidade 'valores', o dinheiro
+// também (js/eventos/valores.js: só para quem o vê)
+registrarTela('analise', { aoMostrar: () => { rBI(); carregarBI(); aoMostrarValores(); } });
 
 $('#bi-dt').onchange = () => carregarBI();
 $('#bi-flt-eq').onchange = () => rBI();
