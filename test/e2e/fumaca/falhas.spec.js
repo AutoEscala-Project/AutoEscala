@@ -1,0 +1,174 @@
+// Fumaça (C13, C14): o servidor que recusa ou cai no meio do dia, e a página recarregada no meio de uma edição. Cada chamada
+// dos pedidos (registrar, aprovar todos, cancelar) que falha diz ao operador e não grava nada pela metade; o segundo clique
+// grava uma vez só. A resposta que se perde depois de o servidor gravar o pedido não o duplica no segundo clique. A
+// aprovação da data recusada pelo servidor não fica gravada (na tela, até recarregar, ela fica como feita: um test.fixme);
+// a mudança de status sem conexão espera e é gravada uma vez, com uma entrada no Histórico, quando a conexão volta. O
+// editor do voo fechado por um recarregamento não muda nada; a página com uma gravação esperando pede confirmação antes de
+// fechar
+import {
+  test, expect, irPara, registrarPedido, botaoDosPedidos, escolherPedido, campoDaAgenda, enviarDaAgenda, confirmar, atualizarAEscala, abrirEscala, aprovar,
+  botaoAprovar, botaoReabrir, editarPelaLista, appPronto, refazer
+} from '../fixtures.js';
+import { avisosDoApp, lerVoos, mudarStatus, campoDoEditor, avisoDoConflito, textoDoConflito } from '../telas/operacao.js';
+import { DIA, CONTAS, mundo, pedido, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, fonteLocal, abrirLocal, comHistorico, conferirInvariantes } from './mundo.js';
+
+test.describe.configure({ timeout: 60_000 });
+
+const doAluno = (servidor, aluno) => servidor.solicitacoes.filter(p => p.aluno === aluno && !p.cancelada_em);
+
+test('(C13) os pedidos com o servidor fora do ar: registrar, "Aprovar todos" e cancelar dizem que não deu e não gravam nada; o segundo clique grava uma vez', async ({ browser }) => {
+  // 14 aprovados e dez que aguardam (Aluno 1020 a 1029)
+  const servidor = servidorDoMundo({ estado: mundo(), solicitacoes: [...pedidosDoDia(14), ...Array.from({ length: 10 }, (_, i) => pedido(100 + i, 1020 + i, { horario: '06:30', aprovado: false, missao: 'Simulador', recurso: 'Sim. Mono', horas: 2 }))] });
+  const fonte = fonteDoServidor(servidor);
+  const operador = await abrirConta(browser, servidor, CONTAS.operador, { statusEsperados: [503] });
+  const o = operador.page;
+  await comHistorico(fonte, () => atualizarAEscala(o));
+  await irPara(o, 'age');
+
+  // Registrar: o servidor fora do ar; nada gravado, e o formulário diz; o segundo clique registra um
+  servidor.falhar('/rpc/registrar_solicitacao');
+  await registrarPedido(o, { aluno: 'Aluno 1030', horario: '12:40', por: 'Coordenação' });
+  await expect(campoDaAgenda(o, 'erro')).toContainText('Não foi possível registrar o pedido. Verifique a conexão e tente de novo.');
+  expect(doAluno(servidor, 1030)).toEqual([]);
+  await comHistorico(fonte, () => enviarDaAgenda(o).click());
+  await expect(avisosDoApp(o)).toContainText(/Pedido registrado e aprovado: Aluno 1030 na escala/);
+  expect(doAluno(servidor, 1030)).toHaveLength(1);
+
+  // "Aprovar todos" (os dez que aguardam): fora do ar, nenhum aprovado; de novo, os dez, cada um com a entrada no Histórico
+  servidor.falhar('/rpc/aprovar_solicitacoes');
+  await botaoDosPedidos(o, 'aprovar-todos').click();
+  await expect(avisosDoApp(o)).toContainText('Não foi possível aprovar. Verifique a conexão e tente de novo.');
+  expect(servidor.solicitacoes.filter(p => p.id >= 100 && p.id < 110 && p.aprovada_em)).toEqual([]);
+  await comHistorico(fonte, () => botaoDosPedidos(o, 'aprovar-todos').click());
+  await expect.poll(() => servidor.solicitacoes.filter(p => p.id >= 100 && p.id < 110 && p.aprovada_em).length).toBe(10);
+
+  // Cancelar: fora do ar, o pedido continua; de novo, cancelado uma vez
+  await campoDaAgenda(o, 'por').fill('Coordenação');
+  await escolherPedido(o, 1);
+  servidor.falhar('/rpc/cancelar_solicitacao');
+  await confirmar(o, '#det-age-cancelar');
+  await expect(avisosDoApp(o)).toContainText('Não foi possível cancelar o pedido. Verifique a conexão e tente de novo.');
+  expect(servidor.solicitacoes.find(p => p.id === 1).cancelada_em).toBeNull();
+  await comHistorico(fonte, () => confirmar(o, '#det-age-cancelar'));
+  await expect(avisosDoApp(o)).toContainText('Pedido cancelado.');
+  expect(servidor.requisicoes.filter(r => r.funcao === 'cancelar_solicitacao' && r.status === 204)).toHaveLength(1);
+  await conferirInvariantes(o, fonte);
+  await fecharContas(operador);
+});
+
+// D5: registrar_solicitacao não tem chave de idempotência, e o formulário não confere se o aluno já tem o mesmo pedido na
+// data: o servidor grava, a resposta se perde (a conexão cai), a página diz "Não foi possível registrar o pedido", e o
+// segundo clique grava outro igual
+test.fixme('(C13) a resposta perdida do registro: o servidor grava o pedido, a página diz que não deu, e o segundo clique registra o mesmo pedido de novo (dois pedidos iguais do aluno na data)', async ({ browser }) => {
+  const servidor = servidorDoMundo({ estado: mundo(), solicitacoes: pedidosDoDia(14) });
+  const operador = await abrirConta(browser, servidor, CONTAS.operador);
+  const o = operador.page;
+  await atualizarAEscala(o);
+  await irPara(o, 'age');
+  servidor.perderRespostas('registrar_solicitacao');
+  await registrarPedido(o, { aluno: 'Aluno 1031', horario: '14:30', por: 'Coordenação' });
+  await expect(campoDaAgenda(o, 'erro')).toContainText('Não foi possível registrar o pedido');
+  expect(doAluno(servidor, 1031)).toHaveLength(1);
+  await enviarDaAgenda(o).click();
+  // (a página responde: o aviso do registro, ou o do formulário, com o nome do aluno)
+  await expect(avisosDoApp(o).or(campoDaAgenda(o, 'erro')).filter({ hasText: 'Aluno 1031' }).first()).toBeVisible();
+  expect(doAluno(servidor, 1031), 'o segundo clique não duplica o pedido').toHaveLength(1);
+  await fecharContas(operador);
+});
+
+test('(C13) a aprovação da data recusada pelo servidor não fica gravada: o aviso diz, e recarregada, a data não está aprovada; a mudança de status sem conexão espera e é gravada uma vez, com uma entrada no Histórico', async ({ browser }) => {
+  const servidor = servidorDoMundo({ estado: mundo(), solicitacoes: pedidosDoDia(18) });
+  const fonte = fonteDoServidor(servidor);
+  const operador = await abrirConta(browser, servidor, CONTAS.operador, { statusEsperados: [400], ignorar: [/ERR_INTERNET_DISCONNECTED/] });
+  const o = operador.page;
+  await comHistorico(fonte, () => atualizarAEscala(o));
+  await abrirEscala(o);
+  const historico = servidor.historico.length;
+
+  // A aprovação recusada (400): o aviso diz que não foi gravada; o servidor e o Histórico não a têm; recarregada, a data
+  // não está aprovada, e a aprovação de novo vale
+  servidor.falharGravacoes(1, 400);
+  await aprovar(o);
+  await expect(avisoDoConflito(o)).toBeVisible();
+  await expect(textoDoConflito(o)).toContainText(/não foi gravada|não foi possível gravar|recusou/i);
+  expect((await fonte.dia()).aprovacao).toBeNull();
+  await expect.poll(() => servidor.historico.length).toBe(historico);
+  await o.reload();
+  await appPronto(o);
+  await abrirEscala(o);
+  await expect(botaoAprovar(o)).toBeVisible();
+  await comHistorico(fonte, () => aprovar(o), { entradas: 1 });
+  await expect.poll(async () => (await fonte.dia()).aprovacao?.por).toBe('Operador de Teste');
+
+  // Sem conexão: o status espera (o aviso conta), e volta a conexão, é gravado uma vez, com uma entrada no Histórico
+  const voo = (await lerVoos(o))[0];
+  const antes = servidor.historico.length;
+  servidor.desconectar();
+  await operador.context.setOffline(true);
+  await mudarStatus(o, voo.aluno, 'Em Voo');
+  await expect(textoDoConflito(o)).toContainText('Sem conexão com o servidor: 1 alteração esperando para ser gravada.');
+  servidor.reconectar();
+  await operador.context.setOffline(false);
+  await expect(avisoDoConflito(o)).toBeHidden();
+  await expect.poll(async () => (await fonte.dia()).fStatus[voo.fKey]).toBe('Em Voo');
+  await expect.poll(() => servidor.historico.length).toBe(antes + 1);
+  expect(servidor.historico.at(-1).descricao).toContain(`Status de ${voo.aluno}`);
+  await conferirInvariantes(o, fonte);
+  await fecharContas(operador);
+});
+
+// A gravação recusada (o 400 de salvar_dia) deixa a tela como estava depois do clique até recarregar: o aviso do alto diz
+// que a aprovação não foi gravada, mas a Escala mostra "Reabrir a escala" no lugar de "Aprovar" e os voos com o pino, como
+// se a data estivesse aprovada. Se a tela deve voltar ao que está gravado é a pergunta para o Pedro (o mesmo jeito vale
+// para toda gravação recusada: a tela fica como estava, só para consulta, até recarregar)
+test.fixme('(C13) a aprovação recusada pelo servidor continua na tela como feita até recarregar: "Reabrir a escala" e os pinos, com o aviso de que não foi gravada', async ({ browser }) => {
+  const servidor = servidorDoMundo({ estado: mundo(), solicitacoes: pedidosDoDia(18) });
+  const operador = await abrirConta(browser, servidor, CONTAS.operador, { statusEsperados: [400] });
+  const o = operador.page;
+  await atualizarAEscala(o);
+  await abrirEscala(o);
+  servidor.falharGravacoes(1, 400);
+  await aprovar(o);
+  await expect(textoDoConflito(o)).toContainText(/não foi gravada|não foi possível gravar|recusou/i);
+  expect((servidor.dias.get(DIA).conteudo || {}).aprovacao ?? null).toBeNull();
+  await expect(botaoAprovar(o), 'a data não aprovada: o "Aprovar" de volta').toBeVisible();
+  await expect(botaoReabrir(o)).toBeHidden();
+  expect((await lerVoos(o)).filter(v => v.fixo), 'nenhum voo com o pino da aprovação').toEqual([]);
+  await fecharContas(operador);
+});
+
+test('(C14) recarregar a página no meio de uma edição: o editor do voo aberto e mudado, sem salvar, não muda nada; com uma gravação esperando, fechar a página pede confirmação', async ({ page, browser }) => {
+  // O editor aberto e mudado, sem salvar, e a página recarregada: o voo e o dia gravado como estavam
+  await abrirLocal(page, { estado: mundo(), agenda: pedidosDoDia(16) });
+  const fonte = fonteLocal(page);
+  await atualizarAEscala(page);
+  await abrirEscala(page);
+  const antes = { voos: await lerVoos(page), dia: await fonte.dia(), historico: await fonte.historico() };
+  await editarPelaLista(page, antes.voos[0].fKey);
+  await campoDoEditor(page, 'horario').selectOption({ index: 1 });
+  await page.reload();
+  await appPronto(page);
+  await abrirEscala(page);
+  expect(await lerVoos(page)).toEqual(antes.voos);
+  expect(await fonte.dia()).toEqual(antes.dia);
+  expect(await fonte.historico()).toBe(antes.historico);
+
+  // No modo compartilhado, com a gravação segura no servidor: fechar a página pede confirmação; quem desiste continua, e a
+  // gravação termina
+  const servidor = servidorDoMundo({ estado: mundo(), solicitacoes: pedidosDoDia(16) });
+  const operador = await abrirConta(browser, servidor, CONTAS.operador);
+  const o = operador.page;
+  await atualizarAEscala(o);
+  await abrirEscala(o);
+  const voo = (await lerVoos(o))[0];
+  const liberar = servidor.segurar('/rpc/salvar_dia');
+  await mudarStatus(o, voo.aluno, 'Em Voo');
+  await refazer(o);
+  const dialogo = o.waitForEvent('dialog', { timeout: 5000 }).then(async d => { const tipo = d.type(); await d.dismiss(); return tipo; });
+  await o.close({ runBeforeUnload: true });
+  expect(await dialogo, 'fechar com a gravação esperando pede confirmação').toBe('beforeunload');
+  expect(o.isClosed()).toBe(false);
+  liberar();
+  await expect.poll(async () => (servidor.dias.get(DIA).conteudo.fStatus || {})[voo.fKey]).toBe('Em Voo');
+  await fecharContas(operador);
+});

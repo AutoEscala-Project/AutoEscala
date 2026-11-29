@@ -61,7 +61,9 @@ npm run test:e2e       # aplicação no navegador (Playwright)
 
 - Quanto leva: `CI=1 npm test` leva uns 4 minutos num Mac de 10 núcleos (medido em 24/11/2026: o lint em segundos, os
   unitários em uns 5 s, os 578 testes E2E em 3,6 min, 6 deles pulados sem as senhas do site publicado). No CI, o E2E
-  roda em duas partes paralelas (`npx playwright test --shard=1/2` e `2/2`), cada uma com 15 minutos.
+  roda em duas partes paralelas (`npx playwright test --project=chromium --shard=1/2` e `2/2`), cada uma com 15 minutos,
+  e os testes de fumaça (`test/e2e/fumaca/`, o projeto `fumaca`: um dia de operação inteiro em cada teste) num job ao
+  lado (`npx playwright test --project=fumaca`); sem `--project`, rodam os dois.
 - Os testes E2E sobem o próprio servidor na porta seguinte à da pasta (com `PORT`, na seguinte a ela;
   `playwright.config.js`), sem reaproveitar um servidor que já esteja rodando: uma porta ocupada é erro ("is already
   used"), nunca os arquivos de outra pasta.
@@ -473,7 +475,7 @@ Alterações entram por branch + pull request. O GitHub Actions (`.github/workfl
 todo PR e em cada push no `main` e no `previa`; um push num branch sem PR não roda nada (o PR roda), e um commit novo no
 mesmo PR cancela os testes do anterior; os pushes num mesmo branch rodam um de cada vez, na ordem. Um PR com conflito
 com a base não roda os testes (o GitHub não monta o merge): resolva o conflito primeiro. O lint e os unitários rodam
-num job, o E2E em duas partes paralelas (`--shard`). Ao entrar no `main` (ou no `previa`) com os testes verdes, a nova
+num job, o E2E em duas partes paralelas (`--shard`) e os testes de fumaça num job deles. Ao entrar no `main` (ou no `previa`) com os testes verdes, a nova
 versão vai para o ar (veja "Publicação"; no fork, o `main` é servido pelo GitHub Pages).
 
 ## Publicação

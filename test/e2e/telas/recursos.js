@@ -71,6 +71,15 @@ export async function marcarAtributo(page, reg, atributo, marcar) {
   await abrirRecurso(page, reg);
   await page.locator(`#det-rec input[data-a="atributo"][data-r="${reg}"][data-atributo="${atributo}"]`).setChecked(marcar);
 }
+// "Revisão feita" no detalhe do avião (o botão armado: "Confirmar revisão" e o segundo clique): as horas disponíveis voltam
+// para 50
+export async function revisaoFeita(page, reg) {
+  await abrirRecurso(page, reg);
+  const botao = page.locator(`#det-rec [data-act="revisao"][data-id="${reg}"]`);
+  await botao.click();
+  await expect(botao).toHaveText('Confirmar revisão');
+  await botao.click();
+}
 export async function retirarRecurso(page, reg) {
   await abrirRecurso(page, reg);
   await confirmar(page, '#det-rec-retirar');
