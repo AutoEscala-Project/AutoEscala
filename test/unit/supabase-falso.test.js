@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { criarSupabaseFalso, documentosAtuais, documentosFase3, CONTAS, URL_TESTE } from '../e2e/supabase-falso.js';
 import { CASOS_DO_PROGRAMA, PROGRAMA } from '../helpers/casos-do-programa.js';
-import { CASOS_DA_AGENDA, CURSO_DOS_CASOS, DATA_DOS_CASOS, pedidoDosCasos, localDosCasos, argumentosDoBanco, guardadoDoCaso } from '../helpers/casos-da-agenda.js';
+import { CASOS_DA_AGENDA, CASOS_DA_CHAVE, CURSO_DOS_CASOS, DATA_DOS_CASOS, pedidoDaChave, pedidoDosCasos, localDosCasos, argumentosDoBanco, guardadoDoCaso } from '../helpers/casos-da-agenda.js';
 import { CASOS_DAS_SOLICITACOES, DATAS_DOS_CASOS, ID_QUE_NAO_EXISTE, linhaDoCaso, pedidoDoPasso, situacaoDoCaso } from '../helpers/casos-das-solicitacoes.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 import { CASOS_DOS_DADOS_PESSOAIS, QUEM_GRAVA_OS_DADOS_PESSOAIS, CADASTRO_DOS_CASOS, ALUNO_DOS_CASOS, VERSAO_DOS_CASOS, tabelaDoCaso, versaoLidaDoCaso } from '../helpers/casos-dos-dados-pessoais.js';
@@ -283,11 +283,50 @@ describe('Servidor falso dos testes E2E: a aprovação dos pedidos', () => {
   it('pela função de 13 argumentos, o pedido do operador nasce aprovado e o da secretaria aguarda', async () => {
     const servidor = criarSupabaseFalso();
     const { entrar, rpc } = await conectar(servidor);
-    const { p_horario2, p_aprovar, p_esperar, ...treze } = argumentosDoBanco(pedidoDoPasso({ data: 'aberta' }, 1000));
+    const { p_horario2, p_aprovar, p_esperar, p_chave, ...treze } = argumentosDoBanco(pedidoDoPasso({ data: 'aberta' }, 1000));
     for (const como of ['operador', 'secretaria']) assert.equal((await rpc(await entrar(CONTAS[como]), 'registrar_solicitacao', treze)).status, 200);
     assert.deepEqual(servidor.solicitacoes.map(s => [s.aprovada_por, s.horario2]), [[CONTAS.operador.nome, null], [null, null]]);
-    const { p_esperar: _, ...quinze } = argumentosDoBanco(pedidoDoPasso({ data: 'aberta' }, 1000));
+    const { p_esperar: _, p_chave: __, ...quinze } = argumentosDoBanco(pedidoDoPasso({ data: 'aberta' }, 1000));
     assert.equal((await rpc(await entrar(CONTAS.operador), 'registrar_solicitacao', quinze)).status, 404);
+  });
+});
+
+// Os casos da chave do registro, cada passo pela conta dele
+describe('Servidor falso dos testes E2E: a chave do registro', () => {
+  for (const caso of CASOS_DA_CHAVE) {
+    it(caso.nome, async () => {
+      const servidor = criarSupabaseFalso({ cursos: [...cursosIniciais(), CURSO_DOS_CASOS] });
+      const { entrar, rpc } = await conectar(servidor);
+      const tokens = {}, ids = [];
+      for (const passo of caso.passos) {
+        const como = passo.como || 'secretaria';
+        const token = tokens[como] ??= await entrar(CONTAS[como]);
+        const r = passo.aprovar ? await rpc(token, 'aprovar_solicitacoes', { p_ids: [ids[passo.aprovar - 1]] })
+          : passo.retirar ? await rpc(token, 'retirar_aprovacao_da_solicitacao', { p_id: ids[passo.retirar - 1] })
+            : passo.cancelar ? await rpc(token, 'cancelar_solicitacao', { p_id: ids[passo.cancelar - 1], p_cancelada_por: 'Maria' })
+              : await rpc(token, 'registrar_solicitacao', argumentosDoBanco(pedidoDaChave(passo)));
+        if (passo.erro) {
+          assert.deepEqual([r.status, r.corpo.code, r.corpo.hint ?? null], [STATUS[passo.erro.code], passo.erro.code, passo.erro.campo], JSON.stringify(passo));
+          continue;
+        }
+        assert.ok(r.status === 200 || r.status === 204, `${r.status} ${JSON.stringify(r.corpo)}`);
+        if (!passo.devolve) continue;
+        if (!ids.includes(r.corpo)) ids.push(r.corpo);
+        assert.equal(ids.indexOf(r.corpo) + 1, passo.devolve, JSON.stringify(passo));
+      }
+      assert.equal(servidor.solicitacoes.length, caso.total);
+    });
+  }
+
+  // As abas abertas do app de antes (a função de 16 argumentos) continuam registrando, sem a chave
+  it('pela função de 16 argumentos, o pedido é registrado sem a chave', async () => {
+    const servidor = criarSupabaseFalso();
+    const { entrar, rpc } = await conectar(servidor);
+    const { p_chave, ...dezesseis } = argumentosDoBanco(pedidoDaChave({ chave: 'A' }));
+    const token = await entrar(CONTAS.secretaria);
+    for (let n = 0; n < 2; n++) assert.equal((await rpc(token, 'registrar_solicitacao', dezesseis)).status, 200);
+    assert.equal((await rpc(token, 'registrar_solicitacao', { ...dezesseis, p_chave })).status, 200);
+    assert.deepEqual(servidor.solicitacoes.map(s => s.chave_do_registro), [null, null, p_chave]);
   });
 });
 

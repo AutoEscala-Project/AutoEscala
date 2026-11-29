@@ -2,7 +2,7 @@
 // Operador usa a exceção da coordenação e o Gestor só consulta. O servidor falso aplica o mesmo prazo do banco.
 import { test, expect, entrar, preencherLogin, irPara, abrirMenuDaConta, AMANHA, URL_APP, botaoDaAba, campoDaAgenda, dataAberta, diaSeguinte, escolherNoCalendario, registrarPedido, contagemDoDia, prepararContexto, vigiarErros, atualizarAEscala, botaoAtualizarAEscala, avisoDoProcessamento, situacaoNoProcessamento, rotuloDaData, rotulosDasAbas,
   missaoDoCursoNaAgenda, enviarDaAgenda, estadoDoFormulario, linhasDosPedidos, linhaDaLista, grupoDosPedidos, aprovarNaLinha, botaoDosPedidos, escolherPedido, campoDoDetalhe,
-  acaoDoPedido, detalheDoPedido, avisoDosPedidos, abrirHistorico, abrirOTrilho, diaDoCalendario, aguardandoEmOutrasDatas, appPronto, AGORA } from './fixtures.js';
+  acaoDoPedido, botaoDoFormulario, detalheDoPedido, avisoDosPedidos, abrirHistorico, abrirOTrilho, diaDoCalendario, aguardandoEmOutrasDatas, appPronto, AGORA } from './fixtures.js';
 import { instalarSupabaseFalso, criarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { semAprovarNaDataAberta, semAprovarEmOutraData, SABADO_AO_MEIO_DIA } from './telas/pedido-sem-aprovar.js';
 import { estadoSintetico } from '../helpers/estado.js';
@@ -513,15 +513,19 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     await enviarDaAgenda(page).click();
     await expect(page.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: Aluno 1001/);
     expect(doAluno()).toHaveLength(2);
+    // A chave é do envio (#125): o mesmo pedido, confirmado, é mais um, com outra
+    const chaves = doAluno().map(p => p.chave_do_registro);
+    for (const chave of chaves) expect(chave).toMatch(/^[0-9a-f-]{36}$/);
+    expect(new Set(chaves).size).toBe(2);
     expect(erros).toEqual([]);
     await contexto.close();
   });
 
   // D5, revisão: a lista dos pedidos da data que esta aba tem pode ser de antes (a vigia lê a cada minuto). O mesmo pedido,
   // registrado por outra aba (a mesma conta, a mesma pessoa) antes do clique e que esta aba não leu, não é o pedido sem
-  // resposta: registrado antes do clique (pelo relógio do servidor), ele pode ser de antes, e o app não diz que registrou;
-  // o aviso pede para conferir a lista, que é lida de novo
-  test('a resposta perdida depois do mesmo pedido de outra aba, que esta não leu: o app não diz que registrou e pede para conferir a lista', async ({ browser }) => {
+  // resposta: ele tem outra chave (#125). O app não diz que registrou, a lista é lida de novo, e o clique seguinte diz que o
+  // mesmo pedido já está na data
+  test('a resposta perdida depois do mesmo pedido de outra aba, que esta não leu: o app não diz que registrou, e o clique seguinte pede a confirmação', async ({ browser }) => {
     const contexto = await browser.newContext({ baseURL: test.info().project.use.baseURL, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
     await prepararContexto(contexto);
     const servidor = await instalarSupabaseFalso(contexto, comAlunos());
@@ -547,14 +551,101 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     servidor.acertarRelogio(depois);
     await page.route('**/rest/v1/rpc/registrar_solicitacao', rota => rota.abort('connectionreset'));
     await registrarPedido(page, { aluno: 'Aluno 1001', horario: '14:30', por: 'Coordenação' });
-    await expect(campoDaAgenda(page, 'erro')).toHaveText('Sem resposta do servidor: não se sabe se o pedido foi registrado. Verifique a conexão e confira a lista de pedidos antes de registrar de novo.');
+    await expect(campoDaAgenda(page, 'erro')).toHaveText('Não foi possível registrar o pedido. Verifique a conexão e tente de novo.');
     await expect(page.locator('#toast-box')).not.toContainText('o pedido foi registrado');
     expect(doAluno()).toHaveLength(1);
     // A lista, lida de novo, mostra o pedido da outra aba
     await expect(linhaDaLista(page, doAluno()[0].id)).toBeVisible();
+    await page.unroute('**/rest/v1/rpc/registrar_solicitacao');
+    await enviarDaAgenda(page).click();
+    await expect(campoDaAgenda(page, 'erro')).toContainText('Aluno 1001 já tem este mesmo pedido em 11/11');
+    expect(doAluno()).toHaveLength(1);
     expect(erros).toEqual([]);
     expect(errosDaOutra).toEqual([]);
     await contexto.close();
+  });
+
+  // #125: sem resposta, e a releitura também falha: não se sabe. A nova tentativa do mesmo pedido leva a mesma chave, e o
+  // servidor devolve o que já registrou, mesmo com a lista mostrando o pedido (é o dela, e não "mais um voo igual")
+  async function registroSemSaber(browser) {
+    const contexto = await browser.newContext({ baseURL: test.info().project.use.baseURL, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
+    await prepararContexto(contexto);
+    const servidor = await instalarSupabaseFalso(contexto, comAlunos());
+    const page = await contexto.newPage();
+    const erros = vigiarErros(page, { statusEsperados: [409], ignorar: [/ERR_CONNECTION_RESET/, /Failed to fetch/] });
+    const chaves = [];
+    page.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/rpc/registrar_solicitacao')) chaves.push(r.postDataJSON().p_chave); });
+    await entrar(page, CONTAS.operador);
+    await irPara(page, 'age');
+    await expect(linhasDosPedidos(page)).toHaveCount(0);
+    await page.route('**/rest/v1/solicitacoes*', rota => rota.abort('connectionreset'));
+    servidor.perderRespostas('registrar_solicitacao');
+    await registrarPedido(page, { aluno: 'Aluno 1001', horario: '14:30', por: 'Coordenação' });
+    await expect(campoDaAgenda(page, 'erro')).toContainText('Sem resposta do servidor: não se sabe se o pedido foi registrado.');
+    await page.unroute('**/rest/v1/solicitacoes*');
+    const doAluno = () => servidor.solicitacoes.filter(p => p.aluno === 1001);
+    expect(doAluno()).toHaveLength(1);
+    const fim = async () => { expect(erros).toEqual([]); await contexto.close(); };
+    return { page, chaves, doAluno, fim };
+  }
+
+  for (const lida of [false, true]) {
+    test(`a nova tentativa do registro sem resposta leva a mesma chave: um pedido só${lida ? ', com a lista já lida de novo' : ''}`, async ({ browser }) => {
+      const { page, chaves, doAluno, fim } = await registroSemSaber(browser);
+      if (lida) {
+        await page.evaluate(() => window.dispatchEvent(new Event('online')));
+        await expect(linhaDaLista(page, doAluno()[0].id)).toBeVisible();
+      }
+      await enviarDaAgenda(page).click();
+      await expect(page.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: Aluno 1001/);
+      await expect(campoDaAgenda(page, 'erro')).toHaveText('');
+      expect(doAluno()).toHaveLength(1);
+      expect(chaves).toHaveLength(2);
+      expect(chaves[0]).toMatch(/^[0-9a-f-]{36}$/);
+      expect(chaves[1]).toBe(chaves[0]);
+      await fim();
+    });
+  }
+
+  const MUDOU = 'Este pedido já foi registrado e mudou depois (ou foi cancelado)';
+  test('a nova tentativa depois de o pedido ser cancelado em outro computador: o app diz, não registra outro, e o clique seguinte é outro envio', async ({ browser }) => {
+    const { page, chaves, doAluno, fim } = await registroSemSaber(browser);
+    doAluno()[0].cancelada_em = AGORA;
+    await enviarDaAgenda(page).click();
+    await expect(campoDaAgenda(page, 'erro')).toContainText(MUDOU);
+    expect(doAluno()).toHaveLength(1);
+    expect(chaves[1]).toBe(chaves[0]);
+    await enviarDaAgenda(page).click();
+    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: Aluno 1001/);
+    expect(doAluno()).toHaveLength(2);
+    expect(chaves[2]).not.toBe(chaves[0]);
+    await fim();
+  });
+
+  test('"Registrar sem aprovar" depois do "Registrar e aprovar" sem resposta: o app não diz que aguarda nem registra outro', async ({ browser }) => {
+    const { page, chaves, doAluno, fim } = await registroSemSaber(browser);
+    await botaoDoFormulario(page, 'sem-aprovar').click();
+    await expect(campoDaAgenda(page, 'erro')).toContainText(MUDOU);
+    expect(doAluno()).toHaveLength(1);
+    expect(chaves[1]).toBe(chaves[0]);
+    await fim();
+  });
+
+  test('"Registrar de novo…" do pedido sem resposta é outro envio: pede a confirmação e registra mais um', async ({ browser }) => {
+    const { page, chaves, doAluno, fim } = await registroSemSaber(browser);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(linhaDaLista(page, doAluno()[0].id)).toBeVisible();
+    await escolherPedido(page, doAluno()[0].id);
+    await acaoDoPedido(page, 'repetir').click();
+    await campoDaAgenda(page, 'por').fill('Coordenação');
+    await enviarDaAgenda(page).click();
+    await expect(campoDaAgenda(page, 'erro')).toContainText('já tem este mesmo pedido em 11/11');
+    expect(chaves).toHaveLength(1);
+    await enviarDaAgenda(page).click();
+    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: Aluno 1001/);
+    expect(doAluno()).toHaveLength(2);
+    expect(chaves[1]).not.toBe(chaves[0]);
+    await fim();
   });
 
   // "Atualizar a escala" que termina depois de trocar de data não grava nada na data nova
