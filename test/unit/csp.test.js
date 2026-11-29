@@ -1,5 +1,5 @@
-// A política de segurança de conteúdo das duas páginas: só os scripts e os estilos que elas usam e só
-// os servidores do Supabase do app. Sem script embutido na página nem atributo de evento (onclick=...), a política não
+// A política de segurança de conteúdo das três páginas (o app, a TV e a aba da planilha): só os scripts e os estilos que
+// elas usam e só os servidores do Supabase do app. Sem script embutido na página nem atributo de evento (onclick=...), a política não
 // precisa de 'unsafe-inline' nos scripts. Uma biblioteca nova, ou uma versão nova, precisa entrar na política.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { PROJETOS } from '../../js/config-supabase.js';
 
 const ler = caminho => readFileSync(new URL(`../../${caminho}`, import.meta.url), 'utf8');
-const PAGINAS = ['index.html', 'painel.html'];
+const PAGINAS = ['index.html', 'painel.html', 'planilha.html'];
+// A aba da planilha (planilha.html) não carrega biblioteca de fora: só os módulos do app
+const SEM_BIBLIOTECAS = ['planilha.html'];
 
 function politica(html) {
   const m = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);
@@ -45,7 +47,8 @@ describe('Política de segurança de conteúdo', () => {
       assert.ok(p['script-src'].includes("'self'"));
       assert.ok(!p['script-src'].some(f => f.startsWith("'unsafe")), p['script-src'].join(' '));
       const scripts = externos(html, /<script[^>]* src="([^"]+)"/g);
-      assert.ok(scripts.length > 0);
+      if (SEM_BIBLIOTECAS.includes(pagina)) assert.deepEqual([scripts, p['script-src']], [[], ["'self'"]], 'nenhum script de fora');
+      else assert.ok(scripts.length > 0);
       for (const src of scripts) assert.ok(libera(p['script-src'], src), `script fora da política: ${src}`);
       assert.ok(!/<script(?![^>]*\ssrc=)[^>]*>/.test(html), 'nenhum script embutido');
       for (const css of externos(html, /<link rel="stylesheet" href="([^"]+)"/g)) {
@@ -59,6 +62,13 @@ describe('Política de segurança de conteúdo', () => {
       assert.deepEqual(p['connect-src'].filter(f => f !== "'self'").sort(), Object.values(PROJETOS).map(x => x.url).sort());
     });
   }
+
+  it('planilha.html: o endereço da página (com o link da planilha) não vai para nenhum site (no-referrer), e a página não fala com o CDN', () => {
+    const html = ler('planilha.html');
+    assert.match(html, /<meta name="referrer" content="no-referrer">/);
+    assert.doesNotMatch(html, /cdn\.jsdelivr|cdnjs|supabase-js/);
+    assert.ok(!politica(html)['connect-src'].includes('blob:'), 'nenhum blob: (o arquivo chega por postMessage)');
+  });
 
   it('nenhuma tela usa atributos de evento (onclick=...)', () => {
     const arquivos = [...PAGINAS, ...readdirSync(new URL('../../js/', import.meta.url), { recursive: true })

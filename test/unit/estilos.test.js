@@ -55,7 +55,11 @@ describe('As folhas de estilo', () => {
 
   it('não há folha que nenhuma página carregue', () => {
     const folhas = readdirSync(`${RAIZ}css`).filter(n => n.endsWith('.css')).map(n => n.replace(/\.css$/, '')).sort();
-    assert.deepEqual(folhas, [...DO_APP, 'app'].sort());
+    assert.deepEqual(folhas, [...DO_APP, 'app', 'visualizador'].sort());
+  });
+
+  it('a aba da planilha (planilha.html) carrega a folha da TV (as cinco das duas páginas) e a dela', () => {
+    assert.deepEqual(linksDe(ler('planilha.html')), ['app', 'visualizador']);
   });
 
   it('cada folha começa dizendo o que guarda', () => {
