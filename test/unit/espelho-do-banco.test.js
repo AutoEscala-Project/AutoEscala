@@ -572,9 +572,9 @@ describe('O banco espelha o app: a agenda sem a versão anterior (a migração #
     assert.ok(!comandos.includes('registrar_solicitacao_interna'), 'a interna fica');
   });
 
-  it('o pgTAP chama só a função de 16 argumentos (uma chamada pelos nomes, só para ver que nenhuma outra existe)', () => {
+  it('o pgTAP chama só a de 16 argumentos e a de 17 da chave do registro (#135) (uma chamada pelos nomes, só para ver que nenhuma outra existe)', () => {
     const outras = Object.entries(TESTES).flatMap(([arquivo, texto]) => chamadas(texto)
-      .filter(c => (c.nomes ? !c.depois.includes("'42883'") : c.n !== 16)).map(c => `${arquivo}: ${c.n} argumentos`));
+      .filter(c => (c.nomes ? !c.depois.includes("'42883'") && arquivo !== 'agenda-chave.test.sql' : c.n !== 16 && c.n !== 17)).map(c => `${arquivo}: ${c.n} argumentos`));
     assert.deepEqual(outras, []);
     assert.ok(Object.values(TESTES).some(t => chamadas(t).length > 0), 'a busca acha as chamadas');
     const conversao = Object.entries(TESTES).filter(([, t]) => /aprovar_solicitacoes_de_antes_da_aprovacao\((?:true|false)\)/.test(t)).map(([a]) => a);
@@ -591,7 +591,7 @@ describe('O banco espelha o app: a agenda sem a versão anterior (a migração #
   });
 
   it('o plano de cada pgTAP da agenda conta todas as verificações', () => {
-    const verificacao = /^select (?:is|isnt|ok|results_eq|throws_ok|lives_ok|has_function|hasnt_function|has_column|has_table|col_is_null|is_empty)\(/gm;
+    const verificacao = /^select (?:is|isnt|ok|results_eq|throws_ok|lives_ok|has_function|hasnt_function|has_column|has_table|col_is_null|col_is_unique|is_empty)\(/gm;
     for (const [arquivo, texto] of Object.entries(TESTES).filter(([a]) => a.startsWith('agenda'))) {
       assert.equal(Number(/select plan\((\d+)\);/.exec(texto)[1]), [...texto.matchAll(verificacao)].length, arquivo);
     }
