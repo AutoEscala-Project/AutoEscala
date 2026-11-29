@@ -554,12 +554,6 @@ fecha o intervalo é a trava do formato depois da varredura.
   v1: elas vêm das regras novas (os períodos, as 06:30, a regra do início da faixa, o almoço, a prioridade desligada,
   o fim de dia dos INVAs). Fique por perto quando a escala de terça for montada.
 
-## Se este PR (o Excel na aba nova) chegar à `previa` depois de 30/11
-
-A sexta migração vira um push separado, só dela: a consulta (h) do passo 2, o `--dry-run` do passo 5 com só
-`20261129200000_planilhas_temporarias.sql` na lista, o push do passo 7 e as consultas do bucket no passo 8, antes do
-merge que leva o app novo. Até o push, a v2 abre o Excel sem link.
-
 ## Se algo sair do roteiro
 
 | Onde | O que fazer |
