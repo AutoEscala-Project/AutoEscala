@@ -10,19 +10,24 @@
 // - Os rótulos no formato do modelo: "06:30 às 07:30" na coluna A e, no PA-34, "06:30 ás 07:30" (como o modelo traz). A
 //   linha do almoço do modelo vira a das 11:30 (o almoço é de cada INVA e muda: ROTULO_DO_ALMOCO a traz de volta).
 // - Com menos horários que linhas, as do fim do bloco ficam vazias (sem rótulo e limpas: a operadora escreve nelas à
-//   mão); o bloco sem horário e sem voo diz "FECHADO" na primeira. Com mais horários, as linhas entram no meio da faixa
-//   (inserirLinhas: cópias da linha de cima da última, com a formatação dela), e tudo o que vem abaixo desce.
+//   mão); o bloco sem horário e sem voo diz "FECHADO" na primeira. Se um fechamento da data tirou horários do bloco, a
+//   primeira linha vazia diz quais ("FECHADO 12:40–17:30"), para não parecer uma linha livre. Com mais horários, as linhas
+//   entram no meio da faixa (inserirLinhas: cópias da linha de cima da última, com a formatação dela), e tudo o que vem
+//   abaixo desce.
 // - As faixas do modelo: o C152 (linhas 6 a 12); o C172 (19 a 25, a NOTURNO e o lembrete "DECOLAR ATÉ 17:00"), as
 //   OBSERVAÇÕES e o PA-34 (19 a 27); os simuladores e o Ground, que dividem os rótulos (a união dos horários dos dois), e
 //   o quadro da data. As linhas a mais de uma faixa são as do bloco que mais precisa delas.
-// - O PA-34 começa com os horários do modelo que estão na lista dele e abertos; a decolagem que a tabela não tem fica com
-//   a linha mais próxima sem decolagem (como a operadora faz à mão) e, sem linha livre, ganha uma linha.
+// - O PA-34 começa com os horários abertos da lista dele. Na lista padrão (de 30 em 30 min, 21 horários: mais que as
+//   linhas do modelo), só os nove do modelo; aí a decolagem que a tabela não tem fica com uma linha vazia da faixa e, sem
+//   linha vazia, com a linha mais próxima sem decolagem (como a operadora faz à mão); sem nenhuma, ganha uma linha. A
+//   lista editada (Recursos › Horários) vale inteira, e a decolagem fora dela só soma uma linha.
 //
 // Como a escala cabe no modelo:
 // - O voo vai na linha do horário dele; o atrasado, na última linha que começa até o horário novo, com o horário real ao
 //   lado do nome. O horário real também aparece quando a duração não é a da linha (1 h; o Ground, 1h30).
-// - O voo que passa da linha seguinte repete o aluno e o instrutor nas linhas até o pouso (a planilha é a visão
-//   gráfica do dia para a operadora).
+// - O voo que ainda está no ar na linha seguinte continua nela ("Ana (cont.)" e o instrutor) quando fica nela pelo menos
+//   30 min (ou metade dela, até a outra, se ela for mais curta): a planilha é a visão gráfica do dia, e o nome sem a marca
+//   pareceria um segundo voo. O voo das 13:40 que pousa às 14:40 não aparece de novo na linha das 14:30.
 // - A linha NOTURNO do C172 é a das 17:30: o Noturno vai nela, e o voo do dia que ainda está no ar às 17:30 também
 //   (a linha "DECOLAR ATÉ 17:00" é só o lembrete do horário e fica vazia). O cancelado não entra.
 // - O avião indisponível no dia fica com a matrícula em vermelho; o que para para a revisão de 50 horas fica com
@@ -33,7 +38,7 @@
 // - A linha com mais texto do que as 2 linhas que o modelo comporta fica mais alta (o Excel não aumenta sozinho uma
 //   linha de altura fixa).
 import { GROUND_REG, GROUND_EQ_TYPE } from './config.js';
-import { HORARIO_DO_NOTURNO, horariosDoTipo } from './horarios.js';
+import { HORARIO_DO_NOTURNO, DE_30_EM_30, horariosDoTipo } from './horarios.js';
 import { horarioAberto, fechamentosDoEstado } from './fechamentos.js';
 import { hm } from './format.js';
 import { FROTA_INICIAL } from './frota.js';
@@ -126,19 +131,30 @@ function colunasDoBloco(bloco, recursos, voam) {
   return coluna;
 }
 
-// As linhas do PA-34: o preenchimento (os horários do modelo na lista do PA-34 e abertos na data) e as decolagens da
-// escala. Cada decolagem que o preenchimento não tem fica com a linha mais próxima que não tem decolagem (no empate, a mais
-// cedo); sem linha livre, ganha uma linha nova. Em minutos, em ordem
-export function horariosDoPa34(preenchimento, partidas) {
+// As linhas do PA-34: o preenchimento (os horários abertos na data: na lista padrão, só os do modelo) e as decolagens da
+// escala. Cada decolagem que o preenchimento não tem ganha uma linha enquanto a faixa tem linha vazia (vagas: as linhas
+// que o PA-34 tem sem inserir nenhuma); depois, com trocar (a lista padrão), fica com a linha mais próxima que não tem
+// decolagem (no empate, a mais cedo); sem linha livre, ou sem trocar, ganha uma linha nova. Em minutos, em ordem
+export function horariosDoPa34(preenchimento, partidas, { vagas = preenchimento.length, trocar = true } = {}) {
   const lista = [...preenchimento];
   const ocupadas = new Set(partidas.filter(p => lista.includes(p)));
   for (const p of [...new Set(partidas)].sort((a, b) => a - b).filter(p => !lista.includes(p))) {
-    const livres = lista.map((_, i) => i).filter(i => !ocupadas.has(lista[i]));
+    const livres = trocar && lista.length >= vagas ? lista.map((_, i) => i).filter(i => !ocupadas.has(lista[i])) : [];
     if (livres.length) lista[livres.reduce((melhor, j) => (Math.abs(lista[j] - p) < Math.abs(lista[melhor] - p) ? j : melhor))] = p;
     else lista.push(p);
     ocupadas.add(p);
   }
   return lista.sort((a, b) => a - b);
+}
+
+const mesmaLista = (x, y) => x.length === y.length && x.every((m, i) => m === y[i]);
+
+// Os fechamentos da data que tiraram horários do bloco: os que fecham, para uma das categorias, um horário da lista que
+// não virou linha. [{ de, ate }], em ordem
+function fechadosNoBloco(fechamentos, listas, linhas) {
+  const tiraram = f => listas.some(({ lista, categoria }) => (!f.categorias || f.categorias.includes(categoria))
+    && lista.some(m => m >= f.de && m < f.ate && !linhas.includes(m)));
+  return (fechamentos || []).filter(tiraram).sort((a, b) => a.de - b.de || a.ate - b.ate);
 }
 
 const emOrdem = lista => [...new Set(lista)].sort((a, b) => a - b);
@@ -160,15 +176,26 @@ export function layoutDoDia(voos, frota, { horarios, fechamentos = [] } = {}) {
   const c172 = emOrdem([...abertos('C172', 'C172'), ...decolagens('c172')]).filter(m => m < HORARIO_DO_NOTURNO).slice(0, LIMITE_DE_LINHAS);
   const simGround = emOrdem([...abertos('Sim. Mono', 'sim'), ...decolagens('sim'), ...abertos(GROUND_EQ_TYPE, 'ground'), ...decolagens('ground')])
     .slice(0, LIMITE_DE_LINHAS);
+  // O PA-34: a lista padrão (de 30 em 30 min) fica nos nove horários do modelo; a editada vale inteira
   const listaDoPa34 = horariosDoTipo(horarios, 'PA-34');
-  const preenchimento = PA34_DO_MODELO.filter(m => listaDoPa34.includes(m) && horarioAberto(fechamentos, m, 'PA-34'));
+  const padraoDoPa34 = mesmaLista(listaDoPa34, DE_30_EM_30);
+  const baseDoPa34 = padraoDoPa34 ? PA34_DO_MODELO.filter(m => listaDoPa34.includes(m)) : listaDoPa34;
+  const preenchimento = baseDoPa34.filter(m => horarioAberto(fechamentos, m, 'PA-34'));
   const mais = n => Math.min(LIMITE_DE_LINHAS - LINHAS_DO_MODELO, Math.max(0, n));
-  const pa34Inteiro = horariosDoPa34(preenchimento, decolagens('pa34'));
+  const vagas = LINHAS_DO_PA34 + mais(c172.length - LINHAS_DO_MODELO);
+  const pa34Inteiro = horariosDoPa34(preenchimento, decolagens('pa34'), { vagas, trocar: padraoDoPa34 });
   const n = { c152: mais(c152.length - LINHAS_DO_MODELO), c172: mais(Math.max(c172.length - LINHAS_DO_MODELO, pa34Inteiro.length - LINHAS_DO_PA34)),
     simGround: mais(simGround.length - LINHAS_DO_MODELO) };
   const pa34 = pa34Inteiro.slice(0, LINHAS_DO_PA34 + n.c172);
   const inserir = Object.entries(FAIXAS).filter(([faixa]) => n[faixa] > 0).map(([faixa, { antesDe, copiar }]) => ({ antesDe, copiar, n: n[faixa] }));
-  return { c152, c172, pa34, simGround, inserir };
+  const lista = (tipo, categoria) => ({ lista: horariosDoTipo(horarios, tipo), categoria });
+  const fechados = {
+    c152: fechadosNoBloco(fechamentos, [lista('C152', 'C152')], c152),
+    c172: fechadosNoBloco(fechamentos, [{ ...lista('C172', 'C172'), lista: horariosDoTipo(horarios, 'C172').filter(m => m < HORARIO_DO_NOTURNO) }], c172),
+    pa34: fechadosNoBloco(fechamentos, [{ lista: baseDoPa34, categoria: 'PA-34' }], pa34),
+    simGround: fechadosNoBloco(fechamentos, [lista('Sim. Mono', 'sim'), lista(GROUND_EQ_TYPE, 'ground')], simGround)
+  };
+  return { c152, c172, pa34, simGround, inserir, fechados };
 }
 
 // A linha da planilha montada de uma linha do modelo: desce o que foi inserido antes dela
@@ -181,16 +208,20 @@ function linhasDoBloco(bloco, layout) {
   const horarios = bloco.id === 'c152' ? layout.c152 : bloco.id === 'c172' ? layout.c172 : bloco.id === 'pa34' ? layout.pa34 : layout.simGround;
   const daFaixa = (bloco.id === 'pa34' ? LINHAS_DO_PA34 : LINHAS_DO_MODELO) + (layout.inserir.find(i => i.antesDe === FAIXAS[bloco.faixa].antesDe)?.n || 0);
   const linhas = horarios.map((inicio, i) => ({ linha: primeira + i, inicio }));
-  const noturno = bloco.id === 'c172' ? [{ linha: linhaNaSaida(layout.inserir, NOTURNO), inicio: HORARIO_DO_NOTURNO }] : [];
-  return { linhas: [...linhas, ...noturno], todas: [...Array.from({ length: daFaixa }, (_, i) => primeira + i), ...noturno.map(l => l.linha)], horarios, primeira, daFaixa };
+  const noturno = bloco.id === 'c172' ? [{ linha: linhaNaSaida(layout.inserir, NOTURNO), inicio: HORARIO_DO_NOTURNO, noturno: true }] : [];
+  const fechados = (layout.fechados || {})[bloco.id === 'sim' ? 'simGround' : bloco.id] || [];
+  return { linhas: [...linhas, ...noturno], todas: [...Array.from({ length: daFaixa }, (_, i) => primeira + i), ...noturno.map(l => l.linha)], horarios, primeira, daFaixa, fechados };
 }
 
 // O rótulo de uma linha no formato do modelo ("06:30 às 07:30"; no PA-34, "06:30 ás 07:30"); a linha sem horário fica
-// vazia, e a primeira do bloco sem nenhum horário, "FECHADO"
-function rotulosDaFaixa({ horarios, primeira, daFaixa }, pa34) {
+// vazia, a primeira do bloco sem nenhum horário diz "FECHADO", e a primeira vazia depois dos horários, os fechamentos que
+// tiraram horários do bloco ("FECHADO 12:40–17:30")
+const AVISO_DE_FECHADO = /^FECHADO /;
+function rotulosDaFaixa({ horarios, primeira, daFaixa, fechados }, pa34) {
   return Array.from({ length: daFaixa }, (_, i) => {
     const m = horarios[i];
-    if (m === undefined) return [primeira + i, i === 0 && !horarios.length ? 'FECHADO' : ''];
+    if (m === undefined && !horarios.length) return [primeira + i, i === 0 ? 'FECHADO' : ''];
+    if (m === undefined) return [primeira + i, i === horarios.length && fechados.length ? `FECHADO ${fechados.map(f => `${hm(f.de)}–${hm(f.ate)}`).join(', ')}` : ''];
     if (!pa34 && m === ALMOCO && ROTULO_DO_ALMOCO) return [primeira + i, ROTULO_DO_ALMOCO];
     return [primeira + i, `${hm(m)} ${pa34 ? 'ás' : 'às'} ${hm(m + 60)}`];
   });
@@ -214,6 +245,17 @@ export function linhasDoTexto(texto, largura) {
     }
     return total + linhas;
   }, 0);
+}
+
+// O voo que pousa em b continua na linha j (depois da dele): a NOTURNO, se ele ainda está no ar às 17:30; as outras, se
+// ele fica nela pelo menos 30 min, ou metade dela (até a linha seguinte; a última vale 1 h), se ela for mais curta
+const NA_LINHA_SEGUINTE = 30;
+function continuaNaLinha(linhasDoBloco, j, b) {
+  const l = linhasDoBloco[j];
+  if (l.inicio >= b) return false;
+  if (l.noturno) return true;
+  const ate = j + 1 < linhasDoBloco.length ? linhasDoBloco[j + 1].inicio : l.inicio + 60;
+  return b - l.inicio >= Math.min(NA_LINHA_SEGUINTE, (ate - l.inicio) / 2);
 }
 
 // A linha do voo: a última que começa até a decolagem (antes da primeira, a primeira)
@@ -252,21 +294,31 @@ export function planilhaDaEscala(res, estado, data) {
     if (!entradas.has(chave)) entradas.set(chave, []);
     entradas.get(chave).push({ aluno, instrutor });
   };
-  // Põe o voo (ou a turma) nas linhas do bloco; nominal: a duração que a linha representa
+  // Põe o voo (ou a turma) nas linhas do bloco; nominal: a duração que a linha representa. As linhas em que ele continua
+  // levam "(cont.)" no aluno
   const colocar = (col, linhasDoBloco, { a, b, alunos, instrutor, nominal }) => {
     const i = linhaDoVoo(linhasDoBloco, a);
-    const seguintes = linhasDoBloco.slice(i + 1).filter(l => l.inicio < b);
     const foraDaLinha = a !== linhasDoBloco[i].inicio || b - a !== nominal;
     anotar(col, linhasDoBloco[i].linha, foraDaLinha ? `${alunos} (${hm(a)}–${hm(b)})` : alunos, instrutor);
-    seguintes.forEach(l => anotar(col, l.linha, alunos, instrutor));
+    linhasDoBloco.forEach((l, j) => { if (j > i && continuaNaLinha(linhasDoBloco, j, b)) anotar(col, l.linha, `${alunos} (cont.)`, instrutor); });
   };
   const descricao = (v, alunos) => `${v.r === GROUND_REG ? v.mis : v.r} ${hm(v.a)}–${hm(v.b)} ${alunos} (${v.instrutor})`;
 
-  // Os rótulos de todas as linhas do dia de cada faixa (a coluna A; no PA-34, a T)
+  // Os rótulos de todas as linhas do dia de cada faixa (a coluna A; no PA-34, a T). O aviso do fechamento quebra a linha
+  // na célula (e a linha cresce se ele passar das 2 linhas do modelo)
   const deHorario = [];
+  const quebrar = [];
+  const alturas = {};
   for (const bloco of BLOCOS) {
     const doBloco = linhasDoBloco(bloco, layout);
-    for (const [l, rotulo] of rotulosDaFaixa(doBloco, Boolean(bloco.colunaDosHorarios))) celulas[`${bloco.colunaDosHorarios || 'A'}${l}`] = rotulo;
+    for (const [l, rotulo] of rotulosDaFaixa(doBloco, Boolean(bloco.colunaDosHorarios))) {
+      const ref = `${bloco.colunaDosHorarios || 'A'}${l}`;
+      celulas[ref] = rotulo;
+      if (!AVISO_DE_FECHADO.test(rotulo)) continue;
+      quebrar.push(ref);
+      const n = linhasDoTexto(rotulo, CARACTERES_POR_LINHA);
+      if (n > 2) alturas[l] = Math.max(alturas[l] || 0, PONTOS_POR_LINHA * n + MARGEM);
+    }
     deHorario.push(...doBloco.linhas.map(l => l.linha));
   }
 
@@ -325,7 +377,6 @@ export function planilhaDaEscala(res, estado, data) {
   }
 
   // A linha de horário com mais texto do que as 2 linhas do modelo fica mais alta
-  const alturas = {};
   const linhasDeHorario = new Set(deHorario);
   for (const [ref, texto] of Object.entries(celulas)) {
     const [, col, l] = /^([A-Z]+)(\d+)$/.exec(ref);
@@ -333,7 +384,6 @@ export function planilhaDaEscala(res, estado, data) {
     const n = linhasDoTexto(texto, CARACTERES_POR_LINHA);
     if (n > 2) alturas[l] = Math.max(alturas[l] || 0, PONTOS_POR_LINHA * n + MARGEM);
   }
-  const quebrar = [];
   if (foraDoModelo.length) {
     const ref = `A${linha(FORA_DO_MODELO)}`;
     celulas[ref] = `Fora do modelo (sem coluna na planilha): ${foraDoModelo.join('; ')}`;
