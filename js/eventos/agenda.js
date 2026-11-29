@@ -5,7 +5,7 @@
 // escala da data aberta (G2, depoisDeMudarPedidos: o aprovado entra, o cancelado e o sem aprovação saem), na hora, só com as
 // cinco condições (motivoSemEntrada); senão, "Atualizar a escala", no Processamento, a faz. A vigia dos pedidos (D3,
 // js/solicitacoes-da-data.js) fica ligada desde a abertura, com o aviso das novidades
-import { vagaDeVooLocal, HORARIOS_FIXOS, pedidoVoaNoDia, resultadoIncerto, mesmoPedido, registradoSemResposta } from '../agenda.js';
+import { vagaDeVooLocal, HORARIOS_FIXOS, pedidoVoaNoDia, resultadoIncerto, mesmoPedido, registradoSemResposta, registradoDepoisDoClique } from '../agenda.js';
 import { DURACAO_MAXIMA_H, LIMITE_DE_VOOS_LOCAIS } from '../config.js';
 import { carregarData } from '../actions.js';
 import { $, showToast, anunciar } from '../dom.js';
@@ -200,16 +200,21 @@ async function conferirERegistrar(qual) {
     }
     if (!resultadoIncerto(err)) return recusar(...recusaDoServidor(err, missao));
     // Sem resposta (D5): o servidor pode ter gravado o pedido. Os pedidos da data, lidos de novo: o igual que esta conta
-    // acabou de registrar é o registrado (sem ele, o segundo clique o registraria de novo). A leitura que também falha não
-    // diz: o aviso pede para conferir a lista antes de registrar de novo
+    // registrou desde o clique é o registrado (sem ele, o segundo clique o registraria de novo). A leitura que também falha
+    // não diz, nem o igual registrado pouco antes do clique (a folga do relógio: pode ser um de antes que a lista desta aba
+    // não tinha): o aviso pede para conferir a lista, lida de novo, antes de registrar de novo
+    const semSaber = () => {
+      lerPedidosDaAgenda(dia);
+      return recusar('Sem resposta do servidor: não se sabe se o pedido foi registrado. Verifique a conexão e confira a lista de pedidos antes de registrar de novo.');
+    };
     let achado;
     try {
       achado = registradoSemResposta(await ApiClient.agenda(dia, dia), igual, { antes: new Set(pedidos.map(p => p.id)), desde, conta: ApiClient.autorAtual || null });
     } catch {
-      lerPedidosDaAgenda(dia);
-      return recusar('Sem resposta do servidor: não se sabe se o pedido foi registrado. Verifique a conexão e confira a lista de pedidos antes de registrar de novo.');
+      return semSaber();
     }
     if (!achado) return recusar(...recusaDoServidor(err, missao));
+    if (!registradoDepoisDoClique(achado, desde)) return semSaber();
     id = achado.id;
     semResposta = true;
   }
@@ -233,7 +238,7 @@ async function depoisDeRegistrar({ id, dia, aluno, descricao, aprovado, excecao,
   const aviso = espera ? `Pedido registrado${para} na lista de espera das ${horario}: já há ${locais} voos locais.`
     : !aprovado ? `Pedido registrado${para}: aguardando aprovação.`
       : !entrada ? `${base}.` : !entrada.motivo ? `${base}: ${aluno.nm} ${ondeFicou(id) || 'fora da escala'}${entrada.notas}.` : `${base}. ${MOTIVOS[entrada.motivo] || ''}`.trim();
-  showToast(semResposta ? `${aviso} A resposta do servidor não chegou, mas o pedido já estava registrado: não foi registrado de novo.` : aviso, 'ok');
+  showToast(semResposta ? `${aviso} A resposta do servidor não chegou, mas o pedido foi registrado (conferido na lista de pedidos).` : aviso, 'ok');
   // A lista de espera diz também a aprovação: o da secretaria (e o "sem aprovar") ainda espera um operador
   const situacao = [espera ? 'na lista de espera' : '', !aprovado ? 'aguardando aprovação' : !entrada || entrada.motivo ? 'aprovado' : `aprovado, ${ondeFicou(id) || 'fora da escala'}`];
   $('#agenda-status').textContent = `Último pedido: ${aluno.nm} · ${descricao}${para} · ${situacao.filter(Boolean).join(', ')}.`;

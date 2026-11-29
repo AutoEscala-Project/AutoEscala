@@ -400,3 +400,11 @@ export function registradoSemResposta(lista, pedido, { antes = new Set(), desde,
     && (s.conta ?? null) === (conta ?? null) && new Date(s.registrado_em).getTime() >= inicio);
   return achados.sort((p, q) => new Date(q.registrado_em) - new Date(p.registrado_em))[0] || null;
 }
+
+// O pedido achado foi registrado desde o clique (pelo relógio do servidor, com a folga de alguns segundos da diferença entre
+// os relógios)? Só esse é certamente o do clique. A lista de antes (antes) é a que a aba tinha, que a vigia lê a cada minuto:
+// o mesmo pedido registrado antes por outra aba, ou por outro computador com a mesma conta e a mesma pessoa, pode não estar
+// nela. O achado só pela folga de minutos do relógio pode ser esse, e o app não diz que registrou (pede para conferir a
+// lista). O de segundos antes do clique, da mesma pessoa, é o mesmo registro repetido
+const FOLGA_DO_CLIQUE_MS = 10 * 1000;
+export const registradoDepoisDoClique = (s, desde) => new Date(s.registrado_em).getTime() >= new Date(desde).getTime() - FOLGA_DO_CLIQUE_MS;
