@@ -23,8 +23,14 @@ export default defineConfig({
     timezoneId: 'America/Sao_Paulo',
     trace: 'retain-on-failure'
   },
-  // PW_CHANNEL=chrome usa o Google Chrome instalado em vez do Chromium baixado pelo Playwright
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], channel: process.env.PW_CHANNEL || undefined } }],
+  // PW_CHANNEL=chrome usa o Google Chrome instalado em vez do Chromium baixado pelo Playwright. Os testes de fumaça
+  // (test/e2e/fumaca/: poucos testes, cada um um dia inteiro) num projeto à parte: o --shard reparte pelo número de testes,
+  // e juntos eles cairiam todos na mesma parte; o CI os roda num job deles (.github/workflows/testes.yml). Sem --project,
+  // rodam os dois
+  projects: [
+    { name: 'chromium', testIgnore: /[\\/]fumaca[\\/]/, use: { ...devices['Desktop Chrome'], channel: process.env.PW_CHANNEL || undefined } },
+    { name: 'fumaca', testMatch: /[\\/]fumaca[\\/].*\.spec\.js$/, use: { ...devices['Desktop Chrome'], channel: process.env.PW_CHANNEL || undefined } }
+  ],
   webServer: BASE_URL ? undefined : {
     command: 'node scripts/serve.mjs',
     env: { PORT: String(PORT) },
