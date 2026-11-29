@@ -18,8 +18,8 @@ describe('O leitor da planilha (a aba de conferência)', () => {
   it('o tamanho da planilha é o do dimension (A1:AC65): 29 colunas e 65 linhas, com a largura e a altura do Excel em pixels', () => {
     assert.equal(DO_MODELO.larguras.length, 29);
     assert.equal(DO_MODELO.linhas.length, 65);
-    assert.equal(DO_MODELO.larguras[0], 98, 'a coluna A: 13,29 caracteres');
-    assert.equal(DO_MODELO.larguras[1], 83, 'B a AA: 11,14');
+    assert.equal(DO_MODELO.larguras[0], 93, 'a coluna A: 13,29 (com a margem, ECMA-376 18.3.1.13)');
+    assert.equal(DO_MODELO.larguras[1], 78, 'B a AA: 11,14');
     assert.equal(DO_MODELO.linhas[0].altura, 62, 'a linha 1: 46,5 pt');
     assert.equal(DO_MODELO.linhas[5].altura, 41, 'as linhas de horário: 30,75 pt');
     assert.equal(DO_MODELO.linhas[43].altura, 20, 'a linha que não está no XML: a altura padrão (15 pt)');
