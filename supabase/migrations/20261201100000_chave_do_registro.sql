@@ -41,9 +41,17 @@ declare
   quem text := public.perfil_atual()::text;
   v public.solicitacoes;
   nova bigint;
+  -- as horas como a de 16 as grava (o Ground, sempre 1,5 h); num if, e não num case dentro da condição: o Supabase CLI
+  -- corta o corpo da função num "case ... end" dentro de um if (DbPushApplyError na prévia, 29/11)
+  horas_gravadas numeric;
 begin
   if quem is null or quem not in ('secretaria', 'operador') then
     raise exception 'somente a secretaria e os operadores registram pedidos na agenda' using errcode = '42501';
+  end if;
+  if p_missao like 'Ground%' then
+    horas_gravadas := 1.5;
+  else
+    horas_gravadas := round(p_horas, 1);
   end if;
   if p_chave is not null then
     perform pg_advisory_xact_lock(hashtextextended('agenda-chave:' || p_chave::text, 0));
@@ -59,7 +67,7 @@ begin
         or v.recurso is distinct from nullif(trim(p_recurso), '')
         or v.horario is distinct from p_horario
         or v.horario2 is distinct from p_horario2
-        or v.horas is distinct from case when p_missao like 'Ground%' then 1.5 else round(p_horas, 1) end
+        or v.horas is distinct from horas_gravadas
         or v.observacao is distinct from nullif(trim(p_observacao), '')
         or v.registrado_por is distinct from trim(p_registrado_por)
       then
