@@ -714,19 +714,22 @@ const quantosDe = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 // A data recomeça pelos pedidos: o registro de cada pedido aprovado volta, no mesmo número, ao que o pedido dá (a missão do
 // curso de novo, sem as restrições, com a chave limpa: o pino, o status e o detalhe); os voos sem pedido saem (a missão
-// extra some; o principal fica em branco, sem voar); os voos dos pedidos que aguardam ou foram cancelados saem (o cancelado sai de
-// importadas); fica o voo em andamento (Atrasado, Em Voo, Pousou) ou com resultado, e o registro de um pedido que não está
+// extra some; o principal fica em branco, sem voar); os voos dos pedidos que aguardam ou foram cancelados saem (e de
+// importadas: o que aguarda volta quando for aprovado); fica o voo em andamento (Atrasado, Em Voo, Pousou) ou com resultado, e o registro de um pedido que não está
 // nas linhas lidas; o tirado da escala pelo operador e o tirado desta data antes (dispensado) continuam fora; o pedido
 // aprovado que não tinha registro entra numa missão extra acima de todo número que o aluno tinha (nunca no 0); a escala
 // aprovada é reaberta, e a reabertura fica registrada como a do "Reabrir" da Escala (formato 30, d33: { em, por }, o de
 // normalizarAprovacao; a data não aprovada, ou sem quando, guarda a de antes). Muda o estado. Recusa, sem mudar nada, numa data passada e com
-// os pedidos não lidos ({ recusa }). ambiente: os de conciliarPedidos (data, hoje, agora, aprovada, cursos, semInativos), os
+// os pedidos, os resultados ou os programas dos cursos não lidos ({ recusa }). ambiente: os de conciliarPedidos (data, hoje, agora, aprovada, cursos, semInativos), os
 // de missaoDaEntrada (programa, situacao) e reabertura ({ em, por }: quando e quem recomeça). { voltaramAoPedido,
 // sairamSemPedido, sairam, ficam, continuamFora, entraram, reaberta, texto }
 export function recomecarPelosPedidos(estado, solicitacoes, ambiente = {}) {
   const { data = null, hoje = null, aprovada, programa = [], situacao = [], cursos = [] } = ambiente;
   if (data && hoje && data < hoje) return { recusa: 'data-passada' };
   if (!Array.isArray(solicitacoes)) return { recusa: 'pedidos-nao-lidos' };
+  const faltam = estado.indisponiveis || [];
+  if (faltam.includes('resultados')) return { recusa: 'resultados-nao-lidos' };
+  if (cursos === null || faltam.includes('cursos') || faltam.includes('cursos-pendentes')) return { recusa: 'cursos-nao-lidos' };
   const porId = new Map(solicitacoes.filter(s => s && Number.isInteger(s.id)).map(s => [s.id, s]));
   if (!Array.isArray(estado.importadas)) estado.importadas = [];
   const guardadas = new Set(estado.importadas);
@@ -764,8 +767,9 @@ export function recomecarPelosPedidos(estado, solicitacoes, ambiente = {}) {
         continue;
       }
       if (r.fly) { feito.sairam++; nomes.sairam.add(aluno.nm); }
+      // Guardado e sem voar é o que o operador tirou: o que sai agora por falta de aprovação volta quando ela vier
+      if (s.cancelada_em || r.fly) tirar(s.id);
       r.fly = false;
-      if (s.cancelada_em) tirar(s.id);
     }
     aluno.extra = extras;
   }
@@ -782,11 +786,14 @@ export function recomecarPelosPedidos(estado, solicitacoes, ambiente = {}) {
   const naOrdem = (p, q) => (ordem.get(p.aluno) - ordem.get(q.aluno)) || (minutoDaLinha(p) - minutoDaLinha(q)) || (p.id - q.id);
   const escolheu = s => Boolean(missaoDoCursoDoPedido(cursos || [], s));
   voltam.sort((p, q) => naOrdem(p.s, q.s));
-  for (const { aluno, r, s } of [...voltam.filter(v => escolheu(v.s)), ...voltam.filter(v => !escolheu(v.s))]) {
-    nomes.voltaram.add(aluno.nm);
+  // Todos em branco antes de entrar o primeiro: a missão do curso de antes de um não conta para o outro do mesmo aluno
+  for (const { r } of voltam) {
     const mid = r.mid;
     deixarEmBranco(r);
     if (mid !== undefined) r.mid = mid;
+  }
+  for (const { aluno, r, s } of [...voltam.filter(v => escolheu(v.s)), ...voltam.filter(v => !escolheu(v.s))]) {
+    nomes.voltaram.add(aluno.nm);
     entrar(estado, s, { programa, situacao, cursos }, r);
     feito.voltaramAoPedido++;
   }
