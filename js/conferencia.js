@@ -210,7 +210,11 @@ function linhaDoFixo(state, ctx, item, pino, fKey = chaveDoVoo(item.stuId, item.
   // conflito com outro voo no mesmo lugar (CONFLITOS_DO_VOO_QUE_DECOLOU)
   const conflito = [], conflitoCodigos = [];
   const decolou = STATUS_JA_DECOLOU.includes(status);
+  // O que a regra acha, também no voo que já decolou (o conflito dele só mostra o de dois voos no mesmo lugar): a turma de
+  // Ground com algum problema não fica aberta para um aluno novo (o INVA que não vem mais, por exemplo), como antes do B1
+  let comProblema = false;
   const marcar = (codigo, texto) => {
+    comProblema = true;
     if (decolou && !CONFLITOS_DO_VOO_QUE_DECOLOU.includes(codigo)) return;
     conflito.push(texto);
     conflitoCodigos.push(codigo);
@@ -309,9 +313,10 @@ function linhaDoFixo(state, ctx, item, pino, fKey = chaveDoVoo(item.stuId, item.
     }
     if (ground) {
       // A turma fixa fica aberta: um aluno novo do mesmo Ground pode entrar nela, se ela não está em conflito (sem o
-      // instrutor, por exemplo)
+      // instrutor, por exemplo). No voo que já decolou (B1), vale o problema que a regra acha, mesmo o que o conflito dele
+      // não mostra: o motor não põe o aluno novo com o INVA que não vem mais
       const turmas = (openGroundClasses[d.mis] = openGroundClasses[d.mis] || []);
-      if (x && !daMesmaTurma && !conflito.length && !turmas.some(c => c.classKey === classKey)) turmas.push({ classKey, mis: d.mis, w: INICIOS_DOS_TEMPOS.indexOf(a), a, b, x, count: 0 });
+      if (x && !daMesmaTurma && !comProblema && !turmas.some(c => c.classKey === classKey)) turmas.push({ classKey, mis: d.mis, w: INICIOS_DOS_TEMPOS.indexOf(a), a, b, x, count: 0 });
       const turma = turmas.find(c => c.classKey === classKey);
       if (turma) turma.count++;
       const gRec = (stuGroundStatus[stuId] || []).find(g => g.mis === d.mis && g.allocatedEnd === null);

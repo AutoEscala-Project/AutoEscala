@@ -48,7 +48,7 @@ export function vooParaEditar(estado, resultado, chave, ambiente = {}) {
   const comResultado = unidade.some(o => registros.some(r => r && r.voo === o.fKey));
   const volta = Boolean(principal.trecho);
   // O voo que já decolou (Em Voo, Pousou; na turma, um aluno em aula ou com a aula concluída) é história: só o status muda
-  const decolou = unidade.some(o => STATUS_JA_DECOLOU.includes(statusDoVoo(o, estado.fStatus)));
+  const decolou = algumDecolou(unidade, estado.fStatus);
   return {
     chave: ground ? alvo.classKey : alvo.fKey, unidade, principal, ground, volta,
     travas: {
@@ -70,6 +70,15 @@ export function vooParaEditar(estado, resultado, chave, ambiente = {}) {
 
 // B1 (Pedro, 29/11): o voo que já decolou só muda o status (Em Voo → Pousou, e o resto da lista, como na Lista)
 const TRAVA_DO_VOO_QUE_DECOLOU = 'O voo já decolou (Em Voo ou Pousou): só o status muda aqui.';
+const algumDecolou = (unidade, fStatus) => unidade.some(o => STATUS_JA_DECOLOU.includes(statusDoVoo(o, fStatus)));
+// Fora do editor (a Lista da Escala: o instrutor e o "✕"; o "Automático" das Restrições da data), o mesmo: o voo (na turma
+// de Ground, a turma inteira: um aluno em aula ou com a aula concluída) que já decolou não muda, e o clique que chegasse
+// mesmo assim só diz por quê
+export const MOTIVO_DO_VOO_QUE_DECOLOU = 'O voo já decolou (Em Voo ou Pousou): só o status muda.';
+export function vooJaDecolou(out, voo, fStatus) {
+  if (!voo) return false;
+  return algumDecolou(voo.isGround ? (out || []).filter(o => o.classKey === voo.classKey) : [voo], fStatus);
+}
 
 const pedidoDoVoo = (estado, o) => {
   if (o.trecho) return null;

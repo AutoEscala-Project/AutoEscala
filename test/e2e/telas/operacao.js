@@ -24,12 +24,13 @@ export async function lerVoos(page) {
     let grupo = null;
     for (const tr of tabela.querySelectorAll('tbody tr:not(.win)')) {
       const status = tr.querySelector('.c-status select');
-      // A chave do voo: a do botão do INVA, ou a do "✕" (o aluno e a missão; a sessão é a 1)
+      // A chave do voo: a do botão do INVA, a do "✕" (o aluno e a missão; a sessão é a 1) ou a do status (o voo que já
+      // decolou não tem os dois: B1)
       const ins = tr.querySelector('[data-act="trocar-instrutor"]'), tirar = tr.querySelector('[data-act="rm-fly"]');
       const base = {
         aluno: texto(tr.querySelector('.c-aluno b')),
         status: status ? status.value : texto(tr.querySelector('.c-status')),
-        fKey: ins ? ins.dataset.fkey : tirar ? `${tirar.dataset.id}_${tirar.dataset.mid}_1` : null,
+        fKey: ins ? ins.dataset.fkey : tirar ? `${tirar.dataset.id}_${tirar.dataset.mid}_1` : status ? status.dataset.fkey : null,
         cancelado: tr.classList.contains('st-Cancelado'),
         detalhe: texto(tr.querySelector('.st-detalhe'))
       };

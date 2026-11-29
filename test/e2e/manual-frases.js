@@ -98,7 +98,8 @@ const NOVAS = {
     'o que já tem resultado nem o voo que mudou depois nas restrições',
     // B1 (Pedro, 29/11): o voo que já decolou é história: sem conflito com o que muda depois, só o status no editor, o pedido
     // dele sem cancelar nem retirar a aprovação
-    'é história', 'só muda o status (de Em Voo para Pousou, por exemplo)', 'não é cancelado, não tem a aprovação retirada e não muda'],
+    'é história', 'só muda o status (de Em Voo para Pousou, por exemplo)', 'não é cancelado, não tem a aprovação retirada e não muda',
+    'o instrutor do voo que já decolou é só o nome, sem a troca'],
   // G2: o Processamento (a lista com a situação, a lista de espera, "Atualizar a escala", as ações e a resposta delas)
   processamento: ['Em espera às 08:20 · 1º', 'também o local registrado na lista de espera', 'Atualizar a escala, no aviso do alto',
     'troca a missão do curso que o programa passou', 'Trazer de volta', 'Pôr de volta na escala', 'Recomeçar pelos pedidos: dois cliques',
