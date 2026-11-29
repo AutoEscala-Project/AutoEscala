@@ -587,6 +587,8 @@ test.describe('As ações só valem na data e com os dados lidos', () => {
       await page.waitForTimeout(300);
       expect(avisos.some(t => t.includes('A data mudou durante'))).toBe(outra);
       expect(avisos.some(t => t.includes('A escala ainda não abriu'))).toBe(!outra);
+      if (!outra) expect(avisos.filter(t => !t.includes('A escala ainda não abriu'))).toEqual([]);
+      if (!outra) await expect(estadoDoProcessamento(page)).toBeEmpty();
     });
   }
 });
