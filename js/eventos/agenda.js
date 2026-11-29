@@ -5,11 +5,12 @@
 // escala da data aberta (G2, depoisDeMudarPedidos: o aprovado entra, o cancelado e o sem aprovação saem), na hora, só com as
 // cinco condições (motivoSemEntrada); senão, "Atualizar a escala", no Processamento, a faz. A vigia dos pedidos (D3,
 // js/solicitacoes-da-data.js) fica ligada desde a abertura, com o aviso das novidades
-import { vagaDeVooLocal, HORARIOS_FIXOS, pedidoVoaNoDia, resultadoIncerto, mesmoPedido, registradoSemResposta, registradoDepoisDoClique } from '../agenda.js';
+import { vagaDeVooLocal, HORARIOS_FIXOS, pedidoVoaNoDia, resultadoIncerto, mesmoPedido, chaveDoEnvio, recusaDaChave } from '../agenda.js';
 import { DURACAO_MAXIMA_H, LIMITE_DE_VOOS_LOCAIS } from '../config.js';
 import { carregarData } from '../actions.js';
 import { $, showToast, anunciar } from '../dom.js';
 import { duracaoDigitada, ERRO_DA_DURACAO } from '../rules.js';
+import { novoId } from '../programa.js';
 import { S, DATA, isGestor } from '../state.js';
 import { ApiClient } from '../storage.js';
 import { confirmado } from './confirmacao.js';
@@ -135,6 +136,10 @@ async function registrarPedido(botao, qual) {
   await depois?.();
 }
 
+// O envio sem o registro confirmado: a assinatura do pedido e a chave dele (chaveDoEnvio). Registrado, ou recusado porque o
+// pedido da chave mudou, o clique seguinte é outro envio
+let envio = null;
+
 // Confere o pedido do formulário e o registra. Registrado, devolve o que falta fazer: ler os pedidos de novo, a entrada na
 // escala (o aprovado da data aberta) e o aviso
 async function conferirERegistrar(qual) {
@@ -171,7 +176,11 @@ async function conferirERegistrar(qual) {
   // voo local é o servidor): o 7º voo local no horário (o próximo com vaga) e o voo já marcado do aluno na data (pode ser
   // um reagendamento feito por outra pessoa). A confirmação armada para este pedido vale para as causas que ela mostrou;
   // uma que ela não mostrou pede de novo. A lista de espera responde pelo 7º voo local
-  const pedidos = await pedidosDoFormulario(dia) || [];
+  // O pedido que a chave deste envio já registrou (a resposta se perdeu, e a lista já o mostra) não é mais um voo nem ocupa a
+  // vaga dele mesmo: a nova tentativa vai com a chave, e o servidor devolve o que registrou
+  envio = chaveDoEnvio(envio, { ...pedido, aluno: aluno.id, missaoDoCurso: doCurso ? doCurso.id : null, horario2, horas, observacao, registrado_por: por, conta: ApiClient.autorAtual || null }, novoId);
+  const { chave: chaveDoRegistro } = envio;
+  const pedidos = (await pedidosDoFormulario(dia) || []).filter(p => p.chave_do_registro !== chaveDoRegistro);
   const vaga = vagaDeVooLocal(pedidos, pedido, S.horarios);
   const marcados = pedidos.filter(p => p.aluno === aluno.id && p.data === dia && !p.cancelada_em);
   // O mesmo pedido já na data (o aluno, a missão, o recurso e as preferências, D5): o aviso diz que é igual
@@ -184,11 +193,16 @@ async function conferirERegistrar(qual) {
   if (causas.some(c => !confirmadas.includes(c))) return armarConfirmacao(chave, causas, contexto);
   const aprovar = base !== 'sem-aprovar' && aprovaPedidos();
   let id, semResposta = false;
-  const desde = new Date();
+  const recusarRepetido = () => {
+    envio = null;
+    lerPedidosDaAgenda(dia);
+    return recusar('Este pedido já foi registrado e mudou depois (ou foi cancelado): confira a lista de pedidos antes de registrar de novo.');
+  };
   try {
     id = await ApiClient.registrarSolicitacao({
       ...pedido, aluno: aluno.id, aluno_nome: aluno.nm, janela: 'horario', horas, observacao, registrado_por: por, excecao,
-      missaoDoCurso: doCurso ? doCurso.id : null, confirmarLimite: !espera && confirmadas.includes('locais'), horario2, aprovar, esperar: espera
+      missaoDoCurso: doCurso ? doCurso.id : null, confirmarLimite: !espera && confirmadas.includes('locais'), horario2, aprovar, esperar: espera,
+      chave: chaveDoRegistro
     });
   } catch (err) {
     // Outra pessoa registrou o 6º local no mesmo horário enquanto isso (ou os pedidos da data não foram lidos): o servidor
@@ -199,28 +213,34 @@ async function conferirERegistrar(qual) {
       return armarConfirmacao(chave, [...new Set([...confirmadas, 'locais'])],
         { ...contexto, locais: Math.max(LIMITE_DE_VOOS_LOCAIS, vaga.locais || 0), proximo: vagaDeVooLocal(cheio, pedido, S.horarios).proximo });
     }
+    if (err.code === 'PT409' && err.campo === 'chave') return recusarRepetido();
     if (!resultadoIncerto(err)) return recusar(...recusaDoServidor(err, missao));
-    // Sem resposta (D5): o servidor pode ter gravado o pedido. Os pedidos da data, lidos de novo: o igual que esta conta
-    // registrou desde o clique é o registrado (sem ele, o segundo clique o registraria de novo). A leitura que também falha
-    // não diz, nem o igual registrado pouco antes do clique (a folga do relógio: pode ser um de antes que a lista desta aba
-    // não tinha): o aviso pede para conferir a lista, lida de novo, antes de registrar de novo
+    // Sem resposta (D5): o servidor pode ter gravado o pedido. Os pedidos da data, lidos de novo: o da chave deste envio é o
+    // registrado. Sem ele, o registro não chegou (ou ainda vai chegar): a nova tentativa leva a mesma chave, e nunca há dois.
+    // A leitura que também falha não diz, nem a do registro que foi sem a chave (o banco ainda sem ela): o aviso pede para
+    // conferir a lista, lida de novo, antes de registrar de novo
     const semSaber = () => {
       lerPedidosDaAgenda(dia);
       return recusar('Sem resposta do servidor: não se sabe se o pedido foi registrado. Verifique a conexão e confira a lista de pedidos antes de registrar de novo.');
     };
+    if (err.semChave) return semSaber();
     let achado;
     try {
-      achado = registradoSemResposta(await ApiClient.agenda(dia, dia), igual, { antes: new Set(pedidos.map(p => p.id)), desde, conta: ApiClient.autorAtual || null });
+      achado = (await ApiClient.agenda(dia, dia)).find(p => p.chave_do_registro === chaveDoRegistro);
     } catch {
       return semSaber();
     }
-    if (!achado) return recusar(...recusaDoServidor(err, missao));
-    if (!registradoDepoisDoClique(achado, desde)) return semSaber();
+    if (!achado) {
+      lerPedidosDaAgenda(dia);
+      return recusar(...recusaDoServidor(err, missao));
+    }
+    if (recusaDaChave(achado, { ...igual, horas, observacao, aprovar })) return recusarRepetido();
     id = achado.id;
     semResposta = true;
   }
   const locais = Math.max(LIMITE_DE_VOOS_LOCAIS, vaga.locais || 0);
   const registrado = { id, dia, aluno, descricao: `${missaoDoPedido({ missao, recurso, missao_do_curso: doCurso ? doCurso.id : null })} às ${horario}`, aprovado: aprovar || excecao, excecao, espera, locais, horario, semResposta };
+  envio = null;
   lembrarRegistradoPor(por);
   desarmarConfirmacaoDaAgenda();
   esvaziarPedidoRegistrado();
@@ -363,6 +383,8 @@ document.addEventListener('click', e => {
   const pedido = pedidoDaLista(+b.dataset.id);
   if (!pedido) return;
   novoPedido();
+  // Outro pedido, mesmo igual ao de um envio sem resposta: outra chave
+  envio = null;
   preencherComOPedido(pedido);
   anunciar(`O formulário tem o pedido de ${pedido.aluno_nome}: confira e registre.`);
 });

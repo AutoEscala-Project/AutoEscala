@@ -8,7 +8,7 @@ import { programaDoLegado } from '../../js/programa.js';
 import { normalizarCursos } from '../../js/cursos.js';
 import { simularNavegador } from '../helpers/navegador.js';
 import { PROGRAMA, IDS } from '../helpers/casos-do-programa.js';
-import { CASOS_DA_AGENDA, CURSO_DOS_CASOS, pedidoDosCasos, localDosCasos } from '../helpers/casos-da-agenda.js';
+import { CASOS_DA_AGENDA, CASOS_DA_CHAVE, CURSO_DOS_CASOS, pedidoDaChave, pedidoDosCasos, localDosCasos } from '../helpers/casos-da-agenda.js';
 import { CASOS_DAS_SOLICITACOES, AGORA_DOS_CASOS, DATAS_DOS_CASOS, ID_QUE_NAO_EXISTE, linhaDoCaso, pedidoDoPasso, situacaoDoCaso, paraOModoLocal } from '../helpers/casos-das-solicitacoes.js';
 import { cursosIniciais } from '../../js/programa.js';
 import { CASOS_DOS_IMPORTADOS } from '../helpers/casos-dos-importados.js';
@@ -156,6 +156,36 @@ describe('Backend local: agenda de solicitações', () => {
         caso.registrado);
     });
   }
+
+  // Os casos da chave do registro (sem os de duas contas: este navegador não as tem)
+  for (const caso of CASOS_DA_CHAVE.filter(c => !c.contas)) {
+    it(`caso da chave: ${caso.nome}`, async () => {
+      localStorage.setItem('acpm4_cursos', JSON.stringify({ cursos: [...cursosIniciais(), CURSO_DOS_CASOS], alteracoes: [] }));
+      const ids = [];
+      for (const passo of caso.passos) {
+        if (passo.aprovar) await backendLocal.aprovarSolicitacoes([ids[passo.aprovar - 1]], { agora: antesDas13 });
+        else if (passo.retirar) await backendLocal.retirarAprovacaoDaSolicitacao(ids[passo.retirar - 1], { agora: antesDas13 });
+        else if (passo.cancelar) await backendLocal.cancelarSolicitacao(ids[passo.cancelar - 1], 'Maria', antesDas13);
+        else if (passo.erro) {
+          await assert.rejects(backendLocal.registrarSolicitacao(pedidoDaChave(passo), antesDas13), e => e.code === passo.erro.code && e.campo === passo.erro.campo, JSON.stringify(passo));
+        } else {
+          const id = await backendLocal.registrarSolicitacao(pedidoDaChave(passo), antesDas13);
+          if (!ids.includes(id)) ids.push(id);
+          assert.equal(ids.indexOf(id) + 1, passo.devolve, JSON.stringify(passo));
+        }
+      }
+      assert.equal((await backendLocal.listarSolicitacoes('2026-11-01', '2026-11-30')).length, caso.total);
+    });
+  }
+
+  // A chave vem antes do prazo: a nova tentativa, depois das 13:00, do pedido registrado antes delas é o mesmo pedido
+  it('a chave repetida depois do prazo: o id do mesmo pedido', async () => {
+    const chave = '00000000-0000-4000-9103-000000000001';
+    const id = await backendLocal.registrarSolicitacao(pedido({ chave }), antesDas13);
+    assert.equal(await backendLocal.registrarSolicitacao(pedido({ chave }), depoisDas13), id);
+    await assert.rejects(backendLocal.registrarSolicitacao(pedido(), depoisDas13), e => e.code === 'PT403');
+    assert.deepEqual((await backendLocal.listarSolicitacoes('2026-11-11', '2026-11-11')).map(s => s.chave_do_registro), [chave]);
+  });
 
   // O pedido nasce aprovado com aprovar (quem aprovou: quem anotou, já que este navegador não tem conta) ou pela exceção
   it('o pedido registrado com aprovar, ou pela exceção, nasce aprovado por quem anotou; sem, aguarda', async () => {

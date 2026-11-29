@@ -255,18 +255,24 @@ export function criarBackendSupabase(cliente, { aoConflito = () => {}, aoErro = 
       return data;
     },
 
-    // A função de 16 argumentos (a migração aprovacao_dos_pedidos, aplicada antes deste app): o recurso, a missão do curso
+    // A função de 17 argumentos (a migração chave_do_registro, aplicada antes deste app): o recurso, a missão do curso
     // (o id dela, ou null), a confirmação do 7º voo local no horário, a 2ª preferência (outro horário exato, ou null), a
-    // aprovação (só dos operadores) e a lista de espera do 7º voo local. O servidor confere tudo (o código do erro e o campo,
-    // a dica dele, são repassados), e nenhum erro chama outra função: o pedido pode ter sido registrado
-    async registrarSolicitacao({ data, aluno, aluno_nome, missao, janela, horario = null, horas, observacao = null, registrado_por, excecao = false, recurso = null, missaoDoCurso = null, confirmarLimite = false, horario2 = null, aprovar = false, esperar = false }) {
-      const { data: id, error } = await cliente.rpc('registrar_solicitacao', {
+    // aprovação (só dos operadores), a lista de espera do 7º voo local e a chave do envio (a mesma na nova tentativa: o
+    // servidor devolve o pedido que ela já registrou). O servidor confere tudo (o código do erro e o campo,
+    // a dica dele, são repassados), e nenhum erro chama outra função: o pedido pode ter sido registrado.
+    // Menos o PGRST202, do banco ainda sem a migração (o PostgREST não achou a função, e nada rodou): vai uma vez pela de 16,
+    // sem a chave, e o erro dela leva semChave (a releitura não acha o pedido pela chave)
+    async registrarSolicitacao({ data, aluno, aluno_nome, missao, janela, horario = null, horas, observacao = null, registrado_por, excecao = false, recurso = null, missaoDoCurso = null, confirmarLimite = false, horario2 = null, aprovar = false, esperar = false, chave = null }) {
+      const pedido = {
         p_data: data, p_aluno: aluno, p_aluno_nome: aluno_nome, p_missao: missao, p_janela: janela, p_horario: horario, p_horas: horas,
         p_registrado_por: registrado_por, p_observacao: observacao, p_excecao: excecao, p_recurso: recurso,
         p_missao_do_curso: missaoDoCurso || null, p_confirmar_limite: Boolean(confirmarLimite),
         p_horario2: horario2 ?? null, p_aprovar: Boolean(aprovar), p_esperar: Boolean(esperar)
-      });
-      if (error) throw erroComCampo(error);
+      };
+      let { data: id, error } = await cliente.rpc('registrar_solicitacao', { ...pedido, p_chave: chave || null });
+      const semChave = error?.code === 'PGRST202';
+      if (semChave) ({ data: id, error } = await cliente.rpc('registrar_solicitacao', pedido));
+      if (error) throw Object.assign(erroComCampo(error), { semChave });
       return id;
     },
 

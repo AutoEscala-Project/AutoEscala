@@ -8,8 +8,8 @@ import { cursosIniciais, gravarCurso, importarProgramas, programaComResultados, 
 import { normalizarCursos } from '../../js/cursos.js';
 import { FORMATO_DOS_CURSOS } from '../../js/migracoes.js';
 import { PROGRAMA } from '../helpers/casos-do-programa.js';
-import { CASOS_DA_AGENDA, CURSO_DOS_CASOS, DATA_DOS_CASOS, pedidoDosCasos, localDosCasos, guardadoDoCaso } from '../helpers/casos-da-agenda.js';
-import { recusaDoPedido, recusaDaSegundaPreferencia } from '../../js/agenda.js';
+import { CASOS_DA_AGENDA, CASOS_DA_CHAVE, CURSO_DOS_CASOS, DATA_DOS_CASOS, pedidoDaChave, pedidoDosCasos, localDosCasos, guardadoDoCaso } from '../helpers/casos-da-agenda.js';
+import { recusaDoPedido, recusaDaSegundaPreferencia, recusaDaChave } from '../../js/agenda.js';
 import { GROUND_DURATION_H, MISSOES_LOCAIS, LIMITE_DE_VOOS_LOCAIS } from '../../js/config.js';
 import { gravarDadosPessoais } from '../../js/dados-pessoais.js';
 import { CASOS_DOS_DADOS_PESSOAIS, CADASTRO_DOS_CASOS, ALUNO_DOS_CASOS, VERSAO_DOS_CASOS, tabelaDoCaso, versaoLidaDoCaso } from '../helpers/casos-dos-dados-pessoais.js';
@@ -206,9 +206,17 @@ function clienteFalso(documentos = {}, { atraso = 0, dias = {} } = {}) {
         return { data: null, error: null };
       }
       if (nome === 'registrar_solicitacao') {
-        // A função de 16 argumentos (a migração aprovacao_dos_pedidos), com as regras dela (test/helpers/casos-da-agenda.js)
+        // A função de 17 argumentos (a migração chave_do_registro: a de 16 com p_chave), com as regras dela (test/helpers/casos-da-agenda.js)
         // e o prazo simplificado: antes de 11/11, encerrado; a conta é a de um operador
-        if (Object.keys(args).length !== 16) return { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
+        if (Object.keys(args).length !== 17) return { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
+        const daChave = args.p_chave && solicitacoes.find(x => x.chave_do_registro === args.p_chave);
+        if (daChave) {
+          const mudou = recusaDaChave(daChave, {
+            data: args.p_data, aluno: args.p_aluno, missao: args.p_missao, recurso: args.p_recurso, horario: args.p_horario, horario2: args.p_horario2, horas: args.p_horas,
+            missaoDoCurso: args.p_missao_do_curso, observacao: args.p_observacao, registrado_por: args.p_registrado_por, aprovar: args.p_aprovar
+          });
+          return mudou ? { data: null, error: { code: mudou.code, message: mudou.mensagem, hint: mudou.campo } } : { data: daChave.id, error: null };
+        }
         const horas = String(args.p_missao).startsWith('Ground') ? GROUND_DURATION_H : Math.round(+args.p_horas * 10) / 10;
         const recusa = recusaDoPedido({ missao: args.p_missao, recurso: args.p_recurso, horario: args.p_horario, horas, missaoDoCurso: args.p_missao_do_curso }, cursos.lista)
           || recusaDaSegundaPreferencia({ missao: args.p_missao, horario: args.p_horario, horario2: args.p_horario2 });
@@ -222,7 +230,7 @@ function clienteFalso(documentos = {}, { atraso = 0, dias = {} } = {}) {
         const registrado_em = new Date(Date.UTC(2026, 10, 10, 12, 0, id)).toISOString();
         const confirmado = locais && args.p_confirmar_limite;
         solicitacoes.push({ id, data: args.p_data, aluno: args.p_aluno, aluno_nome: args.p_aluno_nome, missao: args.p_missao, janela: args.p_janela,
-          horario: args.p_horario, horario2: args.p_horario2, horas, recurso: args.p_recurso.trim(), missao_do_curso: args.p_missao_do_curso, observacao: args.p_observacao, registrado_por: args.p_registrado_por, registrado_em,
+          horario: args.p_horario, horario2: args.p_horario2, horas, recurso: args.p_recurso.trim(), missao_do_curso: args.p_missao_do_curso, observacao: (args.p_observacao || '').trim() || null, registrado_por: args.p_registrado_por.trim(), registrado_em, chave_do_registro: args.p_chave,
           excecao: Boolean(args.p_excecao), limite_confirmado_por: confirmado ? 'Eu' : null, limite_confirmado_em: confirmado ? registrado_em : null,
           aprovada_em: args.p_aprovar ? registrado_em : null, aprovada_por: args.p_aprovar ? 'Eu' : null, aprovacao_retirada_em: null, aprovacao_retirada_por: null,
           cancelada_em: null, cancelada_por: null });
@@ -636,7 +644,7 @@ describe('Backend Supabase: escala por data e histórico', () => {
     assert.deepEqual(cliente.chamadas.at(-1), ['registrar_solicitacao', {
       p_data: '2026-11-12', p_aluno: 1000, p_aluno_nome: 'Aluno 1000', p_missao: 'IFR', p_janela: 'horario', p_horario: '14:30', p_horas: 2.6,
       p_registrado_por: 'Maria', p_observacao: null, p_excecao: false, p_recurso: 'C172', p_missao_do_curso: null, p_confirmar_limite: false,
-      p_horario2: null, p_aprovar: false, p_esperar: false
+      p_horario2: null, p_aprovar: false, p_esperar: false, p_chave: null
     }]);
     await backend.registrarSolicitacao({ data: '2026-11-11', aluno: 1001, aluno_nome: 'Aluno 1001', missao: 'Voo Local', janela: 'horario', horario: '08:20', horas: 1, registrado_por: 'Maria', recurso: 'C152' });
     assert.deepEqual((await backend.listarSolicitacoes('2026-11-01', '2026-11-30')).map(s => [s.data, s.aluno]), [['2026-11-11', 1001], ['2026-11-12', 1000]]);
@@ -648,15 +656,16 @@ describe('Backend Supabase: escala por data e histórico', () => {
     await assert.rejects(backend.cancelarSolicitacao(id, 'Maria'), e => e.code === 'P0002');
   });
 
-  // Sempre a função de 16 argumentos (a migração precede o app): nenhum erro chama outra, e a missão do curso, a
+  // A função de 17 argumentos; só o PGRST202 (o banco ainda sem a migração: nada rodou) chama a de 16, e a missão do curso, a
   // confirmação do 7º voo local, a 2ª preferência, a aprovação e a lista de espera vão com o pedido
-  it('agenda: a missão do curso, a confirmação, a 2ª preferência, a aprovação e a lista de espera vão na função de 16 argumentos; nenhum erro chama outra função', async () => {
+  it('agenda: a missão do curso, a confirmação, a 2ª preferência, a aprovação, a lista de espera e a chave vão na função de 17 argumentos; nenhum erro além do PGRST202 chama outra função', async () => {
     const pedido = (extra = {}) => ({ data: '2026-11-12', aluno: 1000, aluno_nome: 'Aluno 1000', missao: 'Navegação', janela: 'horario', horario: '07:30', horas: 3, registrado_por: 'Maria', recurso: 'PA-34', ...extra });
     const cliente = clienteFalso();
     cliente.guardarCursos([...cursosIniciais(), CURSO_DOS_CASOS]);
     const backend = criarBackendSupabase(cliente);
-    await backend.registrarSolicitacao(pedido({ missaoDoCurso: CURSO_DOS_CASOS.missoes[0].id, confirmarLimite: true, horario2: '10:10', aprovar: true }));
-    assert.deepEqual(Object.keys(cliente.chamadas.at(-1)[1]).length, 16);
+    await backend.registrarSolicitacao(pedido({ missaoDoCurso: CURSO_DOS_CASOS.missoes[0].id, confirmarLimite: true, horario2: '10:10', aprovar: true, chave: 'a-chave' }));
+    assert.deepEqual(Object.keys(cliente.chamadas.at(-1)[1]).length, 17);
+    assert.equal(cliente.chamadas.at(-1)[1].p_chave, 'a-chave');
     const { p_missao_do_curso, p_confirmar_limite, p_horario2, p_aprovar, p_esperar } = cliente.chamadas.at(-1)[1];
     assert.deepEqual([p_missao_do_curso, p_confirmar_limite, p_horario2, p_aprovar, p_esperar], [CURSO_DOS_CASOS.missoes[0].id, true, '10:10', true, false]);
     await backend.registrarSolicitacao(pedido({ data: '2026-11-13', aluno: 1001, esperar: true }));
@@ -672,8 +681,30 @@ describe('Backend Supabase: escala por data e histórico', () => {
         return { data: null, error: erro };
       };
       await assert.rejects(criarBackendSupabase(outro).registrarSolicitacao(pedido()), e => e.code === erro.code && e.message === erro.message);
-      assert.deepEqual(tamanhos, [16], erro.message);
+      assert.deepEqual(tamanhos, erro.code === 'PGRST202' ? [17, 16] : [17], erro.message);
     }
+  });
+
+  // O banco ainda sem a migração da chave: o PostgREST não acha a função de 17 argumentos (nada rodou), e o pedido vai uma vez
+  // pela de 16, sem a chave. O erro dela diz que foi sem a chave (semChave): a releitura não acha o pedido por ela
+  it('agenda: sem a função de 17 argumentos no banco, o pedido vai uma vez pela de 16, sem a chave; o erro dela diz que foi sem a chave', async () => {
+    const pedido = { data: '2026-11-12', aluno: 1000, aluno_nome: 'Aluno 1000', missao: 'Navegação', janela: 'horario', horario: '07:30', horas: 3, registrado_por: 'Maria', recurso: 'PA-34', aprovar: true, chave: 'a-chave' };
+    for (const daDe16 of [{ data: 7, error: null }, { data: null, error: { code: '', message: 'TypeError: Failed to fetch' } }, { data: null, error: { code: 'PT403', message: 'prazo', hint: 'prazo' } }]) {
+      const cliente = clienteFalso(), chamadas = [];
+      cliente.rpc = async (nome, args) => {
+        chamadas.push(args);
+        return 'p_chave' in args ? { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } } : daDe16;
+      };
+      const registro = criarBackendSupabase(cliente).registrarSolicitacao(pedido);
+      if (daDe16.error) await assert.rejects(registro, e => e.code === daDe16.error.code && e.campo === (daDe16.error.hint || null) && e.semChave === true);
+      else assert.equal(await registro, 7);
+      const { p_chave, ...semAChave } = chamadas[0];
+      assert.equal(p_chave, 'a-chave');
+      assert.deepEqual(chamadas.slice(1), [semAChave]);
+    }
+    const comAChave = clienteFalso();
+    comAChave.rpc = async () => ({ data: null, error: { code: '', message: 'TypeError: Failed to fetch' } });
+    await assert.rejects(criarBackendSupabase(comAChave).registrarSolicitacao(pedido), e => !e.semChave);
   });
 
   // A aprovação (o passo D1): aprovar uma lista, retirar a aprovação e a contagem por dia, pelas funções do banco; a recusa
@@ -712,6 +743,29 @@ describe('Backend Supabase: escala por data e histórico', () => {
       const id = await registro;
       const [s] = (await backend.listarSolicitacoes(DATA_DOS_CASOS, DATA_DOS_CASOS)).filter(x => x.id === id);
       assert.deepEqual(guardadoDoCaso(s), caso.registrado);
+    });
+  }
+
+  // Os casos da chave do registro (a conta é uma só: sem os de duas)
+  for (const caso of CASOS_DA_CHAVE.filter(c => !c.contas)) {
+    it(`agenda, caso da chave: ${caso.nome}`, async () => {
+      const cliente = clienteFalso();
+      cliente.guardarCursos([...cursosIniciais(), CURSO_DOS_CASOS]);
+      const backend = criarBackendSupabase(cliente);
+      const ids = [];
+      for (const passo of caso.passos) {
+        if (passo.aprovar) await backend.aprovarSolicitacoes([ids[passo.aprovar - 1]]);
+        else if (passo.retirar) await backend.retirarAprovacaoDaSolicitacao(ids[passo.retirar - 1]);
+        else if (passo.cancelar) await backend.cancelarSolicitacao(ids[passo.cancelar - 1], 'Maria');
+        else if (passo.erro) {
+          await assert.rejects(backend.registrarSolicitacao(pedidoDaChave(passo)), e => e.code === passo.erro.code && e.campo === passo.erro.campo, JSON.stringify(passo));
+        } else {
+          const id = await backend.registrarSolicitacao(pedidoDaChave(passo));
+          if (!ids.includes(id)) ids.push(id);
+          assert.equal(ids.indexOf(id) + 1, passo.devolve, JSON.stringify(passo));
+        }
+      }
+      assert.equal(cliente.solicitacoes.length, caso.total);
     });
   }
 

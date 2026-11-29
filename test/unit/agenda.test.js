@@ -436,18 +436,17 @@ describe('Os pedidos em dia (D3)', () => {
   });
 });
 
-// D5 (fumaça, C13): a resposta do registro que se perde depois de o servidor gravar o pedido. Sem a chave de idempotência
-// no banco (o depois de 01/12), o app relê os pedidos da data quando o resultado não se sabe (a conexão, o tempo, o
-// servidor fora: sem o código de uma recusa) e acha o pedido igual que esta conta acabou de registrar; e confere o pedido
-// igual que já está na data antes de registrar outro (o aviso e a confirmação)
+// D5 (fumaça, C13): a resposta do registro que se perde depois de o servidor gravar o pedido. O app relê
+// os pedidos da data quando o resultado não se sabe (a conexão, o tempo, o servidor fora: sem o código de uma recusa) e
+// acha o dele pela chave do registro (#125), que também vai na nova tentativa; e confere o pedido igual que já está na data
+// antes de registrar outro (o aviso e a confirmação)
 describe('O registro sem resposta e o pedido igual (D5)', async () => {
-  const { resultadoIncerto, mesmoPedido, registradoSemResposta, registradoDepoisDoClique } = await import('../../js/agenda.js');
+  const { resultadoIncerto, mesmoPedido, chaveDoEnvio, recusaDaChave } = await import('../../js/agenda.js');
   const pedido = { aluno: 1031, data: '2026-11-11', missao: 'Voo Local', recurso: 'C152', horario: '14:30', horario2: null, missaoDoCurso: null, registrado_por: 'Coordenação' };
   const linha = (id, extra = {}) => ({
     id, data: '2026-11-11', aluno: 1031, aluno_nome: 'Aluno 1031', missao: 'Voo Local', janela: 'horario', horario: '14:30', horario2: null, horas: 1, recurso: 'C152',
     missao_do_curso: null, registrado_por: 'Coordenação', registrado_em: '2026-11-10T15:00:30.000Z', conta: 'Operador de Teste', cancelada_em: null, ...extra
   });
-  const desde = new Date('2026-11-10T15:00:00.000Z');
 
   it('o resultado incerto: sem resposta, o tempo esgotado e o servidor fora; a recusa com o código, não', () => {
     for (const erro of [null, {}, { code: '' }, { code: '0' }, { code: '408' }, { code: '500' }, { code: '502' }, { code: '503' }, { code: '504' }]) assert.equal(resultadoIncerto(erro), true, JSON.stringify(erro));
@@ -463,30 +462,34 @@ describe('O registro sem resposta e o pedido igual (D5)', async () => {
     assert.equal(mesmoPedido(linha(1, { horario2: '16:20' }), { ...pedido, horario2: '16:20' }), true);
   });
 
-  it('o registrado sem resposta: o mesmo pedido, de quem anotou e desta conta, desde o clique, que não estava na lista de antes', () => {
-    const opcoes = { antes: new Set([1, 2]), desde, conta: 'Operador de Teste' };
-    assert.equal(registradoSemResposta([linha(1), linha(2), linha(7)], pedido, opcoes).id, 7);
-    assert.equal(registradoSemResposta([linha(1), linha(2)], pedido, opcoes), null, 'o de antes do clique não conta');
-    assert.equal(registradoSemResposta([linha(7, { conta: 'Secretaria de Teste' })], pedido, opcoes), null, 'de outra conta');
-    assert.equal(registradoSemResposta([linha(7, { registrado_por: 'Maria' })], pedido, opcoes), null, 'anotado por outra pessoa');
-    assert.equal(registradoSemResposta([linha(7, { registrado_em: '2026-11-10T14:50:00.000Z' })], pedido, opcoes), null, 'de antes do clique');
-    assert.equal(registradoSemResposta([linha(7, { horario: '12:40' })], pedido, opcoes), null, 'outro pedido');
-    // A folga do relógio do servidor (até 5 min antes do clique)
-    assert.equal(registradoSemResposta([linha(7, { registrado_em: '2026-11-10T14:56:00.000Z' })], pedido, opcoes).id, 7);
-    // O modo local (sem contas): a conta é null nos dois
-    assert.equal(registradoSemResposta([linha(7, { conta: null })], pedido, { ...opcoes, conta: null }).id, 7);
-    // Dois: o mais recente
-    assert.equal(registradoSemResposta([linha(7), linha(8, { registrado_em: '2026-11-10T15:00:40.000Z' })], pedido, opcoes).id, 8);
+  // #125: a chave do registro, uma por envio do formulário
+  it('a chave do envio: a nova tentativa do mesmo pedido leva a mesma; outro pedido, uma nova; o botão não muda a chave', () => {
+    let n = 0;
+    const nova = () => `chave-${++n}`;
+    const base = { ...pedido, horas: 1, observacao: '', conta: 'Operador de Teste' };
+    const primeiro = chaveDoEnvio(null, base, nova);
+    assert.equal(primeiro.chave, 'chave-1');
+    assert.equal(chaveDoEnvio(primeiro, { ...base }, nova).chave, 'chave-1');
+    assert.equal(chaveDoEnvio(primeiro, { ...base, aprovar: true, excecao: true, esperar: true, confirmarLimite: true }, nova).chave, 'chave-1');
+    assert.equal(n, 1);
+    for (const outro of [{ aluno: 1 }, { data: '2026-11-12' }, { missao: 'IFR' }, { recurso: 'C172' }, { horario: '12:40' }, { horario2: '16:20' }, { missaoDoCurso: 'uuid' }, { horas: 2 },
+      { observacao: 'x' }, { registrado_por: 'Maria' }, { conta: 'Secretaria de Teste' }]) {
+      assert.notEqual(chaveDoEnvio(primeiro, { ...base, ...outro }, nova).chave, 'chave-1', JSON.stringify(outro));
+    }
+    assert.equal(n, 12);
   });
 
-  // Revisão: a lista de antes do clique é a que a aba tinha (a vigia lê a cada minuto), e o mesmo pedido registrado por outra
-  // aba antes pode não estar nela. Só o registrado desde o clique (pelo relógio do servidor, com 10 s para a diferença dos
-  // relógios) é certamente o do clique; o da folga de minutos do relógio pode ser de antes, e o app pede para conferir a lista
-  it('o registrado desde o clique (10 s de folga) é o do clique; o da folga de minutos do relógio não é certo', () => {
-    assert.equal(registradoDepoisDoClique(linha(7), desde), true);
-    assert.equal(registradoDepoisDoClique(linha(7, { registrado_em: desde.toISOString() }), desde), true);
-    assert.equal(registradoDepoisDoClique(linha(7, { registrado_em: '2026-11-10T14:59:50.000Z' }), desde), true);
-    assert.equal(registradoDepoisDoClique(linha(7, { registrado_em: '2026-11-10T14:59:49.000Z' }), desde), false);
-    assert.equal(registradoDepoisDoClique(linha(7, { registrado_em: '2026-11-10T14:56:00.000Z' }), desde), false);
+  it('a recusa da chave repetida: de outra conta, cancelado, com outros dados ou com a aprovação diferente; a exceção nasce aprovada', () => {
+    const l = extra => linha(1, { aprovada_em: null, excecao: false, observacao: null, usuario: 'u1', ...extra });
+    const p = { ...pedido, horas: 1, observacao: null, aprovar: false, usuario: 'u1' };
+    assert.equal(recusaDaChave(l(), p), null);
+    const { code, campo } = recusaDaChave(l(), { ...p, usuario: 'u2' });
+    assert.deepEqual([code, campo], ['PT409', 'chave']);
+    assert.ok(recusaDaChave(l({ usuario: null }), p), 'a conta excluída');
+    assert.equal(recusaDaChave(l({ excecao: true, aprovada_em: '2026-11-10T15:00:30.000Z' }), p), null);
+    assert.ok(recusaDaChave(l({ excecao: true }), p), 'a aprovação da exceção retirada');
+    for (const outro of [{ cancelada_em: '2026-11-10T15:01:00Z' }, { aprovada_em: '2026-11-10T15:01:00Z' }, { horas: 2 }, { registrado_por: 'Maria' }, { observacao: 'x' }, { horario2: '16:20' }]) {
+      assert.equal(recusaDaChave(l(outro), p)?.campo, 'chave', JSON.stringify(outro));
+    }
   });
 });
