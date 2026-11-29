@@ -1,6 +1,6 @@
-// As funcionalidades que podem ficar desligadas (js/funcionalidades.js): o padrão (as três desligadas em todos os
-// endereços), a escolha que só vale no localhost, o que o motor recebe com o hangar ou a prioridade desligados e o que a
-// Demanda, Alunos e a escala mostram com o progresso desligado.
+// As funcionalidades que podem ficar desligadas (js/funcionalidades.js): o padrão (o hangar, o progresso e a prioridade
+// desligados em todos os endereços; os valores, ligados só na prévia), a escolha que só vale no localhost, o que o motor
+// recebe com o hangar ou a prioridade desligados e o que a Demanda, Alunos e a escala mostram com o progresso desligado.
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -20,16 +20,46 @@ import { ligarFuncionalidades } from '../helpers/funcionalidades.js';
 
 afterEach(() => ligarFuncionalidades());
 
+const janela = (endereco, lista) => {
+  const { hostname, search } = new URL(endereco);
+  return { location: { hostname, search }, ...(lista === undefined ? {} : { FUNCIONALIDADES_LIGADAS: lista }) };
+};
+
 describe('Funcionalidades: o padrão e a escolha do localhost', () => {
-  const janela = (endereco, lista) => {
-    const { hostname, search } = new URL(endereco);
-    return { location: { hostname, search }, ...(lista === undefined ? {} : { FUNCIONALIDADES_LIGADAS: lista }) };
-  };
   const SITES = ['https://autoescala.autoescala-acpm.workers.dev/', 'https://autoescala-previa.autoescala-acpm.workers.dev/', 'https://gdruumond.github.io/ACPM/',
     'https://thephfernandes.github.io/ACPM/', 'https://localhost.example.com/', 'https://outro.example.com/'];
 
   it('o hangar, o progresso e a prioridade ficam desligados', () => {
     assert.deepEqual([ligada('hangar'), ligada('progresso'), ligada('prioridade')], [false, false, false]);
+  });
+
+  // Os valores (o dinheiro da Análise, #116): desligados na produção, ligados na prévia, pelo projeto do endereço
+  // (js/config-supabase.js); no localhost, a escolha dele vale; sem ela, o projeto de ?supabase= (o dos testes, desligado)
+  it('os valores: desligados nos endereços da produção, ligados nos da prévia', () => {
+    for (const site of ['https://autoescala.autoescala-acpm.workers.dev/', 'https://gdruumond.github.io/ACPM/']) {
+      assert.equal(ligada('valores', janela(site)), false, site);
+      assert.equal(ligada('valores', janela(`${site}?funcionalidades=valores&supabase=previa`)), false, `${site}: nem o endereço liga`);
+      assert.equal(ligada('valores', janela(site, 'valores')), false, `${site}: nem a janela liga`);
+    }
+    for (const site of ['https://autoescala-previa.autoescala-acpm.workers.dev/', 'https://thephfernandes.github.io/ACPM/']) {
+      assert.equal(ligada('valores', janela(site)), true, site);
+      assert.equal(ligada('valores', janela(`${site}?funcionalidades=`)), true, `${site}: nem o endereço desliga`);
+    }
+    // Um endereço de nenhum projeto (o modo local fora do localhost), e sem endereço (o Node): desligados
+    assert.equal(ligada('valores', janela('https://outro.example.com/')), false);
+    assert.equal(ligada('valores', {}), false);
+    assert.equal(ligada('valores'), false);
+    // As outras continuam desligadas na prévia
+    assert.deepEqual(['hangar', 'progresso', 'prioridade'].map(f => ligada(f, janela('https://autoescala-previa.autoescala-acpm.workers.dev/'))), [false, false, false]);
+  });
+
+  it('os valores no localhost: a escolha dele vale; sem ela, o projeto de ?supabase= (o dos testes e o modo local, desligados)', () => {
+    assert.equal(ligada('valores', janela('http://localhost:8000/')), false, 'o modo local');
+    assert.equal(ligada('valores', janela('http://localhost:8000/?supabase=teste')), false, 'o servidor falso dos testes');
+    assert.equal(ligada('valores', janela('http://localhost:8000/?supabase=producao')), false);
+    assert.equal(ligada('valores', janela('http://localhost:8000/?supabase=previa')), true, 'quem desenvolve contra a prévia');
+    assert.equal(ligada('valores', janela('http://localhost:8000/?supabase=teste', 'valores')), true, 'os testes ligam');
+    assert.equal(ligada('valores', janela('http://localhost:8000/?supabase=previa&funcionalidades=hangar')), false, 'a escolha do localhost vale mais');
   });
 
   it('nos sites publicados, nem o endereço nem a janela ligam: valem as do app', () => {
@@ -205,6 +235,6 @@ describe('O texto da página, sem as funcionalidades desligadas', () => {
     const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
     const marcas = [...html.matchAll(/data-(?:sem-)?funcionalidade="([^"]*)"/g)].map(m => m[1]);
     assert.ok(marcas.length > 20);
-    assert.deepEqual([...new Set(marcas)].sort(), ['hangar', 'prioridade', 'progresso']);
+    assert.deepEqual([...new Set(marcas)].sort(), ['hangar', 'prioridade', 'progresso', 'valores']);
   });
 });

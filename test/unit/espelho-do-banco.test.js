@@ -7,7 +7,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { MIS, GROUND_EQ_TYPE, GROUND_DURATION_H, DURACAO_MAXIMA_H, NOTURNO, MISSOES_LOCAIS, LIMITE_DE_VOOS_LOCAIS } from '../../js/config.js';
+import { MIS, GROUND_EQ_TYPE, GROUND_DURATION_H, DURACAO_MAXIMA_H, NOTURNO, MISSOES_LOCAIS, LIMITE_DE_VOOS_LOCAIS, MATRICULA as MATRICULA_DO_APP } from '../../js/config.js';
 import { RECURSO_DO_PEDIDO, HORARIOS_FIXOS, FUSO_DO_AEROCLUBE } from '../../js/agenda.js';
 import { horariosDaMissao } from '../../js/horarios.js';
 import { hm } from '../../js/format.js';
@@ -20,6 +20,8 @@ import { LIMITE_DO_EXIGE, ID_DA_HABILITACAO } from '../../js/programa.js';
 import { HABILITACOES } from '../../js/habilitacoes.js';
 import { CAMPOS_PESSOAIS, LIMITE_DO_NOME_COMPLETO } from '../../js/dados-pessoais.js';
 import { CASOS_DOS_DADOS_PESSOAIS, QUEM_GRAVA_OS_DADOS_PESSOAIS } from '../helpers/casos-dos-dados-pessoais.js';
+import { TIPOS_DE_VALOR, TIPOS_GRAVADOS, ATIVIDADES, LIMITE_DE_CENTAVOS, VALE_DE_MINIMO, VALE_DE_MAXIMO, VALORES_POR_GRAVACAO, INVA_PADRAO, RECUSAS_DOS_VALORES } from '../../js/valor.js';
+import { CASOS_DOS_VALORES, QUEM_LE_E_GRAVA_OS_VALORES } from '../helpers/casos-dos-valores.js';
 
 const ler = caminho => readFileSync(new URL(`../../${caminho}`, import.meta.url), 'utf8');
 const MIGRACAO = ler('supabase/migrations/20261117200000_cursos_e_missoes.sql');
@@ -599,5 +601,88 @@ describe('O banco espelha o app: a agenda sem a versão anterior (a migração #
 
   it('o reinício do ensaio da prévia não chama mais a conversão', () => {
     assert.doesNotMatch(ler('scripts/reiniciar-ensaio-previa.mjs'), /aprovar_solicitacoes_de_antes_da_aprovacao/);
+  });
+});
+
+// Os valores por hora da Análise (o issue #116): a migração vem depois das do lançamento; a tabela aceita os tipos, as
+// atividades e os limites de js/valor.js; a gravação aceita só os tipos gravados hoje (a receita fica reservada), recusa com
+// os textos e as dicas do app, e só o Administrador grava; o Administrador e o Gestor leem; a tabela não tem direitos nem
+// políticas; nenhum valor é semeado; nenhum "case" (o Supabase CLI corta o corpo da função num "case ... end" dentro de um
+// if); e cada caso de test/helpers/casos-dos-valores.js é uma verificação de valores.test.sql
+describe('O banco espelha o app: os valores por hora', () => {
+  const ARQUIVO = '20261202100000_valores_por_hora.sql';
+  const COM_COMENTARIOS = ler(`supabase/migrations/${ARQUIVO}`);
+  const SQL = COM_COMENTARIOS.split('\n').map(l => l.replace(/--.*$/, '')).join('\n');
+  const TESTE = ler('supabase/tests/database/valores.test.sql');
+  const lista = texto => [...texto.matchAll(/'([^']+)'/g)].map(r => r[1]);
+  const corpo = nome => {
+    const inicio = SQL.indexOf(`create function public.${nome}(`);
+    assert.ok(inicio >= 0, `a migração cria ${nome}`);
+    return SQL.slice(inicio, SQL.indexOf('$$;', inicio));
+  };
+
+  it('a migração vem depois das do lançamento (a última delas, a 20261201200000 do pós-lançamento I, e as de antes)', () => {
+    const migracoes = readdirSync(new URL('../../supabase/migrations/', import.meta.url)).filter(n => n.endsWith('.sql')).sort();
+    assert.ok(migracoes.includes(ARQUIVO));
+    assert.ok(ARQUIVO > '20261201200000_');
+    assert.ok(migracoes.filter(n => n < '20261202').every(n => n < ARQUIVO));
+  });
+
+  it('a tabela aceita os tipos (a receita, reservada), as atividades e os limites do app', () => {
+    assert.deepEqual(lista(/tipo text not null check \(tipo in \(([^)]*)\)\)/.exec(SQL)[1]), TIPOS_DE_VALOR);
+    assert.deepEqual(lista(/atividade text check \(atividade in \(([^)]*)\)\)/.exec(SQL)[1]), ATIVIDADES);
+    assert.match(SQL, new RegExp(`centavos integer check \\(centavos between 0 and ${LIMITE_DE_CENTAVOS}\\)`));
+    assert.match(SQL, new RegExp(`vale_de date not null check \\(vale_de between date '${VALE_DE_MINIMO}' and date '${VALE_DE_MAXIMO}'\\)`));
+    assert.match(SQL, /check \(\(tipo = 'inva'\) = \(atividade is not null\)\)/);
+  });
+
+  it('a gravação aceita só os tipos gravados hoje, as atividades, a matrícula, o id do INVA ou o padrão, e os mesmos limites', () => {
+    const salvar = corpo('salvar_valores');
+    assert.deepEqual(lista(/\(v->>'tipo'\) not in \(([^)]*)\)/.exec(salvar)[1]), TIPOS_GRAVADOS);
+    assert.ok(!TIPOS_GRAVADOS.includes('receita'));
+    assert.deepEqual(lista(/\(v->>'atividade'\) not in \(([^)]*)\)/.exec(salvar)[1]), ATIVIDADES);
+    assert.ok(salvar.includes(`v_alvo !~ '${MATRICULA_DO_APP.source}'`), 'a matrícula do app');
+    assert.ok(salvar.includes(`v_alvo <> '${INVA_PADRAO}' and v_alvo !~ '^[1-9][0-9]{0,8}$'`), 'o padrão ou o id do INVA');
+    assert.ok(salvar.includes(`jsonb_array_length(p_valores) > ${VALORES_POR_GRAVACAO}`));
+    assert.ok(salvar.includes(`v_numero > ${LIMITE_DE_CENTAVOS}`));
+    assert.ok(salvar.includes(`v_vale_de < date '${VALE_DE_MINIMO}' or v_vale_de > date '${VALE_DE_MAXIMO}'`));
+  });
+
+  it('cada recusa da gravação tem o texto e a dica do app, e o app não tem recusa que a gravação não dê', () => {
+    const recusas = [...corpo('salvar_valores').matchAll(/raise exception '([^']+)' using errcode = '22023', hint = '(\w+)'/g)].map(r => [r[2], r[1]]);
+    assert.ok(recusas.length >= Object.keys(RECUSAS_DOS_VALORES).length);
+    for (const [campo, texto] of recusas) assert.equal(RECUSAS_DOS_VALORES[campo], texto, campo);
+    assert.deepEqual([...new Set(recusas.map(r => r[0]))].sort(), Object.keys(RECUSAS_DOS_VALORES).sort());
+    assert.ok(!Object.values(RECUSAS_DOS_VALORES).some(t => t.includes('$')), 'sem cifrão nos textos (o corpo da função é entre $$)');
+  });
+
+  it('só o Administrador grava; o Administrador e o Gestor leem; as duas, security definer e com o search_path vazio', () => {
+    assert.match(corpo('salvar_valores'), /if not public\.administrador_atual\(\) then\s+raise exception '[^']+' using errcode = '42501';/);
+    assert.match(corpo('le_valores'), /if not \(public\.administrador_atual\(\) or coalesce\(public\.perfil_atual\(\)::text = 'gestor', false\)\) then\s+raise exception '[^']+' using errcode = '42501';/);
+    for (const nome of ['le_valores', 'salvar_valores']) assert.match(corpo(nome), /security definer\s+set search_path = ''/, nome);
+  });
+
+  it('a tabela sem direitos nem políticas; as funções só para quem está conectado; nenhum valor semeado; nenhum "case"', () => {
+    assert.match(SQL, /alter table public\.valores_por_hora enable row level security;/);
+    assert.match(SQL, /revoke all on public\.valores_por_hora from public, anon, authenticated;/);
+    assert.doesNotMatch(SQL, /create policy|grant [^;]* on public\.valores_por_hora|grant [^;]* on table/);
+    assert.ok(SQL.includes('revoke execute on function public.le_valores() from public, anon, service_role;\ngrant execute on function public.le_valores() to authenticated;'));
+    assert.ok(SQL.includes('revoke execute on function public.salvar_valores(jsonb) from public, anon, service_role;\ngrant execute on function public.salvar_valores(jsonb) to authenticated;'));
+    assert.equal([...SQL.matchAll(/insert into public\.valores_por_hora/g)].length, 1, 'só a gravação insere');
+    assert.ok(corpo('salvar_valores').includes('insert into public.valores_por_hora'));
+    assert.doesNotMatch(SQL, /\bcase\b/i);
+    assert.doesNotMatch(SQL, /\b(drop|alter function|create or replace)\b/i, 'só acrescenta');
+  });
+
+  it('cada caso da gravação e de quem lê e grava é uma verificação de valores.test.sql, e o plano conta todas', () => {
+    const nomes = [...CASOS_DOS_VALORES, ...QUEM_LE_E_GRAVA_OS_VALORES].map(c => c.nome);
+    assert.equal(new Set(nomes).size, nomes.length, 'sem nomes repetidos');
+    assert.deepEqual(nomes.filter(nome => !TESTE.includes(`'${nome}'`)), []);
+    const verificacoes = [...TESTE.matchAll(/^select (?:is|ok|is_empty|has_table|has_function|lives_ok|throws_ok)\(/gm)].length;
+    assert.equal(Number(/select plan\((\d+)\);/.exec(TESTE)[1]), verificacoes);
+    // As recusas dos casos com o texto do app
+    for (const caso of CASOS_DOS_VALORES.filter(c => c.erro)) {
+      assert.ok(TESTE.includes(`'${caso.erro.code}', '${RECUSAS_DOS_VALORES[caso.erro.campo]}',\n  '${caso.nome}'`), caso.nome);
+    }
   });
 });

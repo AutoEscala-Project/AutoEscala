@@ -3,14 +3,15 @@
 // documentos e escalas por data com versão (salvar_documento e salvar_dia respondem 409 / PT409 em conflito e
 // 403 sem perfil de operador), histórico que só cresce (registrar_historico e importar_historico) e o programa dos
 // cursos nas tabelas (programa_dos_cursos, salvar_curso e importar_cursos, com as regras da gravação de js/programa.js,
-// as mesmas do modo local). Este arquivo é o roteador; a agenda, os dados pessoais e o Storage (o bucket das planilhas
-// temporárias) ficam em test/e2e/falso/.
+// as mesmas do modo local). Este arquivo é o roteador; a agenda, os dados pessoais, os valores por hora da Análise e o Storage
+// (o bucket das planilhas temporárias) ficam em test/e2e/falso/.
 import { createHash } from 'node:crypto';
 import { separar } from '../../js/dias.js';
 import { migrarCadastro, migrarDia } from '../../js/migracoes.js';
 import { criarAgenda, FUNCOES_DA_AGENDA } from './falso/agenda.js';
 import { criarDadosPessoais, veDadosPessoais, soAsColunas } from './falso/dados-pessoais.js';
 import { criarArmazenamento } from './falso/armazenamento.js';
+import { criarValores } from './falso/valores.js';
 import { quadroDoDia } from '../../js/quadro.js';
 import { acumularHoras } from '../../js/limites.js';
 import { situacaoPorMissao, validarRegistro } from '../../js/resultados.js';
@@ -145,7 +146,7 @@ function painelDoCadastro(cadastro) {
 // painelDoDiaAntigo: o painel_do_dia de antes da migração 20261120150000 (sem a configuração do painel)
 // validadeDaSessao: quantos segundos a sessão vale, no relógio da página (o Auth manda só o expires_in, e o supabase-js
 // conta do relógio dele); sem ela, a sessão vale até bem depois do relógio fixo das páginas
-export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: historicoInicial = [], cursos: cursosGuardados = cursosIniciais(), agora = new Date(RELOGIO_DAS_PAGINAS), nomes = {}, meteorologia: meteorologiaInicial = METEOROLOGIA_DE_TESTE, painelDoDiaAntigo = false, validadeDaSessao = null } = {}) {
+export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: historicoInicial = [], cursos: cursosGuardados = cursosIniciais(), agora = new Date(RELOGIO_DAS_PAGINAS), nomes = {}, meteorologia: meteorologiaInicial = METEOROLOGIA_DE_TESTE, painelDoDiaAntigo = false, validadeDaSessao = null, valores: valoresIniciais = [] } = {}) {
   const banco = new Map(Object.entries(documentos).map(([chave, conteudo]) => [chave, { conteudo, versao: 1 }]));
   const tabelaDias = new Map(Object.entries(dias).map(([data, conteudo]) => [data, { conteudo, versao: 1 }]));
   // As entradas do histórico já gravadas (no formato da tabela historico)
@@ -156,6 +157,8 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
   const { solicitacoes } = agenda;
   const pessoais = criarDadosPessoais({ agora, historico, cadastro: () => banco.get('cadastro') });
   const { dadosPessoais } = pessoais;
+  // Os valores por hora da Análise (valoresIniciais: as linhas já gravadas, inventadas)
+  const valoresPorHora = criarValores({ agora, iniciais: valoresIniciais });
   // O Storage: o bucket das planilhas temporárias (o Excel aberto numa aba nova), no relógio do servidor
   const armazenamento = criarArmazenamento({ agora });
   // Resultados das missões dos cursos: só acréscimo
@@ -331,6 +334,9 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
       return route.fulfill({ status: 204, headers: cors });
     }
 
+    // A tabela dos valores por hora: ninguém lê nem grava direto (sem direitos; só as funções)
+    if (url.pathname === '/rest/v1/valores_por_hora') return responder(403, { code: '42501', message: 'permission denied for table valores_por_hora' });
+
     if (req.method() === 'GET') {
       if (url.pathname === '/rest/v1/perfis') return responder(200, comPerfil ? [{ perfil: conta.perfil, nome: nomes[conta.id] || conta.nome }] : []);
       if (!comPerfil) return responder(200, []);
@@ -403,6 +409,9 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
       if (funcao === 'situacao_das_missoes') return responder(200, leEscala ? [...situacaoPorMissao(resultados).values()].map(({ id, ...r }) => r) : []);
       // Dados pessoais: test/e2e/falso/dados-pessoais.js
       if (funcao === 'salvar_dados_pessoais') return responder(...pessoais.salvar(args, conta));
+      // Os valores por hora da Análise: test/e2e/falso/valores.js
+      if (funcao === 'le_valores') return responder(...valoresPorHora.ler(conta));
+      if (funcao === 'salvar_valores') return responder(...valoresPorHora.salvar(args, conta));
       // O programa dos cursos: quem lê a escala lê todos os cursos num documento só (os outros perfis recebem a lista
       // vazia), com os códigos que já têm resultados e as últimas alterações de cada curso
       if (funcao === 'programa_dos_cursos') {
@@ -519,6 +528,8 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
     historico,
     solicitacoes,
     dadosPessoais,
+    // Os valores por hora gravados (a tabela, na ordem)
+    valoresPorHora: valoresPorHora.valores,
     resultados,
     // O programa dos cursos como está agora nas tabelas (cada gravação troca a lista)
     get cursos() { return cursos; },
