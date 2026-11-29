@@ -18,7 +18,13 @@ import { montarComOAlmoco, runAllocationEngine } from '../../../js/engine.js';
 test.describe.configure({ timeout: 60_000 });
 
 // Os orçamentos, em ms (as medidas locais ficam bem abaixo; ver o corpo do PR)
-const ORCAMENTO = { atualizar: 4000, motorFora: 1500, tela: 2500, aprovar: 3000, tarefaMaisLonga: 2000, abrir: 6000 };
+// No CI (o runner do GitHub, mais lento e dividido), as medidas do navegador têm o dobro de folga: a tarefa mais longa
+// passou de 2134 ms numa rodada e de menos de 900 ms aqui (#131), e a fumaça também decide a publicação
+const FOLGA_DO_CI = process.env.CI ? 2 : 1;
+const ORCAMENTO = {
+  atualizar: 4000 * FOLGA_DO_CI, motorFora: 1500 * FOLGA_DO_CI, tela: 2500 * FOLGA_DO_CI, aprovar: 3000 * FOLGA_DO_CI,
+  tarefaMaisLonga: 2000 * FOLGA_DO_CI, abrir: 6000 * FOLGA_DO_CI
+};
 
 // As vezes que a busca do almoço monta a escala do dia de 60 pedidos: o trabalho do motor, que não depende da máquina (hoje
 // são 115; a folga do tempo no CI esconde o motor que trabalha o dobro)
