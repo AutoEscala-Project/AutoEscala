@@ -422,6 +422,14 @@ export const ApiClient = {
     return typeof this.backend.meteorologia === 'function' ? this.backend.meteorologia() : null;
   },
 
+  // O Excel aberto numa aba nova (js/export.js): no modo compartilhado, a planilha vai para o servidor por pouco tempo e
+  // volta o link assinado ({ url, expiraEm }); sem servidor (este navegador), null. Quem opera a escala (o operador e o
+  // administrador) limpa as planilhas antigas a cada envio
+  async publicarPlanilha(bytes, data) {
+    if (typeof this.backend.publicarPlanilha !== 'function') return null;
+    return this.backend.publicarPlanilha(bytes, data, { limpar: ['operador', 'administrador'].includes(this.perfil) });
+  },
+
   async biDoPeriodo(de, ate) {
     return biDosDias((await this.backend.listarDias(de, ate)).map(d => ({ ...d, conteudo: migrarDia(d.conteudo) })));
   },

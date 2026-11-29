@@ -916,6 +916,12 @@ describe('A planilha temporária no servidor', () => {
     await assert.rejects(criarBackendSupabase(assinatura.cliente).publicarPlanilha(new Uint8Array([1]), '2026-11-30'), e => e.code === '400');
   });
 
+  it('a planilha maior que o limite do bucket nem é enviada (o erro 413: a aba recebe o arquivo direto)', async () => {
+    const { cliente, chamadas } = clienteDoArmazenamento();
+    await assert.rejects(criarBackendSupabase(cliente).publicarPlanilha(new Uint8Array(1048577), '2026-11-30'), e => e.code === '413');
+    assert.ok(!chamadas.some(c => c[0] === 'upload'));
+  });
+
   it('o ApiClient limpa só com o perfil de quem opera a escala (o operador e o administrador)', async () => {
     const { ApiClient } = await import('../../js/storage.js');
     const backend = ApiClient.backend, perfil = ApiClient.perfil;

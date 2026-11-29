@@ -491,7 +491,7 @@
         <ul class="exportacoes">
           <li><button type="button" class="btn sec" id="exp" aria-describedby="exportacao-csv" title="Exportar o CSV para o lançamento no portal">CSV</button> <span id="exportacao-csv">Ainda não exportado.</span></li>
           <li><button type="button" class="btn sec" id="pdf" aria-describedby="exportacao-pdf" title="Emitir o PDF da escala para impressão">PDF</button> <span id="exportacao-pdf">Ainda não exportado.</span></li>
-          <li><button type="button" class="btn sec" id="xlsx" aria-describedby="exportacao-xlsx" title="Baixar a escala no modelo Excel do aeroclube, para o lançamento no CAVOK">Excel</button> <span id="exportacao-xlsx">Ainda não exportado.</span></li>
+          <li><button type="button" class="btn sec" id="xlsx" aria-describedby="exportacao-xlsx" title="Abrir a planilha no modelo do aeroclube numa aba nova, para conferir e baixar (lançamento no CAVOK)">Excel</button> <span id="exportacao-xlsx">Ainda não exportado.</span></li>
         </ul>
         <button type="button" class="btn sec" id="btn-share-link" title="Copiar o link da escala desta data (no app publicado, com login)"><svg class="ico" aria-hidden="true"><use href="#i-compartilhar"/></svg>Copiar o link</button>
       </div>
@@ -782,8 +782,10 @@
       Na lista, mude o status do voo, abra o voo em <i>Editar</i> ou use o ✕ do fim da linha (<i>Tirar da escala</i>, aparece com o mouse ou o foco do teclado na linha; no celular, fica à vista) para tirar um voo; o Histórico permite restaurar.
       O histórico registra o motivo do cancelamento só pela categoria: a descrição de “Outro” fica no voo, não no histórico.
       <i>CSV</i> gera o arquivo do lançamento no portal, agrupado por avião e com o peso e o status (com o motivo ou a nova decolagem); <i>PDF</i> gera a escala para impressão, com o status de cada voo; <i>Excel</i> preenche a planilha da escala no modelo do aeroclube (a do lançamento no CAVOK): cada voo na linha do horário dele, com o aluno e o instrutor na coluna do avião.
-      O voo das 11:30 vai na linha do almoço; o que está fora dos horários da planilha (13:40) vai na linha anterior com o horário real ao lado do nome.
+      Cada bloco da planilha tem uma linha por horário de decolagem da categoria (os de <i>Recursos › Horários de decolagem</i>) aberto na data, e mais a do voo fixado fora deles; com mais horários que as linhas do modelo, a planilha ganha linhas, e com menos, as do fim ficam vazias (o bloco sem nenhum horário diz <i>FECHADO</i>).
+      O voo atrasado fica na linha do horário anterior, com o horário novo ao lado do nome.
       No PA-34, que sai de 30 em 30 minutos, o horário da linha vira o do voo, como na planilha feita à mão.
+      O Excel abre numa aba nova, para conferir: <i>Baixar</i> salva o arquivo; com o servidor, <i>Copiar link</i> copia o link da planilha, que abre em outro computador (o do CAVOK) sem entrar no app e vale por 1 hora (depois, exporte de novo). Se o navegador bloquear a aba nova, a planilha é baixada direto.
       O voo que passa da linha seguinte repete o aluno e o instrutor nas linhas até o pouso, e o Noturno vai na linha NOTURNO do C172; o cancelado não entra, o avião indisponível fica com a matrícula em vermelho e o que para para a revisão de 50 horas, com “REVISÃO” depois da parada.
       No celular, a lista mostra um cartão por voo.</p>
       <p><b>Agendar um voo:</b> <i>+ Agendar voo</i> (na barra da Escala) marca um voo direto na escala.
@@ -847,7 +849,7 @@
       <h4>Aprovar</h4>
       <p><b>Pendências:</b> os avisos da data que pedem algo, cada um com um link para a tela onde se resolve. Nenhuma pendência impede a aprovação.</p>
       <p><b>Aprovação:</b> <i>Aprovar escala</i> (dois cliques) fixa exatamente os voos da tela, sem refazer a escala. <i>Fixar os voos novos</i> aparece quando algum voo entrou depois da aprovação, e o fixa onde está. <i>Reabrir</i> (dois cliques) solta os voos, menos os que você pôs à mão e os que têm status, e fica registrado quando e por quem.</p>
-      <p><b>Exportações:</b> o CSV, o PDF e o Excel, cada um com quando e por quem foi baixado por último (só o que o Operador ou o Administrador baixou e foi entregue). <i>A escala mudou depois da exportação</i> diz quais ficaram para trás: baixe de novo. <i>Copiar o link</i> copia o link da escala da data.</p>
+      <p><b>Exportações:</b> o CSV, o PDF e o Excel, cada um com quando e por quem foi baixado por último (só o que o Operador ou o Administrador baixou e foi entregue; o Excel, quando a aba nova mostrou a planilha). <i>A escala mudou depois da exportação</i> diz quais ficaram para trás: baixe de novo. <i>Copiar o link</i> copia o link da escala da data.</p>
       <h4>Alunos</h4>
       <p>A lista dos alunos fica à esquerda e o aluno escolhido à direita; sem nenhum escolhido, o detalhe diz <i>Escolha um aluno na lista.</i> (e, para quem cadastra, <i>ou use + Novo aluno</i>).
       Cada linha tem o nome, o CANAC (para quem vê os dados pessoais) e o curso<span data-funcionalidade="progresso">, as missões aprovadas do programa à direita e a próxima embaixo (no detalhe, numa linha: <i>12/40 · próxima PP-13</i>)</span>; o ponto amarelo marca quem está sem peso.

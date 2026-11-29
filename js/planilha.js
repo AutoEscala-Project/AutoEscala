@@ -41,7 +41,8 @@ import { intervaloEfetivo } from './status.js';
 import { lerZip, montarZip } from './zip.js';
 
 export const MODELO = 'modelos/escala-cavok.xlsx';
-export const nomeDaPlanilha = data => `escala-acpm-${data}.xlsx`;
+// O nome do arquivo baixado (js/planilha-temporaria.js, que o backend do servidor também usa)
+export { nomeDaPlanilha } from './planilha-temporaria.js';
 
 const minuto = h => +h.slice(0, 2) * 60 + +h.slice(3);
 // Os horários que o modelo traz nos rótulos: os sete da coluna A e os nove do PA-34 (o preenchimento das linhas dele)
