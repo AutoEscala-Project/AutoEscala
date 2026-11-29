@@ -118,7 +118,11 @@ const NOVAS = {
     'ou na lista de espera de outro horário', 'os dela que entraram nas outras vagas do mesmo cancelamento ficam fixos também',
     'não põe de volta o voo de um pedido que saiu da escala',
     // linha-fix-pedido-sem-aprovar: as outras datas com pedidos aguardando aprovação, no alto da lista e no calendário
-    'as outras datas com pedidos aguardando aprovação', 'em amarelo, de hoje em diante, quando algum aguarda aprovação'],
+    'as outras datas com pedidos aguardando aprovação', 'em amarelo, de hoje em diante, quando algum aguarda aprovação',
+    // Os bugs da fumaça (D5): o mesmo pedido já na data, e a resposta do registro que se perde
+    'já tem este mesmo pedido', 'A resposta do servidor não chegou, mas o pedido foi registrado', 'confira a lista de pedidos antes de registrar de novo'],
+  // As perguntas frequentes. Os bugs da fumaça (B2): duas abas deste navegador na mesma data, no modo local
+  perguntas: ['Apareceu “Outra aba deste navegador alterou a escala”', 'edite numa aba só'],
   // A busca sem acentos, quantos aparecem e o "Limpar filtros"; o "Vem" (a data aberta não é sempre hoje); o filtro das
   // habilitações, com várias marcas e a regra ("todas as marcadas"). C: INVAs como lista e detalhe, as faixas ("Pode
   // decolar de … até …"), as pausas ("+ Pausa", "Almoço"), os três turnos, meio dia digitado, a tira, a regra de antes do C
