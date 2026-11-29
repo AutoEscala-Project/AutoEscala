@@ -219,12 +219,14 @@ describe('Backend local: agenda de solicitações', () => {
   describe('duas abas gravando a mesma data', () => {
     const conflitos = [];
     let resposta = 'travar';
+    // Os avisos padrão, devolvidos depois de cada teste (apagá-los deixaria o backend sem eles para os testes seguintes)
+    const padrao = { aoConflito: backendLocal.aoConflito, aoErro: backendLocal.aoErro };
     beforeEach(() => {
       conflitos.length = 0;
       resposta = 'travar';
       backendLocal.aoConflito = (documento, opcoes) => { conflitos.push([documento, opcoes]); return resposta; };
     });
-    afterEach(() => { delete backendLocal.aoConflito; delete backendLocal.aoErro; });
+    afterEach(() => Object.assign(backendLocal, padrao));
 
     it('a gravação da aba que não leu o dia gravado pela outra é recusada, sem gravar nada por cima', async () => {
       assert.equal(await backendLocal.gravar('dia:2026-11-24', { esquema: 1, fStatus: {} }), true);
@@ -233,7 +235,7 @@ describe('Backend local: agenda de solicitações', () => {
       localStorage.setItem('acpm4_dia_2026-11-24', daOutra);
       assert.equal(await backendLocal.gravar('dia:2026-11-24', { esquema: 1, fStatus: { '1000_0_1': 'Em Voo' } }), false);
       assert.equal(localStorage.getItem('acpm4_dia_2026-11-24'), daOutra, 'a mudança da outra aba continua gravada');
-      assert.deepEqual(conflitos, [['dia:2026-11-24', { formato: false }]]);
+      assert.deepEqual(conflitos, [['dia:2026-11-24', { formato: false, outraAba: true }]]);
       // Lida de novo (a página recarregada), a data grava
       await backendLocal.ler('dia:2026-11-24');
       assert.equal(await backendLocal.gravar('dia:2026-11-24', { esquema: 1, fStatus: { '1002_0_1': 'Em Voo', '1000_0_1': 'Em Voo' } }), true);
@@ -252,7 +254,7 @@ describe('Backend local: agenda de solicitações', () => {
       localStorage.setItem('acpm4_cadastro', JSON.stringify({ stu: [{ id: 1, kg: 70 }] }));
       resposta = 'releitura';
       assert.equal(await backendLocal.gravar('cadastro', { stu: [{ id: 1, kg: 60 }] }), false);
-      assert.deepEqual(conflitos, [['cadastro', { formato: false }]]);
+      assert.deepEqual(conflitos, [['cadastro', { formato: false, outraAba: true }]]);
       assert.deepEqual(JSON.parse(localStorage.getItem('acpm4_cadastro')), { stu: [{ id: 1, kg: 70 }] });
       await backendLocal.ler('cadastro');
       assert.equal(await backendLocal.gravar('cadastro', { stu: [{ id: 1, kg: 70 }, { id: 2 }] }), true);
@@ -278,6 +280,48 @@ describe('Backend local: agenda de solicitações', () => {
       assert.deepEqual(erros, [['QuotaExceededError', 'dia:2026-11-27', { definitivo: true }]]);
       assert.deepEqual(conflitos, []);
     });
+
+    // Como no servidor (a versão lida 0, de js/backends/supabase.js): o documento que esta aba nunca leu nem gravou e que
+    // outra aba já gravou não é gravado por cima; o que não existe grava
+    it('o dia (ou o cadastro) que esta aba nunca leu e que outra aba gravou: recusado; o que não existe grava', async () => {
+      localStorage.setItem('acpm4_dia_2026-11-28', JSON.stringify({ de: 'outra aba' }));
+      localStorage.setItem('acpm4_cadastro', JSON.stringify({ de: 'outra aba' }));
+      assert.equal(await backendLocal.gravar('dia:2026-11-28', { de: 'esta aba' }), false);
+      assert.equal(await backendLocal.gravar('cadastro', { de: 'esta aba' }), false);
+      assert.deepEqual(JSON.parse(localStorage.getItem('acpm4_dia_2026-11-28')), { de: 'outra aba' });
+      assert.deepEqual(JSON.parse(localStorage.getItem('acpm4_cadastro')), { de: 'outra aba' });
+      assert.deepEqual(conflitos.map(([documento]) => documento), ['dia:2026-11-28', 'cadastro']);
+      assert.equal(await backendLocal.gravar('dia:2026-11-30', { de: 'esta aba' }), true);
+      assert.deepEqual(JSON.parse(localStorage.getItem('acpm4_dia_2026-11-30')), { de: 'esta aba' });
+    });
+
+    // gravar chamado sem o objeto (destacado, como em storage-dias.test.js) chega aos avisos do backend
+    it('o gravar destacado do backend também avisa o conflito e a recusa do armazenamento', async () => {
+      const { gravar } = backendLocal;
+      await backendLocal.ler('dia:2026-11-24');
+      localStorage.setItem('acpm4_dia_2026-11-24', JSON.stringify({ de: 'outra aba' }));
+      assert.equal(await gravar('dia:2026-11-24', { de: 'esta aba' }), false);
+      assert.deepEqual(conflitos, [['dia:2026-11-24', { formato: false, outraAba: true }]]);
+      const erros = [];
+      backendLocal.aoErro = (erro, documento) => erros.push(documento);
+      const original = localStorage.setItem;
+      localStorage.setItem = () => { throw new Error('O espaço acabou'); };
+      try {
+        assert.equal(await gravar('dia:2026-11-27', { v: 1 }), false);
+      } finally {
+        localStorage.setItem = original;
+      }
+      assert.deepEqual(erros, ['dia:2026-11-27']);
+    });
+  });
+
+  // Os avisos padrão continuam no backend depois dos testes acima (o app os troca em js/main.js): o conflito é recusado
+  it('depois dos testes das duas abas, o backend ainda tem os avisos padrão', async () => {
+    assert.equal(typeof backendLocal.aoConflito, 'function');
+    assert.equal(typeof backendLocal.aoErro, 'function');
+    await backendLocal.ler('dia:2026-11-24');
+    localStorage.setItem('acpm4_dia_2026-11-24', JSON.stringify({ de: 'outra aba' }));
+    assert.equal(await backendLocal.gravar('dia:2026-11-24', { de: 'esta aba' }), false);
   });
 
   // A conversão dos pedidos de antes, uma vez (a marca acpm4_agenda_aprovacoes): a regra (a) do banco, sobre os dias deste
