@@ -37,7 +37,7 @@ import './eventos/editor-de-dados-pessoais.js';
 import './eventos/inativos.js';
 // O diálogo "Agendar voo" (js/eventos/agendamento.js) vem com a Escala, que o importa; Instrutores traz os limites da lei e
 // o painel dos dados pessoais, e o Processamento, as restrições do voo (test/unit/eventos-ligados.test.js)
-import { setRole, abrirData, lerData, dadosPreparados, carregarBI } from './actions.js';
+import { setRole, abrirData, lerData, dadosPreparados, carregarBI, aposConflito, avisarFalhaNoNavegador } from './actions.js';
 import { redesenhar } from './redesenho.js';
 import { ehDomingo, primeiraDataAberta } from './agenda.js';
 import { projetoSupabase, enderecoSemBanco } from './config-supabase.js';
@@ -50,6 +50,7 @@ import { iniciarSessaoSupabase } from './sessao.js';
 import { iniciarSomenteLeitura } from './somente-leitura.js';
 import { RES, modoCompartilhado } from './state.js';
 import { ApiClient } from './storage.js';
+import { backendLocal } from './backends/local.js';
 import { iniciarTema } from './eventos/topo.js';
 import { avisoDeDomingo } from './eventos/trilho.js';
 import { programaSendoGravado } from './eventos/cursos.js';
@@ -114,6 +115,9 @@ window.addEventListener('beforeunload', e => {
     // No site publicado os dados ficam no Supabase, com login; em localhost, no modo local
     const projeto = projetoSupabase();
     if (projeto && !(await iniciarSessaoSupabase(projeto))) return;
+    // No modo local, a gravação recusada (outra aba deste navegador gravou a data antes; o armazenamento cheio) avisa como
+    // a do servidor
+    if (!projeto) Object.assign(backendLocal, { aoConflito: aposConflito, aoErro: avisarFalhaNoNavegador });
 
     // Primeira abertura com a escala por data: converte os documentos sem data (estado, escala, historico e bi), do
     // servidor ou deste navegador.

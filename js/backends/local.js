@@ -15,9 +15,16 @@ export const CHAVE_LEGADA = 'acpm2';
 const PREFIXO_DIA = 'acpm4_dia_';
 // A chave do dia de uma data (a vigia dos pedidos, D3: a escala gravada por outra aba deste navegador)
 export const chaveLocalDoDia = data => PREFIXO_DIA + data;
-// O dia de cada data como esta aba o leu ou gravou por último (o texto guardado; null: sem dia guardado). Outra aba deste
-// navegador que grava a data muda o que está guardado: diaMudou compara os dois
-const diasDestaAba = new Map();
+// O dia de cada data e o cadastro como esta aba os leu ou gravou por último (o texto guardado; null: sem nada guardado): a
+// versão deles, como a do servidor. Outra aba deste navegador que grava a data (ou o cadastro) muda o que está guardado:
+// diaMudou compara os dois, e a gravação desta aba, que não leu a mudança, é recusada (gravar). As versões são as do
+// armazenamento de agora (no navegador, um só; nos testes, um novo a cada navegador simulado)
+const versoesPorArmazenamento = new WeakMap();
+const versoesDestaAba = () => {
+  if (!versoesPorArmazenamento.has(localStorage)) versoesPorArmazenamento.set(localStorage, new Map());
+  return versoesPorArmazenamento.get(localStorage);
+};
+const COM_VERSAO = documento => documento === 'cadastro' || DOCUMENTO_DIA.test(documento);
 const CHAVE_HISTORICO = 'acpm4_historico';
 export const CHAVE_AGENDA = 'acpm4_agenda';
 // A marca da conversão dos pedidos de antes da aprovação (feita uma vez, na primeira leitura ou gravação da agenda)
@@ -111,29 +118,45 @@ function converterAcpm2(o) {
 }
 
 export const backendLocal = {
+  // Como no backend do servidor (js/backends/supabase.js), o app liga os avisos (js/main.js): aoConflito, a gravação
+  // recusada porque outra aba gravou o documento depois da leitura desta (formato: sempre false aqui; a resposta
+  // 'releitura' diz que o app lê a data de novo); aoErro, a recusa do armazenamento deste navegador (definitiva)
+  aoConflito: () => 'travar',
+  aoErro: () => {},
+
   // guardarVersao: false só consulta (a véspera): o dia desta aba continua o da leitura de antes, como no servidor
   async ler(documento, { guardarVersao = true } = {}) {
     const chave = chaveLocal(documento);
     try {
-      if (guardarVersao && DOCUMENTO_DIA.test(documento)) diasDestaAba.set(chave, localStorage.getItem(chave));
+      if (guardarVersao && COM_VERSAO(documento)) versoesDestaAba().set(chave, localStorage.getItem(chave));
       const x = JSON.parse(localStorage.getItem(chave));
       if (x || documento !== 'estado') return x;
       return converterAcpm2(JSON.parse(localStorage.getItem(CHAVE_LEGADA)));
     } catch { return null; }
   },
 
+  // Como salvar_dia e salvar_documento no servidor: o dia (ou o cadastro) que outra aba gravou depois da última leitura ou
+  // gravação desta não é gravado por cima (o conflito, que o app trata como o do servidor). O documento que esta aba nunca
+  // leu nem gravou: nada a comparar
   async gravar(documento, conteudo) {
     const chave = chaveLocal(documento);
+    if (COM_VERSAO(documento) && versoesDestaAba().has(chave) && localStorage.getItem(chave) !== versoesDestaAba().get(chave)) {
+      this.aoConflito(documento, { formato: false });
+      return false;
+    }
     try {
       localStorage.setItem(chave, JSON.stringify(conteudo));
-      if (DOCUMENTO_DIA.test(documento)) diasDestaAba.set(chave, localStorage.getItem(chave));
+      if (COM_VERSAO(documento)) versoesDestaAba().set(chave, localStorage.getItem(chave));
       // Como o servidor: quem sai do cadastro leva os dados pessoais junto
       if (documento === 'cadastro') {
         const dados = lerJson(CHAVE_DADOS_PESSOAIS);
         if (dados) localStorage.setItem(CHAVE_DADOS_PESSOAIS, JSON.stringify(semQuemSaiu(dados, conteudo)));
       }
       return true;
-    } catch { return false; }
+    } catch (erro) {
+      this.aoErro(erro, documento, { definitivo: true });
+      return false;
+    }
   },
 
   // As datas guardadas num formato anterior (a atualização do formato lê só essas); o dia ilegível também
@@ -145,7 +168,7 @@ export const backendLocal = {
   // esta aba leu ou gravou por último (outra aba gravou a data). A data que esta aba nunca leu nem gravou: nada a comparar
   async diaMudou(data) {
     const chave = chaveLocalDoDia(data);
-    return diasDestaAba.has(chave) && localStorage.getItem(chave) !== diasDestaAba.get(chave);
+    return versoesDestaAba().has(chave) && localStorage.getItem(chave) !== versoesDestaAba().get(chave);
   },
 
   async listarDias(de, ate) {
@@ -186,7 +209,7 @@ export const backendLocal = {
       const dia = lerJson(PREFIXO_DIA + d);
       if (!dia || !dia.simulado) continue;
       localStorage.removeItem(PREFIXO_DIA + d);
-      if (diasDestaAba.has(PREFIXO_DIA + d)) diasDestaAba.set(PREFIXO_DIA + d, null);
+      if (versoesDestaAba().has(PREFIXO_DIA + d)) versoesDestaAba().set(PREFIXO_DIA + d, null);
     }
   },
 

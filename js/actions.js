@@ -7,7 +7,7 @@ import { normalizarEscalaGravada } from './escala-gravada.js';
 import { pinosDoNoturno } from './fixos.js';
 import { ligada } from './funcionalidades.js';
 import { ApiClient } from './storage.js';
-import { S, RES, AUDIT_LOG, BI_HISTORY, DATA, setS, setRES, setAuditLog, setBIHistory, setData, isGestor, dadoIndisponivel, modoCompartilhado, estadoDaEscala, comOsMotivosDaTela, escalaDoMotor } from './state.js';
+import { S, RES, AUDIT_LOG, BI_HISTORY, DATA, setS, setRES, setAuditLog, setBIHistory, setData, isGestor, dadoIndisponivel, estadoDaEscala, comOsMotivosDaTela, escalaDoMotor } from './state.js';
 import { $, mostrarAviso, fecharAviso, avisoAberto, showToast } from './dom.js';
 import { comHorasExternas } from './limites.js';
 import { comRepousoDoNoturno, voltasQueMudaram, assinaturaDosNoturnos } from './noturno.js';
@@ -103,6 +103,13 @@ export function avisarFalhaDeGravacao(erro, documento, { definitivo = false } = 
     return;
   }
   avisarAlteracoesEsperando();
+}
+
+// Neste navegador (sem servidor), a gravação recusada pelo armazenamento (o espaço pode ter acabado: js/backends/local.js,
+// aoErro). A recusa por outra aba ter gravado antes é o conflito (aposConflito), como no servidor
+export function avisarFalhaNoNavegador() {
+  if (avisoAberto() === 'conflito') return;
+  mostrarAviso('erro', 'Não foi possível salvar neste navegador (o espaço de armazenamento pode ter acabado): a última alteração não foi salva. Exporte o CSV para não perder a escala.', { recarregar: false });
 }
 
 function avisarAlteracoesEsperando() {
@@ -201,12 +208,6 @@ function save(resultado = null) {
   gravacaoAtual = ApiClient.salvarDia(DATA, S, RES);
   diaGravado = true;
   avisarVoltaDoDiaSeguinte(gravacaoAtual);
-  // Neste navegador (sem servidor), a gravação só falha quando o armazenamento recusa (o espaço pode ter acabado)
-  if (!modoCompartilhado()) {
-    gravacaoAtual.then(gravou => {
-      if (!gravou) mostrarAviso('erro', 'Não foi possível salvar neste navegador (o espaço de armazenamento pode ter acabado): a última alteração não foi salva. Exporte o CSV para não perder a escala.', { recarregar: false });
-    });
-  }
   escalaSoCalculada = false;
   // A escala refeita e o que depende dela (a revisão de 50 horas, o hangar, a grade dos instrutores, o Histórico, o BI e
   // os selos)
