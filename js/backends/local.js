@@ -119,8 +119,10 @@ function converterAcpm2(o) {
 
 export const backendLocal = {
   // Como no backend do servidor (js/backends/supabase.js), o app liga os avisos (js/main.js): aoConflito, a gravação
-  // recusada porque outra aba gravou o documento depois da leitura desta (formato: sempre false aqui; a resposta
-  // 'releitura' diz que o app lê a data de novo); aoErro, a recusa do armazenamento deste navegador (definitiva)
+  // recusada porque outra aba gravou o documento depois da leitura desta (formato: sempre false aqui; outraAba: true, o
+  // aviso diz que foi outra aba deste navegador; a resposta 'releitura' diz que o app lê a data de novo); aoErro, a recusa
+  // do armazenamento deste navegador (definitiva). gravar os chama pelo backend (backendLocal.aoConflito), não por this:
+  // o gravar destacado do objeto também avisa
   aoConflito: () => 'travar',
   aoErro: () => {},
 
@@ -137,11 +139,15 @@ export const backendLocal = {
 
   // Como salvar_dia e salvar_documento no servidor: o dia (ou o cadastro) que outra aba gravou depois da última leitura ou
   // gravação desta não é gravado por cima (o conflito, que o app trata como o do servidor). O documento que esta aba nunca
-  // leu nem gravou: nada a comparar
+  // leu nem gravou vale como lido sem nada guardado (a versão 0 do servidor): o que outra aba já gravou também é recusado.
+  // O conflito é avisado depois da tarefa de agora, como a resposta do servidor: a entrada "gravando…" do histórico da
+  // alteração recusada já existe, e o aviso a nomeia (js/actions.js, aposConflito)
   async gravar(documento, conteudo) {
     const chave = chaveLocal(documento);
-    if (COM_VERSAO(documento) && versoesDestaAba().has(chave) && localStorage.getItem(chave) !== versoesDestaAba().get(chave)) {
-      this.aoConflito(documento, { formato: false });
+    const lida = versoesDestaAba().has(chave) ? versoesDestaAba().get(chave) : null;
+    if (COM_VERSAO(documento) && localStorage.getItem(chave) !== lida) {
+      await new Promise(pronto => setTimeout(pronto));
+      backendLocal.aoConflito(documento, { formato: false, outraAba: true });
       return false;
     }
     try {
@@ -154,7 +160,7 @@ export const backendLocal = {
       }
       return true;
     } catch (erro) {
-      this.aoErro(erro, documento, { definitivo: true });
+      backendLocal.aoErro(erro, documento, { definitivo: true });
       return false;
     }
   },
