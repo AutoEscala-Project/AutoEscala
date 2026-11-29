@@ -174,6 +174,77 @@ describe('Sugestões para um conflito', () => {
     }
   });
 
+  // B1 (fumaça): o voo que decolou ou pousou é história. O avião que vai para a manutenção, o INVA que não vem mais, o
+  // horário fechado e a revisão de 50 horas depois dele não o põem em conflito, e ele não tem Sugestões; ele continua
+  // ocupando o avião (o voo seguinte no mesmo avião fica em conflito) e as horas dele contam. O atrasado ainda não saiu
+  it('o voo que já decolou (Em Voo, Pousou) não fica em conflito com o que muda depois na data, nem tem Sugestões', () => {
+    const base = cenario({ ins: [instrutor(1, 9), instrutor(2, 9)], stu: [aluno(1000, { p1: 390, p2: -1 }), aluno(1001, { p1: 820, p2: -1 })] });
+    const antes = runAllocationEngine(base);
+    const [manha, tarde] = ['1000_0_1', '1001_0_1'].map(k => antes.out.find(o => o.fKey === k));
+    assert.equal(manha.r, tarde.r, 'os dois voos no mesmo avião');
+    const mudancas = {
+      'o avião na manutenção': e => ({ ...e, av: { ...e.av, [manha.r]: false } }),
+      'o INVA que não vem mais': semInstrutor(manha.insId),
+      'o horário fechado': e => ({ ...e, fechamentos: [{ de: 360, ate: 480 }] }),
+      'a revisão de 50 horas': e => ({ ...e, horas: { [manha.r]: 49.5 } })
+    };
+    for (const [quando, mudar] of Object.entries(mudancas)) {
+      for (const status of ['Em Voo', 'Pousou']) {
+        const { estado, resultado } = aprovadoEMudado(base, e => ({ ...mudar(e), fStatus: { [manha.fKey]: status } }));
+        const voo = resultado.out.find(o => o.fKey === manha.fKey);
+        assert.equal(voo.conflito, undefined, `${quando}, ${status}`);
+        assert.ok(!resultado.al.some(a => a.t === 'conf' && a.fKey === manha.fKey), `${quando}, ${status}: sem o alerta`);
+        assert.deepEqual(sugerirReparos(estado, resultado, manha.fKey), [], `${quando}, ${status}: sem Sugestões`);
+      }
+      // O atrasado ainda não decolou: fica em conflito, com as Sugestões
+      const { estado, resultado } = aprovadoEMudado(base, e => ({ ...mudar(e), fStatus: { [manha.fKey]: 'Atrasado' }, fObs: { [manha.fKey]: { novoInicio: manha.a + 20 } } }));
+      assert.ok(resultado.out.find(o => o.fKey === manha.fKey).conflito, `${quando}, Atrasado`);
+      assert.ok(sugerirReparos(estado, resultado, manha.fKey).length, `${quando}, Atrasado: com Sugestões`);
+    }
+    // O avião na manutenção: o voo da tarde, que ainda não saiu, fica em conflito
+    const { resultado } = aprovadoEMudado(base, e => ({ ...e, av: { ...e.av, [manha.r]: false }, fStatus: { [manha.fKey]: 'Pousou' } }));
+    assert.deepEqual(resultado.out.find(o => o.fKey === tarde.fKey).conflitoCodigos, ['aviao-indisponivel']);
+  });
+
+  it('o voo que já decolou continua ocupando o avião e contando as horas', () => {
+    const base = cenario({ ins: [instrutor(1, 9), instrutor(2, 9)], stu: [aluno(1000, { p1: 390, p2: -1 })] });
+    const { estado, resultado } = aprovadoEMudado(base, e => ({ ...e, horas: { 'PP-LJV': 10, 'PR-BTB': 10, 'PR-IGU': 10, 'PR-MLB': 10 }, fStatus: { '1000_0_1': 'Pousou' } }));
+    const [voo] = resultado.out;
+    // Um voo agendado no mesmo avião e no mesmo horário fica em conflito (o pousado, não)
+    const outro = { ...estado, stu: [...estado.stu, aluno(1001, { p1: 390, p2: -1 })], fixos: { ...estado.fixos, '1001_0_1': { a: voo.a, b: voo.b, r: voo.r, insId: voo.insId === 1 ? 2 : 1, agendado: true } } };
+    const depois = runAllocationEngine(outro);
+    assert.equal(depois.out.find(o => o.fKey === '1000_0_1').conflito, undefined);
+    assert.ok(depois.out.find(o => o.fKey === '1001_0_1').conflitoCodigos.includes('aviao-ocupado'));
+    assert.equal(resultado.revisao[voo.r].voadas, 1, 'a hora do voo pousado conta para a revisão');
+  });
+
+  // A ordem da conferência (js/conferencia.js, conferirFixos): o voo que já decolou é conferido antes dos outros fixos, e
+  // fica com o lugar dele; o conflito de dois voos no mesmo lugar cai no que ainda não saiu (que vem antes na fila: o
+  // primeiro do cadastro), e só ele tem as Sugestões. Também quando o que decolou é um voo agendado na Escala
+  it('dois voos fixos no mesmo avião e no mesmo horário: o conflito fica no que ainda não decolou, não no que já saiu', () => {
+    const base = cenario({ ins: [instrutor(1, 9), instrutor(2, 9)], stu: [aluno(1000, { p1: 390, p2: -1 }), aluno(1001, { p1: 390, p2: -1 })] });
+    const antes = runAllocationEngine(base);
+    const [primeiro, segundo] = ['1000_0_1', '1001_0_1'].map(k => antes.out.find(o => o.fKey === k));
+    assert.notEqual(primeiro.insId, segundo.insId, 'cada um com um INVA');
+    for (const agendado of [false, true]) {
+      for (const status of ['Em Voo', 'Pousou']) {
+        const estado = {
+          ...base,
+          fixos: { [primeiro.fKey]: pino(primeiro), [segundo.fKey]: { ...pino(segundo), r: primeiro.r, ...(agendado ? { agendado: true } : {}) } },
+          fStatus: { [segundo.fKey]: status }
+        };
+        const resultado = runAllocationEngine(estado);
+        const voo = k => resultado.out.find(o => o.fKey === k);
+        const quando = `${status}${agendado ? ', agendado' : ''}`;
+        assert.equal(voo(segundo.fKey).conflito, undefined, `${quando}: o que já saiu sem conflito`);
+        assert.deepEqual(voo(primeiro.fKey).conflitoCodigos, ['aviao-ocupado'], `${quando}: o conflito no que ainda não saiu`);
+        assert.deepEqual([voo(primeiro.fKey).r, voo(segundo.fKey).r], [primeiro.r, primeiro.r], `${quando}: os dois no lugar`);
+        assert.ok(sugerirReparos(estado, resultado, primeiro.fKey).length, `${quando}: as Sugestões no que ainda não saiu`);
+        assert.deepEqual(sugerirReparos(estado, resultado, segundo.fKey), [], `${quando}: nenhuma no que já saiu`);
+      }
+    }
+  });
+
   it('a escala gravada sem os códigos: as sugestões vêm do texto', () => {
     const base = cenario({ ins: [instrutor(1, 1), instrutor(2, 9)], stu: [aluno(1000, { p1: 390, p2: -1 })] });
     const { estado, resultado } = aprovadoEMudado(base, semInstrutor(1));

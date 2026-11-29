@@ -352,6 +352,40 @@ describe('O editor do voo: cada campo e o que ele grava', async () => {
     assert.ok(comResultado.travas.aluno && comResultado.travas.missao);
   });
 
+  // B1 (Pedro, 29/11): "if a flight has gone out the pedido is already approved shouldnt be editable". O voo Em Voo ou
+  // Pousou é história: no editor, só o status muda (Em Voo → Pousou, e o resto da lista, como na Lista); o lugar, o aluno, a
+  // missão e o INVA ficam travados, também em "Salvar" (bloqueioDaEdicao), com o motivo. O atrasado ainda não saiu
+  it('o voo que já decolou (Em Voo, Pousou): só o status muda; o horário, o avião e o INVA são recusados ao salvar', async () => {
+    const { bloqueioDaEdicao, mudancasDoVoo } = await import('../../js/edicao-do-voo.js');
+    for (const status of ['Em Voo', 'Pousou']) {
+      const aprovado = aprovar(base());
+      const estado = { ...aprovado.estado, fStatus: { '1000_0_1': status } };
+      const resultado = runAllocationEngine(estado);
+      const voo = vooParaEditar(estado, resultado, '1000_0_1');
+      assert.match(voo.travas.tudo, /já decolou.*só o status muda/, status);
+      for (const [campo, mudar] of Object.entries({ horario: { a: 500 }, recurso: { r: 'PR-AAA' }, instrutor: { insId: 2 }, aluno: { stuId: 1001 } })) {
+        const valores = { ...structuredClone(voo.valores), ...mudar };
+        assert.equal(bloqueioDaEdicao(voo, valores).texto, voo.travas.tudo, `${status}: ${campo}`);
+        assert.equal(aplicarEdicao(structuredClone(estado), resultado, voo, valores), null, `${status}: ${campo} não é gravado`);
+      }
+      // O status muda (Em Voo → Pousou; Pousou → Em Voo, a correção)
+      const outro = status === 'Em Voo' ? 'Pousou' : 'Em Voo';
+      const valores = { ...structuredClone(voo.valores), status: { '1000_0_1': outro } };
+      assert.equal(bloqueioDaEdicao(voo, valores), null, `${status} → ${outro}`);
+      assert.deepEqual(mudancasDoVoo(voo, valores).status, ['1000_0_1']);
+      const copia = structuredClone(estado);
+      assert.ok(aplicarEdicao(copia, resultado, voo, valores), `${status} → ${outro} é gravado`);
+      assert.equal(copia.fStatus['1000_0_1'], outro);
+    }
+    // O atrasado e o confirmado continuam editáveis
+    for (const status of ['Atrasado', 'Confirmado']) {
+      const aprovado = aprovar(base());
+      const estado = { ...aprovado.estado, fStatus: { '1000_0_1': status }, fObs: status === 'Atrasado' ? { '1000_0_1': { novoInicio: 420 } } : {} };
+      const voo = vooParaEditar(estado, runAllocationEngine(estado), '1000_0_1');
+      assert.equal(voo.travas.tudo, '', status);
+    }
+  });
+
   // A propriedade: depois de qualquer alteração sem o motor, os outros voos ficam onde estavam e o motor deixa os fixos no
   // lugar; um peso mudado não move nenhum voo, e nenhum fica com o peso de antes
   it('em 100 dias aprovados, depois de editar um voo, os outros ficam onde estavam e o motor deixa os fixos no lugar', () => {
