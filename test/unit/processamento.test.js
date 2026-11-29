@@ -5,7 +5,7 @@ import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   conciliarPedidos, aplicarConciliacao, resumoDaConciliacao, ficaNaEscala, porQueOVooFica, missaoDaEntrada, quadroDoProcessamento, podeVoltarAEscala, MOTIVO_PARA_NAO_VOLTAR,
-  recomecarPelosPedidos
+  recomecarPelosPedidos, pedidoComVooQueDecolou, MOTIVO_DO_PEDIDO_QUE_DECOLOU
 } from '../../js/processamento.js';
 import { ONDE_RESOLVER } from '../../js/conflitos.js';
 import { importar as importarPedidos } from '../helpers/importar.js';
@@ -684,6 +684,16 @@ describe('ficaNaEscala', () => {
     assert.equal(porQueOVooFica(comPedido(), 7, { ...amb, hoje: '2026-11-12' }), 'data-passada');
     assert.equal(porQueOVooFica(comPedido(), 8, amb), undefined, 'o registro que não voa');
     assert.equal(porQueOVooFica(comPedido(), 9, amb), undefined, 'o pedido sem registro');
+  });
+  // B1 (Pedro, 29/11): o pedido cujo voo já decolou (Em Voo ou Pousou) não é cancelado, não tem a aprovação retirada e não
+  // muda (Pedidos, Processamento, as Restrições): ele já saiu. O atrasado, o confirmado e o cancelado na escala, sim
+  it('pedidoComVooQueDecolou: o voo do pedido Em Voo ou Pousou; o atrasado, o confirmado, o que não voa e o sem registro, não', () => {
+    const comPedido = extra => base({ stu: [aluno(1000, { solicitacao: 7 }), aluno(1001, { fly: false, solicitacao: 8 })], ...extra });
+    for (const status of ['Em Voo', 'Pousou']) assert.equal(pedidoComVooQueDecolou(comPedido({ fStatus: { '1000_0_1': status } }), 7), true, status);
+    for (const status of ['Atrasado', 'Confirmado', 'Pendente', 'Cancelado']) assert.equal(pedidoComVooQueDecolou(comPedido({ fStatus: { '1000_0_1': status } }), 7), false, status);
+    assert.equal(pedidoComVooQueDecolou(comPedido({ fStatus: { '1001_0_1': 'Pousou' } }), 8), false, 'o registro que não voa');
+    assert.equal(pedidoComVooQueDecolou(comPedido(), 9), false, 'o pedido sem registro');
+    assert.match(MOTIVO_DO_PEDIDO_QUE_DECOLOU, /já decolou/);
   });
 });
 

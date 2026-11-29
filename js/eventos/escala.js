@@ -21,6 +21,7 @@ import { vooDaChave } from './resultados.js';
 import { pedirDetalheDoStatus } from '../views/dialogo-status.js';
 import { rOut, botaoDoInstrutor, seletorDeInstrutor } from '../views/escala.js';
 import { abrirEditorDoVoo } from '../views/edicao-do-voo.js';
+import { vooJaDecolou, MOTIVO_DO_VOO_QUE_DECOLOU } from '../edicao-do-voo.js';
 import { perguntarAntesDeRefazer } from '../views/dialogo-refazer.js';
 import { statusDoVoo } from '../voo.js';
 import './edicao-do-voo.js';
@@ -124,9 +125,16 @@ aoMudarCampo('fstatus', t => mudarStatus(t.dataset.fkey, t.value));
 
 // O nome do instrutor abre a lista no lugar dele; sair dela sem mudar (o foco sai, ou Esc) volta ao nome
 const elementoDe = html => { const t = document.createElement('template'); t.innerHTML = html; return t.content.firstElementChild; };
+// O voo que já decolou (B1): o instrutor não muda (a Lista o mostra só como texto); o que chegasse mesmo assim (a Lista
+// desenhada antes do status, a pergunta aberta antes dele) só diz por quê
+function jaDecolou(voo) {
+  if (!vooJaDecolou(RES && RES.out, voo, S.fStatus)) return false;
+  showToast(MOTIVO_DO_VOO_QUE_DECOLOU);
+  return true;
+}
 aoAcionar('trocar-instrutor', b => {
   const voo = vooDaChave(b.dataset.fkey);
-  if (!voo || !RES) return;
+  if (!voo || !RES || jaDecolou(voo)) return;
   const lista = elementoDe(seletorDeInstrutor(voo, b.dataset.rotulo));
   b.replaceWith(lista);
   lista.focus();
@@ -157,7 +165,7 @@ document.addEventListener('keydown', e => {
 // instrutor e no lugar)
 aoMudarCampo('insVoo', t => {
   const voo = vooDaChave(t.dataset.fkey);
-  if (!voo) return;
+  if (!voo || jaDecolou(voo)) return;
   const x = t.value ? insBy(+t.value) : null;
   // Desistir: o foco volta ao nome do instrutor (a lista já voltou a ser o nome quando a pergunta abriu)
   const focar = () => { const nome = [...document.querySelectorAll(`#out [data-act="trocar-instrutor"][data-fkey="${CSS.escape(voo.fKey)}"]`)].find(visivel); if (nome) nome.focus(); };
@@ -167,6 +175,7 @@ aoMudarCampo('insVoo', t => {
   perguntarSeAberta(`${voo.isGround ? `turma de ${voo.mis}` : voo.s}: ${voo.ins} → ${x ? x.nm : 'Automático'}`, () => trocarInstrutor(voo, x), { focar, avisos });
 });
 function trocarInstrutor(voo, x) {
+  if (jaDecolou(voo)) return;
   const foto = fotoDaEscalaTravada();
   if (foto) S.fixos = fixarNoLugar(S.fixos, RES, RES.out.filter(o => o.classKey === voo.classKey || o.fKey === voo.fKey).map(o => o.fKey));
   const { antes, alunos } = escolherInstrutor(S, RES, { stuId: voo.stuId, mid: voo.mid || 0 }, x ? x.id : null, { noLugar: true });

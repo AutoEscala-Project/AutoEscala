@@ -24,12 +24,13 @@ export async function lerVoos(page) {
     let grupo = null;
     for (const tr of tabela.querySelectorAll('tbody tr:not(.win)')) {
       const status = tr.querySelector('.c-status select');
-      // A chave do voo: a do botão do INVA, ou a do "✕" (o aluno e a missão; a sessão é a 1)
+      // A chave do voo: a do botão do INVA, a do "✕" (o aluno e a missão; a sessão é a 1) ou a do status (o voo que já
+      // decolou não tem os dois: B1)
       const ins = tr.querySelector('[data-act="trocar-instrutor"]'), tirar = tr.querySelector('[data-act="rm-fly"]');
       const base = {
         aluno: texto(tr.querySelector('.c-aluno b')),
         status: status ? status.value : texto(tr.querySelector('.c-status')),
-        fKey: ins ? ins.dataset.fkey : tirar ? `${tirar.dataset.id}_${tirar.dataset.mid}_1` : null,
+        fKey: ins ? ins.dataset.fkey : tirar ? `${tirar.dataset.id}_${tirar.dataset.mid}_1` : status ? status.dataset.fkey : null,
         cancelado: tr.classList.contains('st-Cancelado'),
         detalhe: texto(tr.querySelector('.st-detalhe'))
       };
@@ -139,6 +140,8 @@ export async function salvarNoEditor(page) {
 // até recarregar), a gravação recusada ou esperando a conexão, a volta do Noturno da data seguinte que ficou de antes
 export const avisoDoConflito = page => page.locator('#aviso-sync');
 export const textoDoConflito = page => page.locator('#aviso-sync-texto');
+// A faixa da gravação recusada pelo servidor (C13): a tela volta ao que está gravado
+export const ALGO_DEU_ERRADO = 'Algo deu errado no servidor: a alteração não foi salva. Tente de novo mais tarde.';
 
 // "↶ Reverter" da entrada do Histórico com o texto (a mais recente com ele): abre o Histórico e o fecha depois
 export async function reverterNoHistorico(page, texto) {

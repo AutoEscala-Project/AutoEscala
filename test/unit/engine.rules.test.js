@@ -894,6 +894,32 @@ describe('A Sala Ground indisponível na data', () => {
     assert.ok(fixa && (fixa.conflitoCodigos || []).includes('sala-indisponivel'), JSON.stringify(fixa && fixa.conflitoCodigos));
   });
 
+  // B1 (Pedro, 29/11): no voo que já decolou, o conflito só mostra o de dois voos no mesmo lugar, mas a turma fixa de Ground
+  // com um problema (o INVA que não vem mais, por exemplo) continua fechada para um aluno novo, como antes do B1 (a revisão:
+  // o motor punha o aluno novo na turma Em Voo, com o INVA indisponível e sem conflito nenhum). Sem problema, a turma Em
+  // Voo ou Pousou continua aberta, como antes (se a turma que já começou deve fechar, o Pedro decide)
+  it('a turma fixa que já começou (Em Voo, Pousou) com o INVA que não vem mais não recebe aluno novo', () => {
+    const base = cenario({ ins: [instrutor(1, 9), instrutor(2, 9)], stu: [aluno(1000, { ...GROUND_C152, p1: 390, p2: -1 })] });
+    const aula = runAllocationEngine(base, { compactar: false }).out.find(o => o.isGround);
+    const comONovo = (status, { semOInva = false } = {}) => runAllocationEngine({
+      ...base, stu: [...base.stu, aluno(1001, { ...GROUND_C152, p1: 390, p2: -1 })],
+      ins: base.ins.map(x => (semOInva && x.id === aula.insId ? { ...x, on: false } : x)),
+      fixos: { [aula.fKey]: { a: aula.a, b: aula.b, r: 'SALA-GROUND', insId: aula.insId, classKey: aula.classKey } },
+      fStatus: status ? { [aula.fKey]: status } : {}
+    }, { compactar: false });
+    const novo = r => r.out.find(o => o.stuId === 1001);
+    for (const status of [null, 'Em Voo', 'Pousou']) {
+      const quando = status || 'sem status';
+      const sem = comONovo(status, { semOInva: true });
+      assert.equal(sem.out.find(o => o.fKey === aula.fKey).conflito === undefined, Boolean(status), `${quando}: o conflito só no que não decolou`);
+      assert.ok(novo(sem), `${quando}, sem o INVA: o aluno novo voa`);
+      assert.notEqual(novo(sem).classKey, aula.classKey, `${quando}, sem o INVA: fora da turma`);
+      assert.notEqual(novo(sem).insId, aula.insId, `${quando}, sem o INVA: nunca com o INVA que não vem`);
+      // Com o INVA, a turma fixa continua aberta para o aluno novo
+      assert.equal(novo(comONovo(status)).classKey, aula.classKey, `${quando}, com o INVA: na turma`);
+    }
+  });
+
   it('os 40 cenários e o exemplo com a sala disponível (a chave true) dão os goldens', async () => {
     const { gerarCenario } = await import('../helpers/cenarios.js');
     const { lerGoldens } = await import('../helpers/goldens.js');

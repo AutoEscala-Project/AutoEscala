@@ -22,7 +22,7 @@ import {
   recursosDaMissao, recursoValido, missoesDoAluno, FUSO_DO_AEROCLUBE, prazoDaAgendaPermite, prazoDaData, datasParaRegistrar, hojeEmSaoPaulo, situacaoDaSolicitacao,
   opcoesDaSegundaPreferencia, pedidoVoaNoDia, textoDasNovidades, solicitacaoAprovada, agoraEmSaoPaulo, textoDaAprovacao, aguardandoNasOutrasDatas, contagemDaLista
 } from '../agenda.js';
-import { porQueOVooFica, POR_QUE_FICA, PEDEM_CONFERIR, missaoDaEntrada } from '../processamento.js';
+import { porQueOVooFica, POR_QUE_FICA, PEDEM_CONFERIR, missaoDaEntrada, pedidoComVooQueDecolou, MOTIVO_DO_PEDIDO_QUE_DECOLOU } from '../processamento.js';
 import { programaParaInferir } from './etapas.js';
 import { primeiroDaListaDeEspera } from '../rejeicoes.js';
 import { situacaoEmPedidos } from './processamento.js';
@@ -250,6 +250,8 @@ const aprovavel = p => situacaoDaSolicitacao(p) === 'aguardando' && aprovaPedido
 // "Tirado da escala"…; o pedido sem registro que aguarda ou foi cancelado: nada
 const naEscala = p => (dataPassada() || !dadosLidos ? '' : situacaoEmPedidos(p.id));
 const voaNoDia = id => pedidoVoaNoDia(S, id);
+// O pedido da data aberta cujo voo já decolou (B1): não é cancelado, não tem a aprovação retirada e não muda
+export const pedidoJaDecolou = p => Boolean(p) && dadosLidos && p.data === DATA && pedidoComVooQueDecolou(S, p.id);
 // O que a conciliação (as ações de Pedidos, "Atualizar a escala") faria agora com o voo do pedido cancelado ou sem a
 // aprovação que ainda voa (js/processamento.js, porQueOVooFica, com a data aberta e o agora de São Paulo): null, ele sai; senão, por que fica
 export function porQueOVooDoPedidoFica(p) {
@@ -352,12 +354,14 @@ export function detalheDoPedido(id) {
     leitura('outros', 'Outros pedidos', outros.map(descreverPedido).join('; ') || 'nenhum')
   ];
   const id_ = `data-id="${p.id}"`;
+  // O voo do pedido já decolou (B1): "Retirar aprovação" e "Cancelar pedido" ficam, desligados, com o motivo
+  const desligado = pedidoJaDecolou(p) ? { desligado: MOTIVO_DO_PEDIDO_QUE_DECOLOU } : {};
   const rodape = [
     ...(aprovavel(p) ? [{ id: 'aprovar', texto: 'Aprovar pedido', rotulo: `Aprovar o pedido de ${p.aluno_nome}`, atributos: `data-act="aprovar-pedido" ${id_}`, soEdicao: true }] : []),
     ...(situacao === 'aprovada' && aprovaPedidos() && !dataPassada()
-      ? [{ id: 'retirar', texto: 'Retirar aprovação', rotulo: `Retirar a aprovação do pedido de ${p.aluno_nome}`, atributos: `data-act="retirar-aprovacao" ${id_}`, soEdicao: true }] : []),
+      ? [{ id: 'retirar', texto: 'Retirar aprovação', rotulo: `Retirar a aprovação do pedido de ${p.aluno_nome}`, atributos: `data-act="retirar-aprovacao" ${id_}`, soEdicao: true, ...desligado }] : []),
     ...(situacao !== 'cancelada' && podeEditarAgenda() && !(situacao === 'aprovada' && dataPassada())
-      ? [{ id: 'cancelar', texto: 'Cancelar pedido', rotulo: `Cancelar o pedido de ${p.aluno_nome}`, atributos: `data-act="cancelar-pedido" ${id_} data-agenda-acao` }] : []),
+      ? [{ id: 'cancelar', texto: 'Cancelar pedido', rotulo: `Cancelar o pedido de ${p.aluno_nome}`, atributos: `data-act="cancelar-pedido" ${id_} data-agenda-acao`, ...desligado }] : []),
     ...(podeEditarAgenda() ? [{ id: 'repetir', texto: 'Registrar de novo…', rotulo: `Registrar de novo o pedido de ${p.aluno_nome}`, atributos: `${id_} data-agenda-acao` }] : [])
   ];
   // O voo do pedido já na escala de hoje, ou na escala aprovada: cancelar o pedido não é o caminho para o aluno que desistiu

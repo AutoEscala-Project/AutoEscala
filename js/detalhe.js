@@ -5,7 +5,7 @@
 //
 // O modelo: { atributos (os do registro: data-k e data-id), id, titulo, subtitulo, iniciais, icone, aviso, acoes ([{ id,
 //   rotulo, icone, atributos }], os ícones da tela ao lado de "Anterior" e "Próximo"), secoes, rodape ([{ id, texto, rotulo,
-//   atributos, soEdicao }]) }
+//   atributos, soEdicao, desligado }]; desligado: o motivo do botão desligado, escrito embaixo dos botões) }
 // A seção: { id, titulo, icone, escopo ("todas as datas", "nesta data · sex 20/11"), campos, html (o que a tela desenha
 //   embaixo dos campos) }
 // O campo: { id, rotulo, tipo, valor, texto (o que quem só consulta lê), atributos, dica ([termo, rótulo do "?"]), falta,
@@ -85,7 +85,12 @@ export function cabecalhoHtml(lista, modelo, { nomes: [um] = ['item'], rotulo = 
 // As partes do detalhe, na ordem: o cabeçalho, o aviso (vazio fica escondido), uma por seção, o rodapé (as ações de texto;
 // as de edição, só para quem edita)
 export function partesDoDetalhe(lista, modelo, { edita = true, erros = new Map(), recolhidas = new Set(), ...opcoes } = {}) {
-  const rodape = (modelo.rodape || []).filter(a => edita || !a.soEdicao).map(a => `<button type="button" class="btn quiet${a.soEdicao ? ' edit-only' : ''}" id="det-${lista}-${esc(a.id)}"${atributos(a.atributos)} aria-label="${esc(a.rotulo || a.texto)}">${esc(a.texto)}</button>`).join('');
+  const acoes = (modelo.rodape || []).filter(a => edita || !a.soEdicao);
+  // O motivo dos botões desligados (um texto só, o do primeiro: as ações desligadas de um registro têm o mesmo porquê)
+  const motivo = (acoes.find(a => a.desligado) || {}).desligado || '';
+  const idDoMotivo = `det-${lista}-motivo`;
+  const rodape = acoes.map(a => `<button type="button" class="btn quiet${a.soEdicao ? ' edit-only' : ''}" id="det-${lista}-${esc(a.id)}"${atributos(a.atributos)} aria-label="${esc(a.rotulo || a.texto)}"${a.desligado ? ` disabled aria-describedby="${idDoMotivo}"` : ''}>${esc(a.texto)}</button>`).join('')
+    + (motivo ? `<p class="h det-motivo" id="${idDoMotivo}">${esc(motivo)}</p>` : '');
   return [
     { chave: 'cab', html: cabecalhoHtml(lista, modelo, opcoes) },
     { chave: 'aviso', html: `<p class="det-aviso" id="det-${lista}-aviso" role="status" data-chave="aviso"${modelo.aviso ? '' : ' hidden'}>${esc(modelo.aviso || '')}</p>` },

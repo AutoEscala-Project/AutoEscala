@@ -9,7 +9,7 @@ import { FLIGHT_STATUSES } from '../config.js';
 import { esc, hm, fmtH, pesoBr, hojeISO, somarDias } from '../format.js';
 import { dataCurta } from './dialogo-refazer.js';
 import { nomeDoRecurso } from '../categorias.js';
-import { textoDoDetalhe, rotuloDoStatus, STATUS_COM_DETALHE } from '../status.js';
+import { textoDoDetalhe, rotuloDoStatus, STATUS_COM_DETALHE, STATUS_JA_DECOLOU } from '../status.js';
 import { cancelamentoAproveitavel } from '../reparo.js';
 import { $, visivel } from '../dom.js';
 
@@ -180,8 +180,8 @@ export function desenharEditor({ manter = [] } = {}) {
   if (turma || ground) {
     partes.push(`<fieldset class="voo-turma"><legend>Turma</legend><ul>${voo.unidade.map((o, i) => `<li><b>${esc(o.s)}</b>
       ${campoDoStatus(o, valores, { id: `voo-status-${i}`, rotulo: `Status de ${o.s}`, travado: false })}
-      ${o.trecho ? '' : `${botaoDasRestricoes(o, o.s)} <button type="button" class="btn quiet" data-act="rm-fly" data-id="${esc(o.stuId)}" data-mid="${esc(o.mid || 0)}" aria-label="Tirar ${esc(o.s)} da escala">Tirar</button>`}</li>`).join('')}</ul>
-      ${voo.unidade.some(o => valores.status[o.fKey] !== 'Cancelado') ? `<button type="button" class="btn quiet" data-act="agendar" data-agendar="t:${esc(voo.chave)}" aria-haspopup="dialog">+ Aluno na turma</button>` : ''}</fieldset>`);
+      ${o.trecho ? '' : `${botaoDasRestricoes(o, o.s)}${tudo ? '' : ` <button type="button" class="btn quiet" data-act="rm-fly" data-id="${esc(o.stuId)}" data-mid="${esc(o.mid || 0)}" aria-label="Tirar ${esc(o.s)} da escala">Tirar</button>`}`}</li>`).join('')}</ul>
+      ${!tudo && voo.unidade.some(o => valores.status[o.fKey] !== 'Cancelado') ? `<button type="button" class="btn quiet" data-act="agendar" data-agendar="t:${esc(voo.chave)}" aria-haspopup="dialog">+ Aluno na turma</button>` : ''}</fieldset>`);
   } else {
     partes.push(`<label class="campo">Aluno <select id="voo-aluno"${tudo || travas.aluno ? ' disabled' : ''}${ligado('voo-aluno', [travas.aluno && 'voo-trava-aluno', tudo && porQue])}>
       ${opcoes.alunos.map(a => op(a.valor, a.texto, a.valor === valores.stuId)).join('')}</select>${trava('voo-trava-aluno', travas.aluno)}</label>`);
@@ -217,7 +217,7 @@ export function desenharEditor({ manter = [] } = {}) {
     <span>Peso do INVA: <b>${x && x.kg ? `${pesoBr(x.kg)} kg` : x ? 'sem peso' : '—'}</b> <a class="btn quiet" href="#/ins" data-voo-cadastro>no cadastro (INVAs)</a></span>
   </div>`);
   // Sugestões: o voo em conflito e o cancelado que ainda pode voar (a gaveta abre no lugar do editor)
-  const sugestoes = principal.conflito || cancelamentoAproveitavel(S, principal, { data: DATA, hoje: hojeISO() });
+  const sugestoes = (principal.conflito && !STATUS_JA_DECOLOU.includes(principal.status)) || cancelamentoAproveitavel(S, principal, { data: DATA, hoje: hojeISO() });
   if (sugestoes && !voo.volta) partes.push(`<button type="button" class="btn quiet" data-reparo="${esc(principal.fKey)}">Sugestões</button>`);
   if (!ground && !voo.volta && !principal.trecho) partes.push(botaoDasRestricoes(principal));
   trocarMantendo($('#voo-campos'), partes.join(''), manter);

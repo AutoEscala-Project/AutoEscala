@@ -192,7 +192,7 @@ $('#form-voo').addEventListener('submit', e => {
   const bloqueio = bloqueioDaEdicao(voo, valores);
   if (bloqueio) {
     $('#voo-erro').textContent = bloqueio.texto;
-    $(aberto.outroHorario ? '#voo-outro-horario' : '#voo-horario').focus();
+    $(bloqueio.campo === 'voo-status' ? '#voo-status, #voo-status-0' : aberto.outroHorario ? '#voo-outro-horario' : '#voo-horario')?.focus();
     return;
   }
   if (aindaNaoAbriu()) return;

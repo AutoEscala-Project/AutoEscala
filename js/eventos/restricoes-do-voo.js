@@ -16,7 +16,7 @@ import { normalizeMissionFields, prioridadeNaTela } from '../rules.js';
 import { S, RES, DATA, stuBy, insBy, getMissionTarget } from '../state.js';
 import { solicitacaoAprovada } from '../agenda.js';
 import { hojeISO } from '../format.js';
-import { podeVoltarAEscala, MOTIVO_PARA_NAO_VOLTAR } from '../processamento.js';
+import { podeVoltarAEscala, MOTIVO_PARA_NAO_VOLTAR, vooDoPedidoDecolou, MOTIVO_DO_PEDIDO_QUE_DECOLOU } from '../processamento.js';
 import { solicitacoesDaData } from '../solicitacoes-da-data.js';
 import { chaveDoVoo } from '../voo.js';
 import { escolherInstrutor } from '../instrutor-escolhido.js';
@@ -97,6 +97,15 @@ const avisoDaMissao = (s, target, { codigo, mis, eq }) => tipoDaMissaoDoCurso(s,
 // de refazer (F1g, R6: #dlg-refazer), com o aviso dela na pergunta (uma pergunta, não duas); "Cancelar" (e o Esc) redesenha
 // a gaveta com o valor de antes, sem gravar. Aberta pelo Processamento e na escala aprovada, grava na hora (o aviso num
 // toast). el: o campo ou o botão da mudança
+// O pedido cujo voo já decolou (B1) não muda (a gaveta e o detalhe do Processamento o mostram só para ler): o que chegasse
+// mesmo assim (a tela desenhada antes do status) só diz por quê, e a gaveta volta a mostrar o pedido
+function jaDecolou(id, mid) {
+  if (!vooDoPedidoDecolou(S, id, mid)) return false;
+  showToast(MOTIVO_DO_PEDIDO_QUE_DECOLOU);
+  desenharRestricoes();
+  return true;
+}
+
 function gravarOuPerguntar(el, { resumo, aviso = null }, gravar) {
   if (el.closest('#painel-restricoes') && perguntaAntesNaGaveta()) {
     perguntarAntesDeRefazer({ resumo, avisos: aviso ? [{ texto: aviso }] : [], aoConfirmar: gravar, aoDesistir: desenharRestricoes });
@@ -115,7 +124,7 @@ const comOCursoEncerrado = (encerrado, sigla) => (encerrado ? `, com o curso ${s
 // encerrado, o primeiro acionamento arma o botão e o segundo confirma (como no agendamento, desenho §4.9), e o histórico
 // diz que o curso estava encerrado. Com o progresso desligado (js/funcionalidades.js), nada acontece
 aoAcionar('usar-proxima', (b, { id, mid }) => {
-  if (!ligada('progresso')) return;
+  if (!ligada('progresso') || jaDecolou(id, mid)) return;
   const s = stuBy(id), target = getMissionTarget(id, mid);
   const m = s && target ? proximaDoPedido(s, mid) : null;
   if (!m) return;
@@ -151,7 +160,7 @@ function escolherOutraMissao(t, c, s, target, mid) {
 }
 
 aoAcionar('usar-fora-da-ordem', (b, { id, mid }) => {
-  if (!ligada('progresso')) return;
+  if (!ligada('progresso') || jaDecolou(id, mid)) return;
   const s = stuBy(id), target = getMissionTarget(id, mid);
   const escolha = s && target ? outraMissaoDoPedido(s, target, mid, b.dataset.codigo) : null;
   // A missão já não é uma das outras do pedido (o programa ou os resultados mudaram): a gaveta volta a mostrar as de agora
@@ -175,7 +184,7 @@ const doProcessamento = b => Boolean(b.closest('#s-proc') && !b.closest('#painel
 aoAcionar('rm-fly', (b, { id, mid }) => {
   const s = stuBy(id);
   const target = getMissionTarget(id, mid);
-  if (!s || !target || !target.fly) return;
+  if (!s || !target || !target.fly || jaDecolou(id, mid)) return;
   // Na escala não aprovada, a pergunta antes (R6); "Cancelar" não muda nada
   // De onde veio: o botão sai da página com o redesenho da gravação
   const noProcessamento = doProcessamento(b);
@@ -273,7 +282,7 @@ function mudarCampo(t, s, target, mid, f, valor, aviso) {
 aoMudarCampo('d', (t, { f, c, id, mid }) => {
   const s = stuBy(id);
   const target = getMissionTarget(id, mid);
-  if (!s || !target) return;
+  if (!s || !target || jaDecolou(id, mid)) return;
   if (f === 'outra-missao') { escolherOutraMissao(t, c, s, target, mid); return; }
   // A prioridade desligada (js/funcionalidades.js): um campo que sobrou na tela não muda nada
   if (f === 'pr' && !ligada('prioridade')) return;
@@ -308,7 +317,7 @@ aoMudarCampo('d', (t, { f, c, id, mid }) => {
 // volta ao de antes, sem gravar, com o foco no campo
 aoAcionar('confirmar-restricao', (b, { id, mid }) => {
   const p = pendenteDasRestricoes(), s = stuBy(id), target = getMissionTarget(id, mid);
-  if (!p || !s || !target || p.stuId !== id || p.mid !== mid) return;
+  if (!p || !s || !target || p.stuId !== id || p.mid !== mid || jaDecolou(id, mid)) return;
   marcarPendente(null);
   gravarCampo(s, target, mid, p.campo, p.valor);
   const campo = document.querySelector(`#painel-restricoes [data-f="${p.campo}"]`);
