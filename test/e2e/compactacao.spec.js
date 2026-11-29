@@ -2,7 +2,7 @@
 // (INVA, Avião ou Maior buraco) e até onde os horários mudam (na disponibilidade, só 1ª e 2ª preferência, ou não
 // mudam); a escala é refeita na hora e o tempo parado, ao lado do resumo, mostra o efeito. Os critérios ficam com
 // o dia; com a escala aprovada e no Gestor, só aparecem
-import { test, comHangar, expect, abrir, abrirEscala, abrirHistorico, aprovar, refazer } from './fixtures.js';
+import { test, comHangar, expect, abrir, abrirEscala, abrirHistorico, aprovar, refazer, abrirCriterios } from './fixtures.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 
 // Um instrutor: às 06:30 (o aluno 1000 só pode nessa hora) e o aluno 1001, que pediu 13:40 e pode a qualquer hora
@@ -14,6 +14,7 @@ test.describe('Compactação da escala', () => {
   test('o padrão fecha o buraco do instrutor; "Não mudar" volta o voo para a 1ª preferência; o critério fica com o dia', async ({ page }) => {
     await abrir(page, { estado: dia() });
     await abrirEscala(page);
+    await abrirCriterios(page);
     await expect(botao(page, 'INVA')).toHaveAttribute('aria-pressed', 'true');
     await expect(botao(page, 'Na disponibilidade')).toHaveAttribute('aria-pressed', 'true');
     await expect(linha(page, 'Aluno 1001').locator('.c-hr')).toContainText('08:20–09:20');
@@ -32,6 +33,7 @@ test.describe('Compactação da escala', () => {
 
     await page.reload();
     await abrirEscala(page);
+    await abrirCriterios(page);
     await expect(botao(page, 'Não mudar')).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -39,6 +41,7 @@ test.describe('Compactação da escala', () => {
   comHangar('com o hangar ligado, o quadro também conta as saídas do hangar', async ({ page }) => {
     await abrir(page, { estado: dia() });
     await abrirEscala(page);
+    await abrirCriterios(page);
     await expect(page.locator('#tempo-parado > div')).toHaveText(['0h50 INVAs parados', '0h50 aviões parados', '1 saída do hangar']);
     await botao(page, 'Não mudar').click();
     await refazer(page);
@@ -48,6 +51,7 @@ test.describe('Compactação da escala', () => {
   test('com a escala aprovada, os critérios só aparecem', async ({ page }) => {
     await abrir(page, { estado: dia() });
     await abrirEscala(page);
+    await abrirCriterios(page);
     await aprovar(page);
     await expect(botao(page, 'Avião')).toBeDisabled();
     await expect(botao(page, 'Não mudar')).toBeDisabled();
@@ -56,6 +60,7 @@ test.describe('Compactação da escala', () => {
   test('no Gestor, os critérios do dia aparecem travados', async ({ page }) => {
     await abrir(page, { estado: { ...dia(), criterios: { buracos: 'aviao', horarios: 'preferencias' } }, url: './?role=gestor' });
     await abrirEscala(page);
+    await abrirCriterios(page);
     await expect(botao(page, 'Avião')).toHaveAttribute('aria-pressed', 'true');
     await expect(botao(page, 'Só 1ª e 2ª')).toHaveAttribute('aria-pressed', 'true');
     await expect(botao(page, 'INVA')).toBeDisabled();

@@ -60,8 +60,9 @@ describe('Glossário', () => {
   it('com o hangar, o progresso e a prioridade desligados, os termos deles saem, e os outros não falam deles', () => {
     const saem = Object.keys(INTEIRO).filter(id => !Object.hasOwn(SEM_FUNCIONALIDADES, id));
     assert.deepEqual(saem, ['resultado', 'prioridade', 'fora-da-ordem', 'curso-encerrado', 'hangar', 'progresso', 'missao-anterior', 'missao-atual', 'resultado-sem-voo', 'colocar-no-curso', 'alunos-na-fase']);
+    // "Prioridade de horários dos alunos" (H, o nome do plano para o critério) não é a prioridade do pedido: só ele, inteiro
     for (const [id, { termo, texto }] of Object.entries(SEM_FUNCIONALIDADES)) {
-      assert.doesNotMatch(`${termo} ${texto}`, /hangar|progresso|próxima missão|ainda não aprovou|sugerida|o resultado|prioridade/i, id);
+      assert.doesNotMatch(`${termo === 'Prioridade de horários dos alunos' ? '' : termo} ${texto}`, /hangar|progresso|próxima missão|ainda não aprovou|sugerida|o resultado|prioridade/i, id);
     }
     // Uma só: os termos dela saem, e os da outra ficam como estão
     const semHangar = montarGlossario(nome => nome !== 'hangar');

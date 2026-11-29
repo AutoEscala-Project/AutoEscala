@@ -3,7 +3,7 @@
 // para todos os recursos ou para categorias, e o ✕ abre de novo. Na escala não aprovada, cada mudança pergunta antes
 // (#dlg-refazer, F1g); na aprovada, não. A Escala, o "+ Agendar voo" e os horários de decolagem os leem; o Histórico desfaz
 // (sem perguntar), e o trilho tem o aviso deles, que leva ao bloco aberto
-import { test, expect, abrir, irPara, abrirEscala, lerEscala, abrirHistorico, aprovar, fecharHorarios, abrirDeNovo, abrirFechamentos, horariosFechados, resumoDosFechamentos, intervalosFechados, perguntaDoRefazer, naoRefazer, refazer, avisosDaData, alvosPequenos, semNome, larguraDaPagina, mostrarAvisos } from './fixtures.js';
+import { test, expect, abrir, irPara, abrirEscala, lerEscala, abrirHistorico, aprovar, fecharHorarios, abrirDeNovo, abrirFechamentos, horariosFechados, resumoDosFechamentos, intervalosFechados, perguntaDoRefazer, naoRefazer, refazer, avisosDaData, alvosPequenos, semNome, larguraDaPagina, mostrarAvisos, botaoDasRestricoesDaData } from './fixtures.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 
 const estado = () => cenario({ ins: [instrutor(1, 9), instrutor(2, 9)], stu: [
@@ -19,10 +19,11 @@ test.describe('Horários fechados nesta data, na Escala', () => {
     await abrirEscala(page);
     await esperarInicio(page, 'Aluno 1000').toBe('13:40');
     const bloco = horariosFechados(page);
-    // O bloco fica entre a barra da Escala e a dos critérios, fechado quando nada está fechado
+    // O bloco fica no painel das restrições da data (H), antes da lista; o painel e ele, fechados quando nada está fechado
+    await expect(bloco).toBeHidden();
     expect(await page.evaluate(() => {
       const d = document.querySelector('#s-esc details#fechamentos');
-      return Boolean(d) && d.previousElementSibling.matches('.bar') && d.nextElementSibling.id === 'compactacao';
+      return Boolean(d) && d.parentElement.id === 'restricoes-da-data' && d.nextElementSibling.id === 'restricoes-corpo';
     })).toBe(true);
     await expect(bloco).toHaveJSProperty('open', false);
     await expect(bloco.locator('summary')).toHaveText('Horários fechados nesta data: nenhum');
@@ -226,6 +227,9 @@ test.describe('Horários fechados nesta data, na Escala', () => {
     await abrir(page, { estado: estado() });
     await abrirEscala(page);
     const bloco = horariosFechados(page);
+    await botaoDasRestricoesDaData(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(bloco).toBeVisible();
     await bloco.locator('summary').focus();
     await page.keyboard.press('Enter');
     await expect(bloco).toHaveJSProperty('open', true);

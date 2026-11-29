@@ -118,3 +118,19 @@ export async function confirmarAgendamento(page) {
   if (await page.locator('#dlg-agendar').isVisible() && (await botao.textContent()) === 'Agendar mesmo assim') await botao.click();
   await expect(page.locator('#dlg-agendar')).toBeHidden();
 }
+
+// As entradas da Escala (H, #entradas): os dois botões que abrem painéis, o link dos pedidos e a lista das restrições
+export const botaoDasRestricoesDaData = page => page.locator('#btn-restricoes-da-data');
+export const painelDasRestricoesDaData = page => page.locator('#restricoes-da-data');
+export const botaoDosCriterios = page => page.locator('#btn-criterios');
+export const entradaDosPedidos = page => page.locator('#entrada-pedidos > *');
+async function abrirEntrada(page, botao) {
+  if (!await page.locator('#s-esc').isVisible()) await irPara(page, 'esc');
+  if (await botao.getAttribute('aria-expanded') !== 'true') await botao.click();
+  await expect(botao).toHaveAttribute('aria-expanded', 'true');
+}
+export const abrirRestricoesDaData = page => abrirEntrada(page, botaoDasRestricoesDaData(page));
+export const abrirCriterios = page => abrirEntrada(page, botaoDosCriterios(page));
+export const restricaoDaData = (page, tipo, fKey) => page.locator(`#restricoes-da-data [data-restricao="${tipo}"][data-fkey="${fKey}"]`);
+export const soltarVoo = (page, fKey) => restricaoDaData(page, 'agendado', fKey).locator('[data-act="soltar-voo"]');
+export const instrutorAutomatico = (page, fKey) => restricaoDaData(page, 'escolhido', fKey).locator('[data-act="instrutor-automatico"]');

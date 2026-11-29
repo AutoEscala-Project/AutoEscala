@@ -289,7 +289,7 @@ describe('Os avisos da data', () => {
     const fechamentos = [{ de: 760, ate: 1050 }, { de: 360, ate: 1440, categorias: ['C172'] }];
     assert.deepEqual(avisosDaData(contexto({ fechamentos })), [{
       id: 'horarios-fechados', gravidade: 'info', minuto: null,
-      titulo: 'Horários fechados nesta data: 12:40–17:30 · todos os recursos; 06:00–24:00 · C172', texto: '', destino: { tela: 'esc', item: 'fechamentos' }
+      titulo: 'Horários fechados nesta data: 12:40–17:30 · todos os recursos; 06:00–24:00 · C172', texto: '', destino: { tela: 'esc', item: 'restricoes-da-data' }
     }]);
     // Para todos os perfis (a Escala, todos veem), e depois dos avisos
     const revisao = { 'PR-AAA': { fim: 47, paraAs: null } };
