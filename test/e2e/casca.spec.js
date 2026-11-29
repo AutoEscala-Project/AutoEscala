@@ -513,6 +513,8 @@ test.describe('A seta das listas', () => {
     .map(s => `${s.nome}: ${s.aparencia} ${s.seta || 'sem seta'} recuo ${s.recuo} sobre ${s.fundo}`);
 
   test('toda lista de todas as telas tem a seta a 10 px da borda, com folga e contraste, nos dois temas', async ({ page }) => {
+    // Percorre todas as telas nos dois temas: no runner do CI passou dos 30 s (#143)
+    test.slow();
     await page.setViewportSize({ width: 1280, height: 900 });
     for (const tema of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme: tema });
