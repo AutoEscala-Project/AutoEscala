@@ -31,13 +31,18 @@ const escrever = (el, texto) => { if (el.textContent !== texto) el.textContent =
 const doVoo = x => [x.nome, x.mis];
 const botao = (act, x, texto, rotulo, dados = '') => `<button type="button" class="btn quiet${act === 'restricoes' ? '' : ' edit-only'}" data-act="${act}" data-id="${esc(x.stuId)}" data-mid="${esc(x.mid)}"${dados} aria-label="${esc(rotulo)}">${texto}</button>`;
 const abrir = x => botao('restricoes', x, 'Abrir', `Abrir as restrições de ${x.nome}`);
-function linha(tipo, x, partes, acoes) {
-  return `<li data-restricao="${tipo}" data-fkey="${esc(x.fKey)}"><span>${partes.filter(Boolean).map(esc).join(' · ')}</span><span class="restricao-acoes">${acoes.filter(Boolean).join('')}</span></li>`;
+// nota: o porquê do botão desligado, embaixo do texto da linha (o botão o tem como descrição)
+function linha(tipo, x, partes, acoes, nota = '') {
+  return `<li data-restricao="${tipo}" data-fkey="${esc(x.fKey)}"><span>${partes.filter(Boolean).map(esc).join(' · ')}${nota}</span><span class="restricao-acoes">${acoes.filter(Boolean).join('')}</span></li>`;
 }
 const quem = x => (x.turma ? `a turma de ${x.mis}` : x.nome);
+// "Soltar" desligado fica na linha e diz por quê, como o das Sugestões (js/views/reparo.js); quem só consulta não o vê
+const idDoTravado = x => `soltar-travado-${x.fKey}`;
+const soltar = x => !isGestor() && botao('soltar-voo', x, 'Soltar', `Soltar ${quem(x)}`, ` data-fkey="${esc(x.fKey)}"${x.solta ? '' : ` disabled aria-describedby="${esc(idDoTravado(x))}"`}`);
+const travado = x => (x.travado && !isGestor() ? ` <small class="restricao-travada edit-only" id="${esc(idDoTravado(x))}">${esc(x.travado.replace(/^./, c => c.toUpperCase()))}.</small>` : '');
 const TIPOS = [
   ['agendados', 'agendado', 'Voos agendados', x => [x.turma ? `Turma de ${x.mis}` : x.nome, x.turma ? '' : x.mis, hm(x.a), nomeDoRecurso(x.r), x.ins || 'fora da escala', x.conflito ? 'em conflito' : ''],
-    x => [!isGestor() && x.solta && botao('soltar-voo', x, 'Soltar', `Soltar ${quem(x)}`, ` data-fkey="${esc(x.fKey)}"`), abrir(x)]],
+    x => [soltar(x), abrir(x)], travado],
   ['escolhidos', 'escolhido', 'Instrutor escolhido', x => [...doVoo(x), x.ins || 'saiu do cadastro'],
     x => [!isGestor() && botao('instrutor-automatico', x, 'Automático', `Instrutor automático para ${x.nome}`), abrir(x)]],
   ['prioridades', 'prioridade', 'Prioridade', x => [...doVoo(x), `prioridade ${x.naTela}`], x => [abrir(x)]],
@@ -58,7 +63,7 @@ export function rEntradas(momento) {
   const nome = (opcoes, id) => opcoes.find(([v]) => v === id)[1];
   escrever($('#btn-criterios'), `Critérios · ${nome(OPCOES_DE_BURACOS, c.buracos)} · ${nome(OPCOES_DE_HORARIOS, c.horarios)}`);
   const grupos = TIPOS.filter(([campo]) => r[campo].length)
-    .map(([campo, tipo, titulo, partes, acoes]) => `<h3>${titulo}</h3><ul class="restricoes-lista">${r[campo].map(x => linha(tipo, x, partes(x), acoes(x))).join('')}</ul>`);
+    .map(([campo, tipo, titulo, partes, acoes, nota = () => '']) => `<h3>${titulo}</h3><ul class="restricoes-lista">${r[campo].map(x => linha(tipo, x, partes(x), acoes(x), nota(x))).join('')}</ul>`);
   const fixos = [r.peloStatus && plural(r.peloStatus, 'voo fixo pelo status', 'voos fixos pelo status'), r.pelaAprovacao && plural(r.pelaAprovacao, 'voo fixo pela aprovação', 'voos fixos pela aprovação')].filter(Boolean);
   trocarConteudo($('#restricoes-corpo'), `${grupos.join('')}${r.doOperador ? '' : '<p class="h">Nada posto à mão nesta data.</p>'}${fixos.length ? `<p class="h">${fixos.join(' · ')}.</p>` : ''}`);
 }

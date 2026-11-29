@@ -289,8 +289,10 @@ test.describe('Aprovar', () => {
     await expect(page.locator('#anuncio')).toHaveText(/^Escala aprovada em \d\d\/\d\d às \d\d:\d\d/);
     await expect(tarefa(page, 'aprovada')).toHaveAttribute('data-estado', 'feito');
     await expect(tarefa(page, 'exportada')).toHaveAttribute('data-estado', 'pendente');
+    await expect(cartao(page, 'aprovar')).not.toHaveAttribute('data-estado', 'feito');
     await exportar(page, 'csv');
     await expect(tarefa(page, 'exportada')).toHaveAttribute('data-estado', 'feito');
+    await expect(cartao(page, 'aprovar')).toHaveAttribute('data-estado', 'feito');
   });
 
   test('as tarefas das pendências e das exportações levam o foco ao título do bloco de cada uma', async ({ page }) => {

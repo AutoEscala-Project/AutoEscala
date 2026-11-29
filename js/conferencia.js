@@ -703,6 +703,22 @@ function comOsPesosDe(velha, nova) {
   return { ...linha, ...(nova.conflito ? { conflito: nova.conflito, conflitoCodigos: nova.conflitoCodigos } : {}) };
 }
 
+// A lista de espera de cada horário refeita na ordem da fila, como o motor a numera (js/engine.js: 1º, 2º…): quem saiu dela
+// (o pedido que recebeu a vaga do voo cancelado, o cancelado, o que entrou na escala) deixa o lugar, e os de trás andam; a
+// recusa que volta (a reversão) retoma o dela. Devolve a recusa com o lugar de agora (a mesma, quando ele não mudou)
+function listaDeEsperaRefeita() {
+  const lugares = new Map();
+  return recusa => {
+    if (!recusa || !recusa.espera || !Number.isInteger(recusa.espera.minuto)) return recusa;
+    const { minuto } = recusa.espera;
+    const lugar = (lugares.get(minuto) || 0) + 1;
+    lugares.set(minuto, lugar);
+    if (lugar === recusa.espera.lugar) return recusa;
+    const m = typeof recusa.m === 'string' ? recusa.m.replace(/; \d+º na lista de espera das \d\d:\d\d\.$/, `; ${lugar}º na lista de espera das ${hm(minuto)}.`) : recusa.m;
+    return { ...recusa, m, espera: { ...recusa.espera, lugar } };
+  };
+}
+
 // A escala montada (a da tela: resultado), conferida de novo sem o motor, depois de uma alteração no estado (a escala
 // aprovada que o operador muda na Escala). Nenhum voo é posto, movido ou tirado: o voo com pino fica no pino (a linha dele
 // é a de linhaDoFixo), o voo sem pino que está na escala fica onde está (conferido como um fixo, a linha de antes com os
@@ -732,11 +748,12 @@ export function conferirEscala(estado, resultado, { antes = estado, recusas: deV
   // dele, conferido como um fixo, com o aviso do peso que falta; e a recusa de cada pedido sem lugar
   const atrasos = ctx.ocupacoesDeAtraso.length;
   const semPesoDeAntes = (resultado.al || []).filter(a => a.codigo === 'sem-peso' && !a.fKey);
+  const naListaDeEspera = listaDeEsperaRefeita();
   for (const item of act) {
     const fKey = chave(item);
     if (Object.hasOwn(ctx.fixos, fKey)) continue;
     const velha = linhas.get(fKey);
-    if (!velha) { al.push(recusas.get(fKey)); continue; }
+    if (!velha) { al.push(naListaDeEspera(recusas.get(fKey))); continue; }
     const { linha: nova, alerta } = linhaDoFixo(estado, ctx, item, pinoDoVoo(velha), fKey);
     out.push(comOsPesosDe(velha, nova));
     if (alerta) al.push(alerta);

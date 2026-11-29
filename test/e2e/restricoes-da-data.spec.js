@@ -103,20 +103,28 @@ test.describe('"Soltar"', () => {
     await expect.poll(async () => (await guardado(page)).pedidos['1000'].insId).toBe(1);
   });
 
-  test('não aparece na escala aprovada, no voo em andamento nem para quem só consulta', async ({ page }) => {
+  // Como o "Soltar" das Sugestões (js/views/reparo.js): o botão desligado fica na linha e diz por quê, à vista e ao leitor de
+  // tela (os porquês, um por caso: test/unit/restricoes-da-data.test.js)
+  test('no voo Em Voo, "Soltar" fica desligado e diz por quê', async ({ page }) => {
     await abrir(page, { estado: dia({ fStatus: { '1000_0_1': 'Em Voo' } }) });
     await abrirRestricoesDaData(page);
-    await expect(restricaoDaData(page, 'agendado', '1000_0_1')).toHaveCount(1);
-    await expect(soltarVoo(page, '1000_0_1')).toHaveCount(0);
+    await expect(soltarVoo(page, '1000_0_1')).toBeDisabled();
+    await expect(soltarVoo(page, '1000_0_1')).toHaveAccessibleDescription('Com o status Em Voo, o voo fica fixo.');
+    await expect(restricaoDaData(page, 'agendado', '1000_0_1')).toContainText('Com o status Em Voo, o voo fica fixo.');
+    await expect(soltarVoo(page, '1001_0_1')).toHaveCount(0);
   });
 
-  test('na escala aprovada, o voo agendado fica na lista sem "Soltar", e os fixos pela aprovação numa linha', async ({ page }) => {
+  test('na escala aprovada, o voo agendado fica na lista com "Soltar" desligado (reabra a escala), e os fixos pela aprovação numa linha', async ({ page }) => {
     await abrir(page, { estado: dia() });
     await abrirEscala(page);
     await aprovar(page);
     await abrirRestricoesDaData(page);
     await expect(restricaoDaData(page, 'agendado', '1000_0_1')).toHaveCount(1);
-    await expect(soltarVoo(page, '1000_0_1')).toHaveCount(0);
+    await expect(soltarVoo(page, '1000_0_1')).toBeDisabled();
+    await expect(soltarVoo(page, '1000_0_1')).toHaveAccessibleName('Soltar Aluno 1000');
+    await expect(soltarVoo(page, '1000_0_1')).toHaveAccessibleDescription('Reabra a escala para soltar o voo.');
+    await soltarVoo(page, '1000_0_1').click({ force: true });
+    await expect(perguntaDoRefazer(page)).toBeHidden();
     await expect(painelDasRestricoesDaData(page)).toContainText('1 voo fixo pela aprovação');
   });
 });
@@ -247,6 +255,32 @@ test.describe('A confirmação confere tudo de novo', () => {
     await refazer(page);
     expect(await daOutra(page)).toEqual([OUTRA, true, 2]);
     await expect(page.locator('#toast-box')).toContainText('A escala mudou: a escolha ficou como estava.');
+  });
+
+  // A linha também pode mudar com a pergunta aberta (outro computador, na mesma data): a confirmação lê a linha de novo
+  const entradasDoHistorico = async (page, texto) => { await abrirHistorico(page); return page.locator('#audit-log-list .audit-item', { hasText: texto }).count(); };
+
+  test('"Soltar" confirmado depois que o voo ficou Em Voo não solta nada', async ({ page }) => {
+    await abrir(page, { estado: dia() });
+    await abrirRestricoesDaData(page);
+    await soltarVoo(page, '1000_0_1').click();
+    await expect(perguntaDoRefazer(page)).toBeVisible();
+    await page.evaluate(async () => { const { S } = await import('./js/state.js'); S.fStatus = { ...S.fStatus, '1000_0_1': 'Em Voo' }; });
+    await refazer(page);
+    await expect(page.locator('#toast-box')).toContainText('A escala mudou: nada foi solto.');
+    expect(await page.evaluate(async () => { const { S } = await import('./js/state.js'); return S.fixos['1000_0_1']; })).toMatchObject({ a: 820, agendado: true });
+    expect(await entradasDoHistorico(page, 'Voo solto')).toBe(0);
+  });
+
+  test('"Automático" confirmado depois que a escolha saiu do pedido (em outro computador) não grava nada', async ({ page }) => {
+    await abrir(page, { estado: dia() });
+    await abrirRestricoesDaData(page);
+    await instrutorAutomatico(page, '1001_0_1').click();
+    await expect(perguntaDoRefazer(page)).toBeVisible();
+    await page.evaluate(async () => { const { S } = await import('./js/state.js'); delete S.stu.find(x => x.id === 1001).insId; });
+    await refazer(page);
+    await expect(page.locator('#toast-box')).toContainText('A escala mudou: a escolha ficou como estava.');
+    expect(await entradasDoHistorico(page, 'Instrutor de Aluno 1001')).toBe(0);
   });
 
   test('o "Soltar" do voo em andamento, acionado pelo código, nem pergunta', async ({ page }) => {

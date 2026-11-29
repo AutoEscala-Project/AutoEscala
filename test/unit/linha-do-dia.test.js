@@ -152,6 +152,11 @@ describe('A linha do dia', () => {
     assert.deepEqual(aprovada.tarefas.map(t => [t.id, t.rotulo, t.estado]), [
       ['pendencias', 'pendências', 'feito'], ['aprovada', 'aprovada às 18:05 por Operador 01', 'feito'], ['exportada', 'não exportada', 'pendente']
     ]);
+    // Aprovada e não exportada, o cartão continua pendente; exportada a escala da tela, feito
+    assert.equal(aprovada.estado, 'pendente');
+    const out = voo(1), impressao = impressaoDaEscala({ out, revisao: {} }, { av: {} });
+    const exportada = cartao(contexto({ tot: 1, out, aprovacao: { em, por: 'Operador 01' }, exportacoes: { csv: { em, por: 'Operador 01', impressao } } }), 'aprovar');
+    assert.deepEqual([exportada.estado, exportada.tarefas.map(t => t.estado)], ['feito', ['feito', 'feito', 'feito']]);
     const pendente = cartao(contexto({ tot: 1, out: voo(1) }), 'aprovar');
     assert.deepEqual([pendente.valor, pendente.estado, pendente.tarefas[1].rotulo], ['—', 'pendente', 'não aprovada']);
     assert.equal(cartao(contexto({ tot: 1, out: voo(1), horasLidas: false }), 'aprovar').estado, 'atencao');

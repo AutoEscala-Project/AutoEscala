@@ -587,8 +587,9 @@
         Para um aluno que não tem pedido, registre o pedido dele em Pedidos (<i>Registrar e aprovar</i>).</li>
         <li><b>Escala:</b> ela já está pronta.
         Em <i>Horários fechados nesta data</i>, dentro de <i>Restrições do operador</i>, no alto dela, feche os horários em que a escola não vai operar.
-        Confira, nos avisos da data (no trilho, embaixo do calendário), as missões que não entraram (em vermelho, com o motivo) e os avisos (em amarelo), ajuste o que for preciso e baixe o <i>CSV</i> (para o lançamento no portal), o <i>PDF</i> e o <i>Excel</i> (a planilha do aeroclube, para o lançamento no CAVOK).</li>
-        <li><b>Aprove a escala</b> quando ela estiver fechada (por exemplo, no fim do dia, para o dia seguinte): <i>Aprovar escala</i>, em Aprovar, fixa os voos.
+        Confira, nos avisos da data (no trilho, embaixo do calendário), as missões que não entraram (em vermelho, com o motivo) e os avisos (em amarelo), e ajuste o que for preciso.</li>
+        <li><b>Aprovar:</b> confira as pendências (cada uma leva à tela onde se resolve) e baixe o <i>CSV</i> (para o lançamento no portal), o <i>PDF</i> e o <i>Excel</i> (a planilha do aeroclube, para o lançamento no CAVOK).
+        Aprove a escala quando ela estiver fechada (por exemplo, no fim do dia, para o dia seguinte): <i>Aprovar escala</i> fixa os voos.
         Depois disso, uma alteração não tira ninguém do lugar: um pedido novo entra em volta dos voos fixos (com o cadeado), e o voo que ficar impossível continua no mesmo lugar, com o conflito nos avisos da data, até ser resolvido.
         A cada alteração, o voo fixo é conferido com as mesmas regras de quando foi escalado: o instrutor (que não vem, sem a habilitação, bloqueado pelo aluno, fora dos limites da lei ou acima do peso com o aluno), o avião (em manutenção, sem saldo até a revisão de 50 horas, ou o Parafuso fora do avião “Só Parafuso”), o horário (fechado nesta data ou fora da disponibilidade do aluno) e o pedido (outra duração, ou de voo para Ground).
         <i>Sugestões</i>, em cada conflito, mostra o que pode voar no lugar: outro avião do mesmo tipo (primeiro um que já saiu<span data-funcionalidade="hangar">, depois o da frente do hangar</span>), outro instrutor (habilitado, livre, dentro do peso e dos limites da lei; quem voa com o tanque cheio vem antes, e a sugestão diz quando é preciso reduzir o combustível), os dois, ou um horário mais tarde no mesmo dia (na escala de hoje, só os que ainda não passaram).
@@ -689,6 +690,8 @@
       Com <i>Registrar mesmo assim</i>, o pedido guarda quem confirmou e quando, e voa naquele horário sem tomar a vaga dos outros seis (a Escala mostra o aviso do limite nele).
       Com <i>Registrar na lista de espera</i>, ele entra na lista de espera daquele horário: espera a vaga que abrir, na ordem do registro.
       Se o aluno já tem voo marcado na data, o app também avisa (pode ser um reagendamento feito por outra pessoa) e só registra mais um com “Registrar mesmo assim”.
+      Quando o aluno já tem este mesmo pedido na data (a mesma missão, o mesmo recurso e os mesmos horários), o aviso diz que é igual e quem o registrou: um segundo igual também só com “Registrar mesmo assim”.
+      Se a conexão cai durante o registro, o app lê os pedidos da data de novo. Achando o pedido que você acabou de registrar, o aviso diz “A resposta do servidor não chegou, mas o pedido foi registrado”, e ele não é registrado duas vezes. Quando não dá para saber (a leitura também falhou, ou o pedido igual é de antes do clique), o aviso pede: confira a lista de pedidos antes de registrar de novo.
       A confirmação vale para aquele pedido: trocar o aluno, a data, a missão, o recurso ou o horário a desfaz. Depois do prazo, quem vira “Registrar mesmo assim” é a <i>Exceção da Coordenação</i>.
       Cada pedido vira um voo na escala, com o recurso, o horário e a duração dele, e a missão do curso escolhida (o pedido de antes de a agenda guardar o recurso entra no recurso padrão da missão).
       O pedido para o dia seguinte só pode ser registrado até as 13:00 (horário de Brasília); depois disso, só para os próximos dias.
@@ -781,12 +784,6 @@
       A escolha fica também no pedido, nas <i>Restrições</i> dele; <i>Automático</i> devolve a escolha ao app, e o Histórico desfaz.
       Na lista, mude o status do voo, abra o voo em <i>Editar</i> ou use o ✕ do fim da linha (<i>Tirar da escala</i>, aparece com o mouse ou o foco do teclado na linha; no celular, fica à vista) para tirar um voo; o Histórico permite restaurar.
       O histórico registra o motivo do cancelamento só pela categoria: a descrição de “Outro” fica no voo, não no histórico.
-      <i>CSV</i> gera o arquivo do lançamento no portal, agrupado por avião e com o peso e o status (com o motivo ou a nova decolagem); <i>PDF</i> gera a escala para impressão, com o status de cada voo; <i>Excel</i> preenche a planilha da escala no modelo do aeroclube (a do lançamento no CAVOK): cada voo na linha do horário dele, com o aluno e o instrutor na coluna do avião.
-      Cada bloco da planilha tem uma linha por horário de decolagem da categoria (os de <i>Recursos › Horários de decolagem</i>) aberto na data, e mais a do voo fixado fora deles; com mais horários que as linhas do modelo, a planilha ganha linhas, e com menos, as do fim ficam vazias (o bloco sem nenhum horário diz <i>FECHADO</i>).
-      O voo atrasado fica na linha do horário anterior, com o horário novo ao lado do nome.
-      No PA-34, que sai de 30 em 30 minutos, o horário da linha vira o do voo, como na planilha feita à mão.
-      O Excel abre numa aba nova, para conferir: <i>Baixar</i> salva o arquivo; com o servidor, <i>Copiar link</i> copia o link da planilha, que abre em outro computador (o do CAVOK) sem entrar no app e vale por 1 hora (depois, exporte de novo). Se o navegador bloquear a aba nova, a planilha é baixada direto.
-      O voo que passa da linha seguinte repete o aluno e o instrutor nas linhas até o pouso, e o Noturno vai na linha NOTURNO do C172; o cancelado não entra, o avião indisponível fica com a matrícula em vermelho e o que para para a revisão de 50 horas, com “REVISÃO” depois da parada.
       No celular, a lista mostra um cartão por voo.</p>
       <p><b>Agendar um voo:</b> <i>+ Agendar voo</i> (na barra da Escala) marca um voo direto na escala.
       Escolha o aluno (na lista, cada um com o curso<span data-funcionalidade="progresso">, a próxima missão e os horários</span><span data-sem-funcionalidade="progresso"> e os horários</span> em que já voa; os que têm um pedido fora da escala vêm primeiro): o resto vem sugerido, e dá para mudar qualquer um.
@@ -835,6 +832,7 @@
       <i>Aprovar</i>, <i>Reabrir</i>, <i>Refazer a escala</i>, o resultado de uma missão do curso e o ↶ do Histórico não perguntam.</p>
       <p id="manual-restricoes-da-data"><b>Restrições do operador:</b> o botão no alto da Escala diz quantas há na data e abre a lista do que foi posto à mão: os horários fechados, os voos agendados, os instrutores escolhidos e os voos tirados da escala.
       <i>Soltar</i>, só na escala ainda não aprovada, devolve um voo agendado ao app, que escolhe de novo o horário, o recurso e o instrutor; o voo em conflito se resolve pelas <i>Sugestões</i>, e o que está em andamento, pousou ou foi cancelado não é solto.
+      Quando o voo não pode ser solto (também o Noturno, e na escala aprovada), <i>Soltar</i> fica desligado e diz por quê.
       <i>Automático</i> devolve ao app a escolha do instrutor. Na escala não aprovada, os dois perguntam antes; na aprovada, <i>Automático</i> tira só a escolha, e nenhum voo muda.
       <i>Abrir</i> mostra as restrições do pedido.</p>
       <p id="manual-fechamentos"><b>Horários fechados nesta data:</b> o bloco em <i>Restrições do operador</i>, no alto da Escala, diz no título o que está fechado na data aberta (<i>nenhum</i>, ou por exemplo <i>12:40–17:30 · todos os recursos</i>); um clique no título abre ou recolhe.
@@ -849,7 +847,13 @@
       <h4>Aprovar</h4>
       <p><b>Pendências:</b> os avisos da data que pedem algo, cada um com um link para a tela onde se resolve. Nenhuma pendência impede a aprovação.</p>
       <p><b>Aprovação:</b> <i>Aprovar escala</i> (dois cliques) fixa exatamente os voos da tela, sem refazer a escala. <i>Fixar os voos novos</i> aparece quando algum voo entrou depois da aprovação, e o fixa onde está. <i>Reabrir</i> (dois cliques) solta os voos, menos os que você pôs à mão e os que têm status, e fica registrado quando e por quem.</p>
-      <p><b>Exportações:</b> o CSV, o PDF e o Excel, cada um com quando e por quem foi baixado por último (só o que o Operador ou o Administrador baixou e foi entregue; o Excel, quando a aba nova mostrou a planilha). <i>A escala mudou depois da exportação</i> diz quais ficaram para trás: baixe de novo. <i>Copiar o link</i> copia o link da escala da data.</p>
+      <p><b>Exportações:</b> o CSV, o PDF e o Excel, cada um com quando e por quem foi baixado por último (só o que o Operador ou o Administrador baixou e foi entregue; o Excel, quando a aba nova mostrou a planilha). <i>A escala mudou depois da exportação</i> diz quais ficaram para trás: baixe de novo. <i>Copiar o link</i> copia o link da escala da data.
+      <i>CSV</i> gera o arquivo do lançamento no portal, agrupado por avião e com o peso e o status (com o motivo ou a nova decolagem); <i>PDF</i> gera a escala para impressão, com o status de cada voo; <i>Excel</i> preenche a planilha da escala no modelo do aeroclube (a do lançamento no CAVOK): cada voo na linha do horário dele, com o aluno e o instrutor na coluna do avião.
+      Cada bloco da planilha tem uma linha por horário de decolagem da categoria (os de <i>Recursos › Horários de decolagem</i>) aberto na data, e mais a do voo fixado fora deles; com mais horários que as linhas do modelo, a planilha ganha linhas, e com menos, as do fim ficam vazias (o bloco sem nenhum horário diz <i>FECHADO</i>).
+      O voo atrasado fica na linha do horário anterior, com o horário novo ao lado do nome.
+      No PA-34, que sai de 30 em 30 minutos, o horário da linha vira o do voo, como na planilha feita à mão.
+      O Excel abre numa aba nova, para conferir: <i>Baixar</i> salva o arquivo; com o servidor, <i>Copiar link</i> copia o link da planilha, que abre em outro computador (o do CAVOK) sem entrar no app e vale por 1 hora (depois, exporte de novo). Se o navegador bloquear a aba nova, a planilha é baixada direto.
+      O voo que passa da linha seguinte repete o aluno e o instrutor nas linhas até o pouso, e o Noturno vai na linha NOTURNO do C172; o cancelado não entra, o avião indisponível fica com a matrícula em vermelho e o que para para a revisão de 50 horas, com “REVISÃO” depois da parada.</p>
       <h4>Alunos</h4>
       <p>A lista dos alunos fica à esquerda e o aluno escolhido à direita; sem nenhum escolhido, o detalhe diz <i>Escolha um aluno na lista.</i> (e, para quem cadastra, <i>ou use + Novo aluno</i>).
       Cada linha tem o nome, o CANAC (para quem vê os dados pessoais) e o curso<span data-funcionalidade="progresso">, as missões aprovadas do programa à direita e a próxima embaixo (no detalhe, numa linha: <i>12/40 · próxima PP-13</i>)</span>; o ponto amarelo marca quem está sem peso.
@@ -1188,10 +1192,14 @@
         <dd>Alguém gravou uma mudança nos alunos, nos instrutores ou na frota pouco antes da sua.
         O app lê a data de novo, mostra a versão atual e lista as suas alterações que não foram gravadas: refaça o que ainda for preciso e clique em <i>OK</i>.
         Uma mudança na escala da mesma data feita por outra pessoa ainda pede para recarregar a página.</dd>
+        <dt>Apareceu “Outra aba deste navegador alterou a escala”.</dt>
+        <dd>Sem o banco (o endereço em que tudo fica só neste navegador), duas abas abertas na mesma data gravam no mesmo lugar, e a aba que grava sem ter lido a mudança da outra não grava por cima dela.
+        Na escala, essa aba fica só para consulta: recarregue a página para ver a versão atual e continuar, e edite numa aba só.
+        No cadastro, ela lê a data de novo e diz o que não foi gravado, como no aviso de outra pessoa acima.</dd>
         <dt>Onde foram a Demanda, o botão de importar os pedidos e as Janelas de operação?</dt>
         <dd>A Demanda saiu: os pedidos ficam em Pedidos, onde são aprovados, e o que vai para a escala fica no Processamento.
         O botão que importava os pedidos da agenda virou <i>Atualizar a escala</i>, no aviso do alto do Processamento: ele põe na escala os pedidos aprovados.
-        As janelas de operação viraram os <i>Horários fechados nesta data</i>, no alto da Escala, que valem só para a data deles; a disponibilidade dos aviões, dos simuladores e da Sala Ground fica em Recursos (<i>Disponível</i>, na linha de cada um).</dd>
+        As janelas de operação viraram os <i>Horários fechados nesta data</i>, em <i>Restrições do operador</i>, na Escala, que valem só para a data deles; a disponibilidade dos aviões, dos simuladores e da Sala Ground fica em Recursos (<i>Disponível</i>, na linha de cada um).</dd>
         <dt>Onde ficam Minha conta e Sair?</dt>
         <dd>No menu da conta: clique no seu nome (no celular, nas suas iniciais), no canto direito do topo.</dd>
         <dt>Esqueci a senha.</dt>

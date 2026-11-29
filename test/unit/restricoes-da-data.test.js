@@ -21,7 +21,7 @@ describe('restricoesDoOperador', () => {
 
   it('o voo agendado: o lugar dele e se pode ser solto', () => {
     const r = ler(estado([aluno(1000)], { fixos: { '1000_0_1': pino({ agendado: true }) } }), [voo(1000, 0, { agendado: true })]);
-    assert.deepEqual(r.agendados, [{ fKey: '1000_0_1', stuId: 1000, mid: 0, nome: 'Aluno 1000', mis: 'Voo Local', a: 500, b: 560, r: 'PP-LJV', ins: 'Instrutor 01', turma: false, conflito: false, solta: true }]);
+    assert.deepEqual(r.agendados, [{ fKey: '1000_0_1', stuId: 1000, mid: 0, nome: 'Aluno 1000', mis: 'Voo Local', a: 500, b: 560, r: 'PP-LJV', ins: 'Instrutor 01', turma: false, conflito: false, solta: true, travado: null }]);
     assert.equal(r.doOperador, 1);
   });
 
@@ -37,6 +37,21 @@ describe('restricoesDoOperador', () => {
     assert.deepEqual([fora.length, fora[0].solta, fora[0].ins], [1, false, null], 'agendado que não está na escala');
   });
 
+  // O "Soltar" desligado diz por quê, como o das Sugestões (js/views/reparo.js): o voo fora da escala, a escala aprovada, o
+  // status que fixa (com o nome da tela), o Noturno e o conflito, nesta ordem
+  it('"Soltar" desligado: o porquê, um só, na ordem; o que solta não tem', () => {
+    const porque = (extra = {}, p = {}, o = {}, out = [voo(1000, 0, o)]) => ler(estado([aluno(1000)], { fixos: { '1000_0_1': pino({ agendado: true, ...p }) }, ...extra }), out).agendados[0].travado;
+    assert.equal(porque(), null);
+    assert.equal(porque({}, {}, {}, []), 'o voo não está na escala');
+    assert.equal(porque({ aprovacao: APROVADA }), 'reabra a escala para soltar o voo');
+    assert.equal(porque({ fStatus: { '1000_0_1': 'Em Voo' } }), 'com o status Em Voo, o voo fica fixo');
+    assert.equal(porque({ fStatus: { '1000_0_1': 'Pousou' } }, {}, { mis: 'Simulador' }), 'com o status Concluída, o voo fica fixo', 'o nome da tela');
+    assert.equal(porque({}, { noturno: true }), 'o Noturno fica fixo: a volta do dia seguinte vai no mesmo avião');
+    assert.equal(porque({}, {}, { conflito: ['x'] }), 'em conflito: solte o voo pelas Sugestões');
+    assert.equal(porque({ aprovacao: APROVADA, fStatus: { '1000_0_1': 'Em Voo' } }, { noturno: true }, { conflito: ['x'] }), 'reabra a escala para soltar o voo', 'a aprovada vem antes');
+    assert.equal(porque({ fStatus: { '1000_0_1': 'Em Voo' } }, { noturno: true }, { conflito: ['x'] }), 'com o status Em Voo, o voo fica fixo', 'o status antes do Noturno e do conflito');
+  });
+
   it('a turma de Ground agendada é uma linha só, e o conflito ou o status de um aluno é da turma', () => {
     const g = (id, extra) => voo(id, 0, { mis: 'Ground C152', r: 'SALA-GROUND', isGround: true, classKey: 'g1', ...extra });
     const fixos = Object.fromEntries([1000, 1001].map(id => [`${id}_0_1`, pino({ agendado: true, classKey: 'g1' })]));
@@ -45,6 +60,7 @@ describe('restricoesDoOperador', () => {
     assert.equal(turma().doOperador, 1);
     assert.deepEqual(turma({}, { conflito: ['x'] }).agendados.map(x => [x.conflito, x.solta]), [[true, false]]);
     assert.equal(turma({ fStatus: { '1001_0_1': 'Cancelado' } }).agendados[0].solta, false);
+    assert.equal(turma({ fStatus: { '1001_0_1': 'Cancelado' } }).agendados[0].travado, 'com o status Cancelado, o voo fica fixo', 'o status de um aluno');
   });
 
   it('o instrutor escolhido: do pedido que voa, com o nome dele; o que saiu do cadastro também', () => {

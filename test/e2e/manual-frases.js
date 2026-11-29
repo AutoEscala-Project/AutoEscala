@@ -24,7 +24,11 @@ const ANTIGAS = {
   planilha: ['O voo das 11:30 vai na linha do almoço', 'vai na linha anterior com o horário real ao lado do nome', 'Baixar a escala no modelo Excel'],
   escala: ['no fim de cada linha', 'ao lado do nome de cada linha', 'as linhas livres', 'de uma linha do mapa', 'a linha dele não agenda',
     // linha-fix-escala-sem-caixas: sem as caixas do resumo (o que não entrou, os conflitos e os avisos ficam no trilho)
-    'caixa vermelha', 'caixa amarela', 'As caixas abrem recolhidas'],
+    'caixa vermelha', 'caixa amarela', 'As caixas abrem recolhidas',
+    // H: o link da escala é "Copiar o link", em Aprovar; os horários fechados ficam em Restrições do operador
+    'Compartilhar', 'no alto da Escala, entre a barra das vistas e a dos critérios', 'Horários fechados nesta data, no alto da Escala',
+    // H: os arquivos se baixam em Aprovar, não na Escala
+    'ajuste o que for preciso e baixe o CSV'],
   // O Operador não muda os Cursos nem os limites da lei
   perfis: ['altera tudo e opera a escala'],
   // A coluna de quem vem é "Vem" (a data aberta não é sempre hoje); o filtro das habilitações tem várias marcas. C: sem a
@@ -77,7 +81,8 @@ const NOVAS = {
   perfis: ['na primeira data que ainda aceita pedidos'],
   // H: a tela Aprovar
   aprovar: ['Nenhuma pendência impede a aprovação', 'fixa exatamente os voos da tela', 'A escala mudou depois da exportação', 'Copiar o link',
-    'O Excel abre numa aba nova, para conferir', 'vale por 1 hora', 'uma linha por horário de decolagem da categoria', 'quando a aba nova mostrou a planilha'],
+    'O Excel abre numa aba nova, para conferir', 'vale por 1 hora', 'uma linha por horário de decolagem da categoria', 'quando a aba nova mostrou a planilha',
+    'Aprovar: confira as pendências', 'CSV gera o arquivo do lançamento no portal'],
   escala: ['Atualizada às', 'Ver todos', 'Restrições do operador', 'Soltar, só na escala ainda não aprovada', 'Por recurso',
     // linha-fix-escala-sem-caixas: os alertas da escala nos avisos da data, no trilho
     'ficam nos avisos da data, no trilho, ao lado do calendário', 'os voos com quem está inativo no cadastro (com Refazer a escala',
@@ -123,7 +128,11 @@ const NOVAS = {
     'ou na lista de espera de outro horário', 'os dela que entraram nas outras vagas do mesmo cancelamento ficam fixos também',
     'não põe de volta o voo de um pedido que saiu da escala',
     // linha-fix-pedido-sem-aprovar: as outras datas com pedidos aguardando aprovação, no alto da lista e no calendário
-    'as outras datas com pedidos aguardando aprovação', 'em amarelo, de hoje em diante, quando algum aguarda aprovação'],
+    'as outras datas com pedidos aguardando aprovação', 'em amarelo, de hoje em diante, quando algum aguarda aprovação',
+    // Os bugs da fumaça (D5): o mesmo pedido já na data, e a resposta do registro que se perde
+    'já tem este mesmo pedido', 'A resposta do servidor não chegou, mas o pedido foi registrado', 'confira a lista de pedidos antes de registrar de novo'],
+  // As perguntas frequentes. Os bugs da fumaça (B2): duas abas deste navegador na mesma data, no modo local
+  perguntas: ['Apareceu “Outra aba deste navegador alterou a escala”', 'edite numa aba só'],
   // A busca sem acentos, quantos aparecem e o "Limpar filtros"; o "Vem" (a data aberta não é sempre hoje); o filtro das
   // habilitações, com várias marcas e a regra ("todas as marcadas"). C: INVAs como lista e detalhe, as faixas ("Pode
   // decolar de … até …"), as pausas ("+ Pausa", "Almoço"), os três turnos, meio dia digitado, a tira, a regra de antes do C
