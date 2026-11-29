@@ -824,6 +824,35 @@ describe('A vaga do voo cancelado para a lista de espera', () => {
     assert.deepEqual(depois.al.filter(a => a.t === 'err').map(a => [a.s, a.espera]), [['Aluno 1002', { minuto: 500, lugar: 1 }]]);
   });
 
+  // A fumaça (3): a escala aprovada não roda o motor de novo (F1g); conferida depois da vaga (js/conferencia.js,
+  // conferirEscala), a lista de espera do horário anda: quem era o 2º passa a 1º, na recusa (o lugar e o texto), no
+  // Processamento e na próxima vaga. A reversão da vaga devolve o 1º ao lugar dele, e os outros voltam um lugar
+  it('depois da vaga, a lista de espera anda: o 2º passa a 1º, também na próxima vaga; a reversão devolve os lugares', async () => {
+    const { conferirEscala } = await import('../../js/conferencia.js');
+    const base = cenario({ ins: [instrutor(1, 9)], stu: [as0820(1000, 1), as0820(1001, 2), as0820(1002, 3), as0820(1003, 4), as0820(1004, 5)] });
+    const { estado, resultado, voo } = aprovadaECancelada(base, 1000);
+    const lugares = (e, r) => [...rejeicoesDosPedidos(e, r)].map(([k, a]) => [k, a.espera.lugar, a.m.match(/; (\d+º na lista de espera das \d\d:\d\d)\.$/)[1]]);
+    assert.deepEqual(lugares(estado, resultado).map(([k, l]) => [k, l]), [['1001_0_1', 1], ['1002_0_1', 2], ['1003_0_1', 3], ['1004_0_1', 4]]);
+    const [vaga] = vagasDaListaDeEspera(estado, resultado, voo.fKey);
+    assert.equal(vaga.vaga, '1001_0_1');
+    // A vaga dada (o pino agendado), a escala da tela conferida sem o motor, como a tela grava (gravarNaEscala)
+    const depois = { ...estado, fixos: { ...estado.fixos, '1001_0_1': { ...vaga.pino, agendado: true } } };
+    const conferida = conferirEscala(depois, resultado, { antes: estado });
+    assert.deepEqual(lugares(depois, conferida), [
+      ['1002_0_1', 1, '1º na lista de espera das 08:20'], ['1003_0_1', 2, '2º na lista de espera das 08:20'], ['1004_0_1', 3, '3º na lista de espera das 08:20']
+    ]);
+    // A próxima vaga (o voo de 1001 cancelado depois) é do 1002, o 1º agora
+    const outraVez = { ...depois, fStatus: { ...depois.fStatus, '1001_0_1': 'Cancelado' }, fObs: { ...depois.fObs, '1001_0_1': { motivo: 'Outro' } } };
+    const [proxima] = vagasDaListaDeEspera(outraVez, conferida, '1001_0_1');
+    assert.match(proxima.texto, /^Dar a vaga a Aluno 1002 \(1º da lista de espera das 08:20\): /);
+    // Conferida de novo sem mudança, a lista fica como está
+    assert.deepEqual(lugares(depois, conferirEscala(depois, conferida, { antes: depois })), lugares(depois, conferida));
+    // A reversão da vaga: o pino sai, e a recusa de 1001 volta (com a espera de antes): ele é o 1º de novo
+    const recusa = rejeicoesDosPedidos(estado, resultado).get('1001_0_1');
+    const revertida = conferirEscala(estado, conferida, { antes: depois, recusas: [['1001_0_1', recusa]] });
+    assert.deepEqual(lugares(estado, revertida), lugares(estado, resultado));
+  });
+
   it('o 1º que não cabe na vaga fica de fora, e ela vai para o 2º', () => {
     // O 1002 (1º da lista) não voa com o INVA 1, que fica livre com o cancelamento do 1000; o 1003 (2º) voa
     const base = cenario({ ins: [instrutor(1, 9), instrutor(2, 9)], stu: [as0820(1000, 1), as0820(1001, 2), as0820(1002, 3, { bl: [1] }), as0820(1003, 4)] });
