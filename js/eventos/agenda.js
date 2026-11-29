@@ -5,7 +5,7 @@
 // escala da data aberta (G2, depoisDeMudarPedidos: o aprovado entra, o cancelado e o sem aprovação saem), na hora, só com as
 // cinco condições (motivoSemEntrada); senão, "Atualizar a escala", no Processamento, a faz. A vigia dos pedidos (D3,
 // js/solicitacoes-da-data.js) fica ligada desde a abertura, com o aviso das novidades
-import { vagaDeVooLocal, HORARIOS_FIXOS, pedidoVoaNoDia } from '../agenda.js';
+import { vagaDeVooLocal, HORARIOS_FIXOS, pedidoVoaNoDia, resultadoIncerto, mesmoPedido, registradoSemResposta } from '../agenda.js';
 import { DURACAO_MAXIMA_H, LIMITE_DE_VOOS_LOCAIS } from '../config.js';
 import { carregarData } from '../actions.js';
 import { $, showToast, anunciar } from '../dom.js';
@@ -173,13 +173,17 @@ async function conferirERegistrar(qual) {
   const pedidos = await pedidosDoFormulario(dia) || [];
   const vaga = vagaDeVooLocal(pedidos, pedido, S.horarios);
   const marcados = pedidos.filter(p => p.aluno === aluno.id && p.data === dia && !p.cancelada_em);
+  // O mesmo pedido já na data (o aluno, a missão, o recurso e as preferências, D5): o aviso diz que é igual
+  const igual = { ...pedido, aluno: aluno.id, horario2, missaoDoCurso: doCurso ? doCurso.id : null, registrado_por: por };
+  const iguais = marcados.filter(p => mesmoPedido(p, igual));
   const causas = [...(marcados.length ? ['marcado'] : []), ...(vaga.ok ? [] : ['locais'])];
   const confirmadas = $('#form-agenda').dataset.confirmado === chave ? causasConfirmadas : [];
-  const contexto = { aluno, dia, marcados, pedido, locais: vaga.locais, proximo: vaga.proximo };
+  const contexto = { aluno, dia, marcados, iguais, pedido, locais: vaga.locais, proximo: vaga.proximo };
   if (espera && !confirmadas.includes('locais')) return null;
   if (causas.some(c => !confirmadas.includes(c))) return armarConfirmacao(chave, causas, contexto);
   const aprovar = base !== 'sem-aprovar' && aprovaPedidos();
-  let id;
+  let id, semResposta = false;
+  const desde = new Date();
   try {
     id = await ApiClient.registrarSolicitacao({
       ...pedido, aluno: aluno.id, aluno_nome: aluno.nm, janela: 'horario', horas, observacao, registrado_por: por, excecao,
@@ -194,10 +198,23 @@ async function conferirERegistrar(qual) {
       return armarConfirmacao(chave, [...new Set([...confirmadas, 'locais'])],
         { ...contexto, locais: Math.max(LIMITE_DE_VOOS_LOCAIS, vaga.locais || 0), proximo: vagaDeVooLocal(cheio, pedido, S.horarios).proximo });
     }
-    return recusar(...recusaDoServidor(err, missao));
+    if (!resultadoIncerto(err)) return recusar(...recusaDoServidor(err, missao));
+    // Sem resposta (D5): o servidor pode ter gravado o pedido. Os pedidos da data, lidos de novo: o igual que esta conta
+    // acabou de registrar é o registrado (sem ele, o segundo clique o registraria de novo). A leitura que também falha não
+    // diz: o aviso pede para conferir a lista antes de registrar de novo
+    let achado;
+    try {
+      achado = registradoSemResposta(await ApiClient.agenda(dia, dia), igual, { antes: new Set(pedidos.map(p => p.id)), desde, conta: ApiClient.autorAtual || null });
+    } catch {
+      lerPedidosDaAgenda(dia);
+      return recusar('Sem resposta do servidor: não se sabe se o pedido foi registrado. Verifique a conexão e confira a lista de pedidos antes de registrar de novo.');
+    }
+    if (!achado) return recusar(...recusaDoServidor(err, missao));
+    id = achado.id;
+    semResposta = true;
   }
   const locais = Math.max(LIMITE_DE_VOOS_LOCAIS, vaga.locais || 0);
-  const registrado = { id, dia, aluno, descricao: `${missaoDoPedido({ missao, recurso, missao_do_curso: doCurso ? doCurso.id : null })} às ${horario}`, aprovado: aprovar || excecao, excecao, espera, locais, horario };
+  const registrado = { id, dia, aluno, descricao: `${missaoDoPedido({ missao, recurso, missao_do_curso: doCurso ? doCurso.id : null })} às ${horario}`, aprovado: aprovar || excecao, excecao, espera, locais, horario, semResposta };
   lembrarRegistradoPor(por);
   desarmarConfirmacaoDaAgenda();
   esvaziarPedidoRegistrado();
@@ -206,7 +223,7 @@ async function conferirERegistrar(qual) {
 
 // Depois do registro: os pedidos são lidos de novo (os da data dele e os de cada dia do calendário); o aprovado da data
 // aberta entra na escala (as cinco condições); e o aviso, a linha de estado do formulário e a linha do pedido à vista (N6)
-async function depoisDeRegistrar({ id, dia, aluno, descricao, aprovado, excecao, espera, locais, horario }) {
+async function depoisDeRegistrar({ id, dia, aluno, descricao, aprovado, excecao, espera, locais, horario, semResposta = false }) {
   if (dia === DATA) marcarRecente(id);
   await Promise.all([lerPedidosDaAgenda(dia, [id]), lerContagemDosDias(), lerAguardandoNasOutrasDatas()]);
   const entrada = aprovado && dia === DATA ? await aEscalaDepois([id], dia) : null;
@@ -216,7 +233,7 @@ async function depoisDeRegistrar({ id, dia, aluno, descricao, aprovado, excecao,
   const aviso = espera ? `Pedido registrado${para} na lista de espera das ${horario}: já há ${locais} voos locais.`
     : !aprovado ? `Pedido registrado${para}: aguardando aprovação.`
       : !entrada ? `${base}.` : !entrada.motivo ? `${base}: ${aluno.nm} ${ondeFicou(id) || 'fora da escala'}${entrada.notas}.` : `${base}. ${MOTIVOS[entrada.motivo] || ''}`.trim();
-  showToast(aviso, 'ok');
+  showToast(semResposta ? `${aviso} A resposta do servidor não chegou, mas o pedido já estava registrado: não foi registrado de novo.` : aviso, 'ok');
   // A lista de espera diz também a aprovação: o da secretaria (e o "sem aprovar") ainda espera um operador
   const situacao = [espera ? 'na lista de espera' : '', !aprovado ? 'aguardando aprovação' : !entrada || entrada.motivo ? 'aprovado' : `aprovado, ${ondeFicou(id) || 'fora da escala'}`];
   $('#agenda-status').textContent = `Último pedido: ${aluno.nm} · ${descricao}${para} · ${situacao.filter(Boolean).join(', ')}.`;
@@ -273,9 +290,12 @@ function recusaDoServidor(err, missao) {
 let causasConfirmadas = [];
 let avisoDaConfirmacao = '';
 const chaveDaConfirmacao = botao => [+$('#ag-aluno').value, dataDoFormulario(), $('#ag-missao').value, $('#ag-recurso').value, $('#ag-horario').value, botao].join('|');
-function armarConfirmacao(chave, causas, { aluno, dia, marcados, pedido, locais: quantos, proximo }) {
-  const marcado = causas.includes('marcado')
-    ? `${aluno.nm} já tem voo marcado em ${dia.slice(8, 10)}/${dia.slice(5, 7)}: ${marcados.map(descreverPedido).join('; ')}. É um reagendamento ou mais um voo?` : '';
+function armarConfirmacao(chave, causas, { aluno, dia, marcados, iguais = [], pedido, locais: quantos, proximo }) {
+  const naData = `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
+  // O mesmo pedido já na data (D5: um registro repetido, ou o que outra pessoa já fez): o aviso diz que é igual e quem anotou
+  const marcado = !causas.includes('marcado') ? ''
+    : iguais.length ? `${aluno.nm} já tem este mesmo pedido em ${naData}: ${iguais.map(p => `${descreverPedido(p)}, registrado por ${p.registrado_por}`).join('; ')}. É mais um voo igual?`
+      : `${aluno.nm} já tem voo marcado em ${naData}: ${marcados.map(descreverPedido).join('; ')}. É um reagendamento ou mais um voo?`;
   const locais = causas.includes('locais') ? semVagaDeVooLocal(pedido, quantos, proximo) : '';
   const espera = `para ele esperar uma vaga às ${pedido.horario}, em “Registrar na lista de espera”.`;
   const fim = !locais ? 'Para registrar mais este, clique em “Registrar mesmo assim”.'

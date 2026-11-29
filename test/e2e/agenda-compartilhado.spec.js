@@ -377,9 +377,9 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     await expect(page.locator('#form-agenda')).not.toHaveAttribute('aria-busy');
     await expect(contagemDoDia(page, '2026-11-13')).toHaveText('1');
     expect(servidor.solicitacoes).toHaveLength(1);
-    // O seguinte já vê o registrado
+    // O seguinte já vê o registrado: o mesmo pedido (D5)
     await registrarPedido(page, { horario: '10:10' });
-    await expect(campoDaAgenda(page, 'erro')).toContainText('Aluno 1000 já tem voo marcado em 13/11: Voo Local · C152 às 10:10.');
+    await expect(campoDaAgenda(page, 'erro')).toContainText('Aluno 1000 já tem este mesmo pedido em 13/11: Voo Local · C152 às 10:10, registrado por Maria.');
     expect(servidor.solicitacoes).toHaveLength(1);
   });
 
@@ -508,7 +508,7 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
 
     // O mesmo pedido de novo: o aviso diz que ele já está na data, e só "Registrar mesmo assim" registra outro
     await registrarPedido(page, { aluno: 'Aluno 1001', horario: '14:30', por: 'Coordenação' });
-    await expect(campoDaAgenda(page, 'erro')).toContainText('Aluno 1001 já tem este mesmo pedido em 11/11: Voo Local às 14:30, registrado por Coordenação.');
+    await expect(campoDaAgenda(page, 'erro')).toContainText('Aluno 1001 já tem este mesmo pedido em 11/11: Voo Local · C152 às 14:30, registrado por Coordenação. É mais um voo igual?');
     expect(doAluno()).toHaveLength(1);
     await enviarDaAgenda(page).click();
     await expect(page.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: Aluno 1001/);
