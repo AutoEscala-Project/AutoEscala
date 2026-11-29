@@ -587,15 +587,15 @@ test.describe('Recolher o calendário e os avisos', () => {
     }, botao);
     // O clique, a transição e o fim de outra transição dentro da casca (o fundo de um botão, uma seta), na mesma tarefa: a
     // coluna leva 0,22 s, e num computador rápido ela já terminou antes de uma segunda ida e volta do teste (o CI do #120)
-    const logo = await page.evaluate(() => {
-      document.querySelector('#btn-recolher-trilho').click();
+    const logo = await page.evaluate(b => {
+      b.click();
       const animando = document.body.hasAttribute('data-trilho-animando');
       const estilo = getComputedStyle(document.querySelector('.casca'));
       const transicao = `${estilo.transitionProperty} ${estilo.transitionDuration}`;
       // O fim de outra transição não termina a da coluna (revisão do polimento)
       document.querySelector('.trilho-cab').dispatchEvent(new TransitionEvent('transitionend', { bubbles: true, propertyName: 'opacity' }));
       return { animando, transicao, depoisDeOutra: document.body.hasAttribute('data-trilho-animando') };
-    });
+    }, botao);
     expect(logo.animando).toBe(true);
     expect(logo.transicao).toMatch(/grid-template-columns 0\.22s/);
     expect(logo.depoisDeOutra).toBe(true);
