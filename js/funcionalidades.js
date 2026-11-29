@@ -11,10 +11,15 @@
 //              compactação, os candidatos, as Sugestões e a simulação do agendamento) recebe todos os pedidos na prioridade
 //              padrão, e valem a ordem dos agendamentos e a do cadastro; o motivo do avião ocupado deixa de falar dela
 //              (js/state.js, comOsMotivosDaTela). A prioridade guardada (pr) continua em S
-import { LOCAIS } from './config-supabase.js';
+//   valores:   o dinheiro da Análise (o issue #116): o painel "Valores por hora" e o custo por recurso, categoria e INVA
+//              (js/views/valores.js). Desligada, a Análise é a de antes e o app nunca chama le_valores nem salvar_valores;
+//              os valores gravados continuam na tabela do servidor. Ligada só na prévia, para os testes
+import { LOCAIS, projetoSupabase } from './config-supabase.js';
 
-// true liga a funcionalidade em todos os endereços
-const LIGADAS = Object.freeze({ hangar: false, progresso: false, prioridade: false });
+// true liga a funcionalidade em todos os endereços; false desliga em todos; um mapa { projeto: true } liga só nos endereços
+// daqueles projetos do Supabase (os nomes de js/config-supabase.js: 'producao', 'previa'), e o que falta no mapa fica
+// desligado (também um endereço que não é de nenhum projeto)
+const LIGADAS = Object.freeze({ hangar: false, progresso: false, prioridade: false, valores: Object.freeze({ previa: true }) });
 
 // Só no localhost (o desenvolvimento e os testes): a lista das ligadas, separadas por vírgula, no lugar das de cima, em
 // ?funcionalidades=hangar,progresso,prioridade ou em FUNCIONALIDADES_LIGADAS, na janela (os testes,
@@ -29,9 +34,21 @@ export function escolhidasNoLocalhost(janela = globalThis) {
   }
 }
 
-export function ligada(nome) {
-  const escolhidas = escolhidasNoLocalhost();
-  return escolhidas ? escolhidas.includes(nome) : LIGADAS[nome];
+// O valor de LIGADAS no endereço da janela: o booleano, ou o do projeto do endereço no mapa
+function noEndereco(valor, janela) {
+  if (typeof valor === 'boolean') return valor;
+  if (!valor) return false;
+  try {
+    const projeto = projetoSupabase(janela.location);
+    return Boolean(projeto && valor[projeto.nome] === true);
+  } catch {
+    return false;
+  }
+}
+
+export function ligada(nome, janela = globalThis) {
+  const escolhidas = escolhidasNoLocalhost(janela);
+  return escolhidas ? escolhidas.includes(nome) : noEndereco(LIGADAS[nome], janela);
 }
 
 // O texto da página (o Manual e o painel do hangar, em index.html): sai da página, também para o leitor de tela, o bloco

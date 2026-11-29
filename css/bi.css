@@ -18,3 +18,33 @@
 .bi-bar-wrap { width: 130px; background: var(--bg); height: 10px; border-radius: 5px; overflow: hidden; border: 1px solid var(--ln); display: inline-block; vertical-align: middle; margin-right: 6px; }
 .bi-bar-fill { height: 100%; background: var(--ac); }
 .bi-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 14px; }
+
+/* O dinheiro da Análise (js/views/valores.js, com a funcionalidade 'valores'): os números, as tabelas por recurso, categoria
+   e INVA, o que fica fora e o painel "Valores por hora". As tabelas cabem na largura (sem a largura mínima das outras);
+   no celular, cada linha vira um cartão, com o nome da coluna (data-r) ao lado do valor */
+table.valor-tabela { min-width: 0; }
+.valor-tabela td { text-align: right; }
+.valor-tabela td:first-of-type, .valor-digitar td { text-align: left; }
+.valor-tabela tbody th { font: 600 14px 'Barlow', sans-serif; letter-spacing: normal; text-align: left; background: none; color: var(--ink); position: static; border-bottom: 0; border-top: 1px solid var(--ln); }
+.valor-tabela th small, .valor-tabela td small { color: var(--mu); font-weight: 400; }
+.valor-tabela tr.valor-total > * { font-weight: 700; border-top: 2px solid var(--ln2); }
+.valor-campo[type="text"] { width: 9em; }
+.valor-campo[aria-invalid="true"] { border-color: var(--er); box-shadow: 0 0 0 1px var(--er); }
+.valor .pn h3 .tag, .valor-periodo .tag { margin-left: 6px; vertical-align: 2px; }
+.valor-periodo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 4px 0 8px; }
+.valor-periodo b { min-width: 9em; text-align: center; }
+.valor-status:empty { display: none; }
+.valor-status { margin: 0 0 12px; color: var(--mu); }
+.valor-fora ul { margin: 0; padding-left: 18px; }
+.valor h4 { margin: 12px 0 6px; font-size: 15px; }
+@media (max-width: 640px) {
+  .valor-tabela, .valor-tabela tbody, .valor-tabela tr { display: block; }
+  .valor-tabela thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .valor-tabela tbody tr { padding: 8px 10px; border-top: 1px solid var(--ln); }
+  .valor-tabela tbody tr:first-child { border-top: 0; }
+  .valor-tabela tbody th { display: block; padding: 0 0 4px; border: 0; }
+  .valor-tabela td, .valor-digitar td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 3px 0; border: 0; text-align: right; }
+  .valor-tabela td::before { content: attr(data-r); color: var(--mu); text-align: left; }
+  .valor-tabela tr.valor-total > * { border: 0; }
+  .valor-campo[type="text"] { width: 8em; }
+}

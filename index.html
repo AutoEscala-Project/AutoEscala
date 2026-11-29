@@ -1215,6 +1215,12 @@
   <!-- ANÁLISE (o BI de antes: linha-fix-polimento-da-tela; #/bi continua abrindo esta tela). Os ids bi-* ficam -->
   <section id="s-analise" class="tela">
     <h2>Análise</h2>
+    <!-- O dinheiro (js/views/valores.js): só com a funcionalidade 'valores', para o Administrador e o Gestor -->
+    <div id="valores" class="valor" data-funcionalidade="valores" hidden>
+      <div id="valores-analise"></div>
+      <section id="valores-painel" class="pn valor-painel" aria-labelledby="valores-titulo" hidden></section>
+      <p id="valores-status" class="valor-status" role="status" aria-live="polite"></p>
+    </div>
     <div class="bar">
       <label class="chip">Data base <input type="date" id="bi-dt"></label>
       <label class="flt-rotulo"><span>Categoria</span> <select id="bi-flt-cat" class="flt-ctrl"></select></label>
