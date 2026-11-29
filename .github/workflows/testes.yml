@@ -33,17 +33,18 @@ jobs:
       - name: Testes unitários (motor, regras, dados)
         run: npm run test:unit
 
-  # O E2E em duas partes paralelas (o Playwright reparte os testes, fullyParallel): cada parte leva metade do tempo. Os
+  # O E2E em três partes paralelas (o Playwright reparte os testes, fullyParallel): com duas, a parte 1 já levava de 12,7 a
+  # 13,9 minutos dos 15 (#117 a #121), e um runner lento no dia do lançamento pararia a publicação. Os
   # testes de fumaça (o projeto fumaca, test/e2e/fumaca/) ficam no job seguinte, em paralelo: o --shard reparte pelo número
-  # de testes, e os 47 deles, que levam de 5 a 50 s cada, cairiam todos na parte 2 (perto dos 15 minutos)
+  # de testes, e os 47 deles, que levam de 5 a 50 s cada, cairiam todos na última parte
   e2e:
-    name: e2e (parte ${{ matrix.parte }} de 2)
+    name: e2e (parte ${{ matrix.parte }} de 3)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        parte: [1, 2]
+        parte: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -62,8 +63,8 @@ jobs:
       - name: Só o Chromium (espelhos do Ubuntu fora do alcance)
         if: steps.chromium.outcome != 'success'
         run: npx playwright install chromium
-      - name: Testes E2E (Playwright, parte ${{ matrix.parte }} de 2)
-        run: npx playwright test --project=chromium --shard=${{ matrix.parte }}/2
+      - name: Testes E2E (Playwright, parte ${{ matrix.parte }} de 3)
+        run: npx playwright test --project=chromium --shard=${{ matrix.parte }}/3
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
