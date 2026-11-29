@@ -1,6 +1,6 @@
 -- A aprovação dos pedidos da agenda (a migração 20261129100000_aprovacao_dos_pedidos, o passo D1): as colunas, a função de
--- 16 argumentos e os atalhos de 13, 11 e 10, aprovar, retirar a aprovação, cancelar, a contagem por dia e a conversão dos
--- pedidos de antes. Cada caso de test/helpers/casos-das-solicitacoes.js é uma verificação daqui, com o nome do caso na
+-- 16 argumentos, aprovar, retirar a aprovação, cancelar e a contagem por dia. Os atalhos de 13, 11 e 10 argumentos e a
+-- conversão dos pedidos de antes saíram no passo I (a migração #5). Cada caso de test/helpers/casos-das-solicitacoes.js é uma verificação daqui, com o nome do caso na
 -- descrição (test/unit/espelho-do-banco.test.js confere): os pedidos existentes do caso, gravados direto na tabela, e os
 -- passos, cada um por uma conta. As datas são as de São Paulo (o current_date do servidor é o de UTC).
 -- Roda dentro de uma transação desfeita no final.
@@ -8,7 +8,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(74);
+select plan(53);
 
 delete from public.solicitacoes;
 insert into auth.users (id, email, created_at, updated_at) values
@@ -95,8 +95,6 @@ end;
 $$;
 -- Guardar o id de um pedido registrado direto pela função
 create function pg_temp.guardar(p_chave text, p_id bigint) returns bigint language sql as $$ insert into pg_temp.ids values (p_chave, p_id) returning id $$;
--- Quem aprovou o pedido da chave
-create function pg_temp.aprovado_por(p_chave text) returns text language sql as $$ select aprovada_por from public.solicitacoes where id = pg_temp.id(p_chave) $$;
 -- A contagem de p_de a p_ate, com as datas pelos rótulos
 create function pg_temp.contar(p_de text, p_ate text) returns text language sql as $$
   select coalesce((select jsonb_object_agg(coalesce((select r from unnest(array['aberta', 'fechada', 'passada', 'domingo']) r where pg_temp.d(r)::text = c.key), c.key), c.value)
@@ -147,10 +145,8 @@ select ok(has_function_privilege('authenticated', 'public.aprovar_solicitacoes(b
   and not has_function_privilege('anon', 'public.aprovar_solicitacoes(bigint[])', 'execute')
   and not has_function_privilege('anon', 'public.retirar_aprovacao_da_solicitacao(bigint)', 'execute'),
   'só quem está conectado chama aprovar e retirar a aprovação');
-select ok(not has_function_privilege('authenticated', 'public.aprovar_solicitacoes_de_antes_da_aprovacao(boolean)', 'execute')
-  and not has_function_privilege('anon', 'public.aprovar_solicitacoes_de_antes_da_aprovacao(boolean)', 'execute')
-  and not has_function_privilege('service_role', 'public.aprovar_solicitacoes_de_antes_da_aprovacao(boolean)', 'execute'),
-  'a conversão não é da API');
+select hasnt_function('public', 'aprovar_solicitacoes_de_antes_da_aprovacao', array['boolean'],
+  'a conversão dos pedidos de antes saiu (a migração #5)');
 select throws_ok($$ insert into public.solicitacoes (data, aluno, aluno_nome, missao, janela, horario, registrado_por, aprovada_em, aprovacao_retirada_em)
   values (current_date, 1, 'A', 'B', 'horario', '08:20', 'C', now(), now()) $$, '23514', null, 'aprovado ou retirado, nunca os dois');
 
@@ -214,30 +210,6 @@ select pg_temp.como('secretaria');
 select pg_temp.passo($$ select pg_temp.registrar('n', 'aberta', false, false, 'Voo Local') $$);
 select is(pg_temp.resultado(), 'PT422 locais | l0 aguardando, l1 aguardando, l2 aguardando, l3 aprovada, l4 aprovada, l5 aprovada',
   'o limite conta os pedidos que aguardam e os aprovados');
-
--- Os atalhos (13, 11 e 10 argumentos): o pedido do operador nasce aprovado, o da secretaria aguarda; as regras novas valem
-reset role; select pg_temp.limpar(); set local role authenticated;
-select pg_temp.como('operador');
-select pg_temp.guardar('o13', public.registrar_solicitacao(pg_temp.d('aberta'), 1000, 'Aluno', 'Navegação', 'horario', '08:20', 1, 'Maria', null, false, 'C152', null, false));
-select pg_temp.guardar('o11', public.registrar_solicitacao(pg_temp.d('aberta'), 1000, 'Aluno', 'Navegação', 'horario', '08:20', 1, 'Maria', null, false, 'C152'));
-select pg_temp.guardar('o10', public.registrar_solicitacao(pg_temp.d('aberta'), 1000, 'Aluno', 'Navegação', 'horario', '08:20', 1, 'Maria', null, false));
-select pg_temp.como('administrador');
-select pg_temp.guardar('a10', public.registrar_solicitacao(pg_temp.d('aberta'), 1000, 'Aluno', 'Navegação', 'horario', '08:20', 1, 'Maria', null, false));
-select pg_temp.como('secretaria');
-select pg_temp.guardar('s13', public.registrar_solicitacao(pg_temp.d('aberta'), 1001, 'Aluno', 'Navegação', 'horario', '08:20', 1, 'Maria', null, false, 'C152', null, false));
-select pg_temp.guardar('s11', public.registrar_solicitacao(pg_temp.d('aberta'), 1001, 'Aluno', 'Navegação', 'horario', '08:20', 1, 'Maria', null, false, 'C152'));
-select pg_temp.guardar('s10', public.registrar_solicitacao(pg_temp.d('aberta'), 1001, 'Aluno', 'Navegação', 'horario', '08:20', 1, 'Maria', null, false));
-select is(pg_temp.aprovado_por('o13'), 'Operador de teste', 'pela função de 13 argumentos, o pedido do operador nasce aprovado');
-select is(pg_temp.aprovado_por('o11'), 'Operador de teste', 'pela função de 11 argumentos, o pedido do operador nasce aprovado');
-select is(pg_temp.aprovado_por('o10'), 'Operador de teste', 'pela função de 10 argumentos, o pedido do operador nasce aprovado');
-select is(pg_temp.aprovado_por('a10'), 'Admin de teste', 'pelos atalhos, o do administrador também');
-select is((select count(*)::int from public.solicitacoes where aprovada_em is null and id in (pg_temp.id('s13'), pg_temp.id('s11'), pg_temp.id('s10'))), 3,
-  'pelos atalhos, o pedido da secretaria aguarda');
-select pg_temp.como('operador');
-select throws_ok($$ select public.registrar_solicitacao(pg_temp.d('domingo'), 1000, 'Aluno', 'Navegação', 'horario', '08:20', 1, 'Maria', null, true) $$,
-  'PT403', null, 'pelos atalhos, a exceção também não registra num domingo');
-select throws_ok($$ select public.registrar_solicitacao(pg_temp.d('passada'), 1000, 'Aluno', 'Navegação', 'horario', '08:20', 1, 'Maria', null, true, 'C152') $$,
-  'PT403', null, 'pelos atalhos, nem numa data que já passou');
 
 -- Aprovar (os casos)
 reset role; select pg_temp.limpar(); select pg_temp.existente('a', 'aberta'); select pg_temp.existente('b', 'aberta'); set local role authenticated;
@@ -381,66 +353,6 @@ reset role;
 set local role anon;
 select set_config('request.jwt.claims', '{"role":"anon"}', true);
 select throws_ok($$ select public.solicitacoes_por_dia(current_date, current_date) $$, '42501', null, 'anônimo não executa a contagem');
-
--- A conversão dos pedidos de antes (pelo dono, como a migração a roda). Os pedidos: p1 e p2 numa data que já passou (p1 em
--- "importadas", sem registro); na data aberta, f1 (o registro do aluno 1001 o leva, sem voar), f2 (a missão extra do aluno
--- 1003 o leva), f3 (só em "importadas"), f4 (cancelado, em "importadas" e num registro), o2 (de um operador, só em
--- "importadas") e r1 (de um operador, com a aprovação retirada); na outra data, sem escala, o1 (de um operador), a1 (de um
--- administrador) e s1 (da secretaria)
-reset role; select pg_temp.limpar();
-create function pg_temp.antigo(p_chave text, p_data text, p_aluno integer, p_quem text default null, p_cancelado boolean default false,
-  p_retirado boolean default false) returns void language sql as $$
-  with novo as (
-    insert into public.solicitacoes (data, aluno, aluno_nome, missao, janela, horario, horas, registrado_por, usuario, conta, cancelada_em,
-      cancelada_por, aprovacao_retirada_em, aprovacao_retirada_por)
-    select pg_temp.d(p_data), p_aluno, 'Aluno', 'Navegação', 'horario', '08:20', 1, 'Maria', u.id, p.nome,
-      case when p_cancelado then now() end, case when p_cancelado then 'Maria' end, case when p_retirado then now() end, case when p_retirado then 'Operador de teste' end
-    from (select 1) um
-    left join auth.users u on u.id = ('00000000-0000-4000-d500-00000000000' || case p_quem when 'secretaria' then '1' when 'operador' then '2' when 'administrador' then '5' end)::uuid
-    left join public.perfis p on p.usuario = u.id
-    returning id
-  )
-  insert into pg_temp.ids select p_chave, id from novo $$;
-select pg_temp.antigo('p1', 'passada', 1001, 'secretaria');
-select pg_temp.antigo('p2', 'passada', 1002, 'operador');
-select pg_temp.antigo('f1', 'aberta', 1001, 'secretaria');
-select pg_temp.antigo('f2', 'aberta', 1003, 'secretaria');
-select pg_temp.antigo('f3', 'aberta', 1004, 'secretaria');
-select pg_temp.antigo('f4', 'aberta', 1005, 'secretaria', true);
-select pg_temp.antigo('o2', 'aberta', 1006, 'operador');
-select pg_temp.antigo('r1', 'aberta', 1007, 'operador', false, true);
-select pg_temp.antigo('o1', 'outra', 1001, 'operador');
-select pg_temp.antigo('a1', 'outra', 1002, 'administrador');
-select pg_temp.antigo('s1', 'outra', 1003, 'secretaria');
-delete from public.dias where data in (pg_temp.d('passada'), pg_temp.d('aberta'), pg_temp.d('outra'));
-insert into public.dias (data, conteudo) values
-  (pg_temp.d('passada'), jsonb_build_object('importadas', jsonb_build_array(pg_temp.id('p1')), 'pedidos', '{}'::jsonb)),
-  (pg_temp.d('aberta'), jsonb_build_object(
-    'importadas', jsonb_build_array(pg_temp.id('f1'), pg_temp.id('f2'), pg_temp.id('f3'), pg_temp.id('f4'), pg_temp.id('o2')),
-    'pedidos', jsonb_build_object(
-      '1001', jsonb_build_object('fly', false, 'solicitacao', pg_temp.id('f1'), 'extra', '[]'::jsonb),
-      '1003', jsonb_build_object('fly', true, 'mis', 'Voo Local', 'extra', jsonb_build_array(jsonb_build_object('mid', 1, 'solicitacao', pg_temp.id('f2')))),
-      '1005', jsonb_build_object('fly', true, 'solicitacao', pg_temp.id('f4'), 'extra', '[]'::jsonb))));
-create function pg_temp.aprovados() returns text language sql as $$
-  select coalesce(string_agg(i.chave || case when s.aprovada_por = 'importação anterior' then '' else ' (' || s.aprovada_por || ')' end, ', ' order by i.chave), '')
-  from pg_temp.ids i join public.solicitacoes s on s.id = i.id where s.aprovada_em is not null $$;
-select is(public.aprovar_solicitacoes_de_antes_da_aprovacao(false), 3, 'sem a regra dos operadores, só o que a importação levou');
-select is(pg_temp.aprovados(), 'f1, f2, p1', 'sem a regra dos operadores, o pedido futuro de um operador continua aguardando');
-select is(public.aprovar_solicitacoes_de_antes_da_aprovacao(true), 2, 'com a regra dos operadores, os que eles registraram');
-select ok(position('p1' in pg_temp.aprovados()) > 0 and (select aprovada_por from public.solicitacoes where id = pg_temp.id('p1')) = 'importação anterior',
-  'numa data que já passou, o que está em importadas fica aprovado, mesmo sem registro');
-select ok(position('p2' in pg_temp.aprovados()) = 0, 'numa data que já passou, o que não foi importado continua aguardando');
-select ok(position('f1' in pg_temp.aprovados()) > 0, 'de hoje em diante, o que um registro ainda leva fica aprovado, voando ou não');
-select ok(position('f2' in pg_temp.aprovados()) > 0, 'o da missão extra também');
-select ok(position('f3' in pg_temp.aprovados()) = 0, 'o que só ficou em importadas continua aguardando');
-select is((select aprovada_em from public.solicitacoes where id = pg_temp.id('f4')), null, 'o cancelado continua cancelado, sem aprovação');
-select results_eq($$ select aprovada_por, aprovada_usuario from public.solicitacoes where id in (pg_temp.id('o1'), pg_temp.id('a1'), pg_temp.id('s1')) order by id $$,
-  $$ values ('Operador de teste'::text, '00000000-0000-4000-d500-000000000002'::uuid), ('Admin de teste', '00000000-0000-4000-d500-000000000005'), (null, null) $$,
-  'o pedido futuro de um operador (e de um administrador) fica aprovado por quem o registrou; o de uma secretaria, não');
-select ok(position('o2' in pg_temp.aprovados()) = 0, 'o que está em importadas não entra pela regra dos operadores');
-select ok(position('r1' in pg_temp.aprovados()) = 0, 'a aprovação retirada não volta pela conversão');
-select is(public.aprovar_solicitacoes_de_antes_da_aprovacao(true), 0, 'rodar de novo não muda nada');
-select is(pg_temp.aprovados(), 'a1 (Admin de teste), f1, f2, o1 (Operador de teste), p1', 'os aprovados, depois de rodar de novo');
 
 select * from finish();
 rollback;

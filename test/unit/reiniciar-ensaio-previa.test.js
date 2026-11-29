@@ -1,7 +1,7 @@
 // O reinício do ensaio da Onda 3 na prévia (scripts/reiniciar-ensaio-previa.mjs, G2): recusa a produção antes de qualquer
 // consulta (o --ref só aceita a prévia); apaga só as datas do ensaio (2098), sem mudar o formato guardado do cadastro nem
-// das outras datas; com --converter, só a regra (a) de novo (no banco da prévia inteiro), sem apagar nada. O
-// Supabase CLI de verdade nunca é chamado: um CLI falso, rodado pelo node (SUPABASE_CLI_JS), guarda cada consulta
+// das outras datas. O --converter (a regra (a) de novo) saiu com a conversão (a migração #5, o passo I): pedido, é recusado
+// sem nenhuma consulta, e nada é apagado. O Supabase CLI de verdade nunca é chamado: um CLI falso, rodado pelo node (SUPABASE_CLI_JS), guarda cada consulta
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync, existsSync } from 'node:fs';
@@ -13,7 +13,7 @@ import { PROJETOS } from '../../js/config-supabase.js';
 import { refDaPrevia, REF_DA_PRODUCAO } from '../../scripts/pedidos-da-previa.mjs';
 
 // O CLI falso: guarda os argumentos de cada chamada (o projeto, a escrita, a consulta) num arquivo ao lado e responde a
-// contagem do ensaio e a conversão
+// contagem do ensaio
 const CLI_FALSO = `const fs = require('fs'); const path = require('path');
 const arquivo = path.join(path.dirname(__filename), 'chamadas.json');
 const chamadas = fs.existsSync(arquivo) ? JSON.parse(fs.readFileSync(arquivo, 'utf8')) : [];
@@ -21,7 +21,7 @@ const args = process.argv.slice(2);
 chamadas.push(args);
 fs.writeFileSync(arquivo, JSON.stringify(chamadas));
 const q = args[args.length - 1];
-const rows = q.startsWith('select (select count(*)') ? [{ dias: 12, pedidos: 40, formato: 31 }] : q.startsWith('select public.aprovar_') ? [{ aprovados: 3 }] : [];
+const rows = q.startsWith('select (select count(*)') ? [{ dias: 12, pedidos: 40, formato: 31 }] : [];
 process.stdout.write(JSON.stringify({ rows }));`;
 
 function rodar(argumentos = [], env = {}) {
@@ -73,11 +73,11 @@ describe('O reinício do ensaio na prévia (scripts/reiniciar-ensaio-previa.mjs)
     assert.match(r.stdout, /12 dias e 40 pedidos do ensaio; o cadastro no formato 31/);
   });
 
-  it('--converter: só a regra (a) de novo (a migração do G2), depois da leitura', () => {
+  it('--converter (a conversão saiu com a migração #5): recusado antes de qualquer consulta, sem apagar nada', () => {
     const r = rodar(['--converter']);
-    assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(r.chamadas.slice(1).map(a => [a[5], a[6]]), [['--yes', 'select public.aprovar_solicitacoes_de_antes_da_aprovacao(false) as aprovados']]);
-    assert.match(r.stdout, /3 pedidos aprovados por "importação anterior"/);
+    assert.equal(r.status, 2, r.stdout);
+    assert.match(r.stderr, /migração #5/);
+    assert.deepEqual(r.chamadas, [], 'nenhuma chamada ao CLI');
   });
 
   it('SECO=1: só mostra as consultas, sem chamar o CLI', () => {

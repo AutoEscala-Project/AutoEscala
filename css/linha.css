@@ -24,6 +24,10 @@ body:not([data-area="escala"]) #linha { display: none; }
 }
 #linha .estagio::before { left: -6px; }
 #linha .estagio::after { right: -6px; }
+/* Os pontos ligam um cartão ao seguinte: nas pontas da fileira, nada (o da esquerda de Pedidos e o da direita de Aprovar
+   saíam da fileira). As pontas são o primeiro e o último cartão à vista: o perfil que não vê uma etapa não tem o cartão
+   dela (a Secretaria termina na Escala) */
+#linha .estagio:not(.estagio:not([hidden]) ~ .estagio)::before, #linha .estagio:not(:has(~ .estagio:not([hidden])))::after { display: none; }
 /* O cartão da tela aberta: a borda de destaque */
 #linha .estagio:has(> .estagio-titulo[aria-current="page"]) { border: 2px solid var(--ac); }
 #linha .estagio-titulo {

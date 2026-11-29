@@ -55,7 +55,7 @@ header.topo .topo-nav a:focus-visible { outline-offset: -3px; }
 .topo-titulo { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hd-tools { grid-area: ferramentas; display: flex; gap: 4px; align-items: center; justify-content: flex-end; }
 .hd-btn, .hd-sel {
-  background: transparent;
+  background-color: transparent;
   color: var(--hdT);
   border: 1px solid transparent;
   padding: 6px 10px;
@@ -66,7 +66,8 @@ header.topo .topo-nav a:focus-visible { outline-offset: -3px; }
   align-items: center;
   gap: 6px;
 }
-.hd-sel { border-color: rgba(255,255,255,.2); }
+/* A seta da lista no topo, na cor do texto dele, com o recuo dela (css/base.css) */
+.hd-sel { border-color: rgba(255,255,255,.2); padding-right: var(--ctl-seta-px); --seta-cor: var(--hdT); }
 .hd-sel option { background: var(--hd); color: var(--hdT); }
 .hd-btn:hover:not(:disabled) { background: rgba(255,255,255,.1); }
 a.hd-btn { text-decoration: none; }

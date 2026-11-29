@@ -2,9 +2,8 @@
 // aprovar_solicitacoes_de_antes_da_aprovacao(false); no modo local, aprovarOsImportadosDeNovo, js/agenda.js). Cada caso é um
 // pedido com as colunas da aprovação (registrado depois do D1, importado por uma aba de antes do D2): a data ('passada' ou
 // 'aberta'), se ele está em "importadas" do dia, o registro do dia que o leva ('principal', 'extra' ou null), o estado
-// ('aguardando', 'retirada', 'cancelada', 'aprovada') e se a conversão o aprova. O pgTAP
-// (supabase/tests/database/importados-ja-aprovados.test.sql) tem uma verificação com o nome de cada um, e o espelho local
-// roda os mesmos (test/unit/backend-local.test.js); test/unit/espelho-do-banco.test.js confere os nomes
+// ('aguardando', 'retirada', 'cancelada', 'aprovada') e se a conversão o aprova. O espelho local roda os mesmos
+// (test/unit/backend-local.test.js); o pgTAP deles saiu com a conversão do banco (a migração #5, o passo I)
 export const CASOS_DOS_IMPORTADOS = [
   { nome: 'importado e levado pelo registro principal, aguardando: aprovado', data: 'aberta', importada: true, registro: 'principal', estado: 'aguardando', aprovado: true },
   { nome: 'importado e levado por uma missão extra, aguardando: aprovado', data: 'aberta', importada: true, registro: 'extra', estado: 'aguardando', aprovado: true },

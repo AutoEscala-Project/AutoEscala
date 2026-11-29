@@ -26,10 +26,13 @@ import { normalizarProgramas, programaDoLegado } from './programa.js';
 import { inativo, inativoValeEm, ativosNaData } from './inativos.js';
 import { contagemPorDia } from './agenda.js';
 import { normalizarFaixas, normalizarPausas } from './disponibilidade.js';
+import { ligada } from './funcionalidades.js';
 
 // A recusa de quem só consulta (o Gestor e a Secretaria no modo compartilhado, ou a tela travada depois de um
 // conflito), com o código do servidor
 const somenteLeitura = () => Promise.reject(Object.assign(new Error('somente leitura'), { code: '42501' }));
+// A chamada de uma funcionalidade desligada (js/funcionalidades.js): não sai daqui
+const desligada = nome => Promise.reject(Object.assign(new Error(`a funcionalidade ${nome} está desligada`), { code: 'desligada' }));
 
 // O programa dos cursos ainda no cadastro (guardado: o cadastro como está gravado): antes do formato dos cursos, com
 // missões no programa de algum curso, as tabelas ainda não o têm (a conversão única é feita na primeira abertura de um
@@ -380,6 +383,20 @@ export const ApiClient = {
     return this.backend.salvarDadosPessoais(tipo, id, dados, { autor: this.autorAtual || null, atualizadoEm, data });
   },
 
+  // Os valores por hora da Análise (js/valor.js, #116): só com a funcionalidade 'valores' ligada (desligada, nenhuma
+  // chamada sai daqui). Quem os vê (o Administrador e o Gestor) e quem os grava (o Administrador), as telas decidem
+  // (js/views/valores.js), e o servidor confere de novo; quem só consulta (o Gestor, a tela travada) não grava
+  lerValores() {
+    if (!ligada('valores')) return desligada('valores');
+    return this.backend.lerValores();
+  },
+
+  salvarValores(valores) {
+    if (!ligada('valores')) return desligada('valores');
+    if (this.readOnly) return somenteLeitura();
+    return this.backend.salvarValores(valores, { autor: this.autorAtual || null });
+  },
+
   // Resultados das missões dos cursos: fora do estado; o servidor decide quem lê (os perfis da escala) e quem
   // registra (operadores e administradores)
   registrarResultado(registro) {
@@ -428,6 +445,12 @@ export const ApiClient = {
   async publicarPlanilha(bytes, data) {
     if (typeof this.backend.publicarPlanilha !== 'function') return null;
     return this.backend.publicarPlanilha(bytes, data, { limpar: true });
+  },
+
+  // Os dias de um período inteiros, no formato atual (a análise do valor lê o status, o motivo e a aprovação de cada data,
+  // que o BI deixa de fora): [{ data, conteudo }]
+  async diasDoPeriodo(de, ate) {
+    return (await this.backend.listarDias(de, ate)).map(d => ({ ...d, conteudo: migrarDia(d.conteudo) }));
   },
 
   async biDoPeriodo(de, ate) {

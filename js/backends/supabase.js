@@ -336,6 +336,21 @@ export function criarBackendSupabase(cliente, { aoConflito = () => {}, aoErro = 
       return resposta;
     },
 
+    // Os valores por hora da Análise (a migração valores_por_hora, #116): o servidor decide quem lê (o Administrador e o
+    // Gestor) e quem grava (o Administrador), grava tudo ou nada e recusa com o campo na dica. A lista inteira, na ordem
+    // gravada (a vigência é decidida aqui, em js/valor.js)
+    async lerValores() {
+      const { data, error } = await cliente.rpc('le_valores');
+      if (error) throw erroComCodigo(error);
+      return data || [];
+    },
+
+    async salvarValores(valores) {
+      const { data, error } = await cliente.rpc('salvar_valores', { p_valores: valores });
+      if (error) throw erroComCampo(error);
+      return data;
+    },
+
     // Resultados das missões dos cursos: grava-se só pela função (o servidor valida e diz quem registrou); a situação de
     // cada missão vem pronta (o último registro), e os registros de uma data, da tabela
     async registrarResultado({ aluno, curso, missao, resultado, data, voo = null }) {

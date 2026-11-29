@@ -554,6 +554,31 @@ fecha o intervalo é a trava do formato depois da varredura.
   v1: elas vêm das regras novas (os períodos, as 06:30, a regra do início da faixa, o almoço, a prioridade desligada,
   o fim de dia dos INVAs). Fique por perto quando a escala de terça for montada.
 
+## Depois do lançamento: a migração #5
+
+`20261201200000_agenda_sem_a_versao_anterior.sql` (o passo I, o PR `linha-i-migracao`) tira do banco as funções de 13,
+11 e 10 argumentos do `registrar_solicitacao` (os atalhos das abas da v1) e a conversão
+`aprovar_solicitacoes_de_antes_da_aprovacao(boolean)`. **Nunca no mesmo push das sete do lançamento.** Ela só vai quando:
+
+- a v2 está no ar e estável, sem volta planejada: "Voltar atrás" e a aprovação das datas passadas do passo 14 chamam
+  a conversão, que esta migração apaga;
+- nenhuma aba da v1 pode estar aberta: todos os computadores do aeroclube recarregaram desde a publicação (uma aba
+  antiga que registra um pedido receberia "função não encontrada").
+
+Os passos, na prévia primeiro (o Claude aplica; o Pedro, na produção):
+
+```sh
+supabase migration list --remote=<ref>      # a última no remoto: 20261201100000 (a chave do registro, a sétima)
+supabase db push --dry-run --remote=<ref>   # exatamente uma: 20261201200000_agenda_sem_a_versao_anterior.sql
+supabase db push --remote=<ref>
+npm run test:db                             # na prévia, com o pgTAP da migração
+```
+
+Depois, a consulta (d) do passo 2 mostra só o `registrar_solicitacao` de 16 argumentos e nenhuma
+`aprovar_solicitacoes_de_antes_da_aprovacao`. Os `drop function if exists` não falham num banco sem elas: rodar de novo
+não muda nada. O PR `linha-i-migracao` só entra na `previa` depois do push na produção (ele também tira o
+`--converter` de `scripts/reiniciar-ensaio-previa.mjs`).
+
 ## Se algo sair do roteiro
 
 | Onde | O que fazer |

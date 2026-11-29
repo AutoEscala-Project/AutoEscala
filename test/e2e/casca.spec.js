@@ -338,6 +338,38 @@ test.describe('O desenho da linha', () => {
     expect(fundo).toContain('linear-gradient');
   });
 
+  // Os pontos ligam um cartão ao seguinte: o primeiro (Pedidos) não tem o da esquerda e o último (Aprovar), o da
+  // direita; nenhum passa da fileira (Pedro, 29/11: o ponto cinza à esquerda de Pedidos saía da fileira)
+  test('nenhum ponto da linha passa da fileira: o primeiro cartão sem o da esquerda, o último sem o da direita', async ({ page }) => {
+    for (const [largura, pontos] of [[1280, 6], [800, 6], [390, 0]]) {
+      await page.setViewportSize({ width: largura, height: 900 });
+      await abrirComExemplo(page);
+      const medida = await page.locator('#linha-estagios').evaluate(ol => {
+        const fileira = ol.getBoundingClientRect(), fora = [];
+        let visiveis = 0;
+        for (const li of ol.querySelectorAll('li.estagio')) {
+          const r = li.getBoundingClientRect(), borda = getComputedStyle(li);
+          for (const lado of ['before', 'after']) {
+            const p = getComputedStyle(li, `::${lado}`);
+            if (p.display === 'none' || p.content === 'none') continue;
+            visiveis++;
+            const esquerda = lado === 'before' ? r.left + parseFloat(borda.borderLeftWidth) + parseFloat(p.left) : r.right - parseFloat(borda.borderRightWidth) - parseFloat(p.right) - parseFloat(p.width);
+            if (esquerda < fileira.left - 0.5 || esquerda + parseFloat(p.width) > fileira.right + 0.5) fora.push(`${li.dataset.estagio}::${lado}`);
+          }
+        }
+        return { visiveis, fora };
+      });
+      expect(medida, `${largura} px`).toEqual({ visiveis: pontos, fora: [] });
+    }
+    // Sem o cartão de Aprovar (o perfil que não vê a etapa, como a Secretaria), a Escala é a ponta: sem o ponto da direita
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const pontoDaDireita = await page.locator('#linha-estagios').evaluate(ol => {
+      ol.querySelector('li[data-estagio="aprovar"]').hidden = true;
+      return getComputedStyle(ol.querySelector('li[data-estagio="escala"]'), '::after').display;
+    });
+    expect(pontoDaDireita).toBe('none');
+  });
+
   // .etapa é a etiqueta da missão do curso (no Processamento e na Lista da Escala): os pontos são só de #linha .estagio
   test('a etiqueta da missão do curso (.etapa) não ganha os pontos da linha', async ({ page }) => {
     await abrirComExemplo(page);
@@ -454,6 +486,59 @@ test.describe('O desenho da linha', () => {
       expect(analise, `${largura} px`).toBe(true);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(largura);
     }
+  });
+});
+
+// A seta das listas (select): a nativa do Chrome fica a uns 4 px da borda, e o recuo à direita não a move (Pedro, 29/11:
+// "practically on the border"). A seta desenhada (css/base.css) fica a 10 px da borda, com folga para o texto, na cor do
+// texto discreto (no topo, a do texto do topo), com contraste de 3:1 nos dois temas; nas cores forçadas, a do sistema
+test.describe('A seta das listas', () => {
+  const setas = page => page.evaluate(() => {
+    const fundo = el => {
+      for (let e = el; e; e = e.parentElement) {
+        const c = getComputedStyle(e).backgroundColor;
+        if (!/rgba\(.*,\s*0\)$/.test(c) && c !== 'transparent') return c;
+      }
+      return 'rgb(255, 255, 255)';
+    };
+    return [...document.querySelectorAll('select')].filter(s => !s.multiple && s.size <= 1 && s.checkVisibility()).map(s => {
+      const e = getComputedStyle(s);
+      return {
+        nome: s.id || s.dataset.cf || s.dataset.f || s.className || s.getAttribute('aria-label'), aparencia: e.appearance,
+        seta: (/rgba?\([^)]*\) 50%\)/.exec(e.backgroundImage) || [''])[0].replace(/ 50%\)$/, ''), recuo: parseFloat(e.paddingRight), fundo: fundo(s)
+      };
+    });
+  });
+  const problemas = (lista, razaoDeContraste) => lista.filter(s => s.aparencia !== 'none' || !s.seta || s.recuo < 20 || razaoDeContraste(s.seta, s.fundo) < 3)
+    .map(s => `${s.nome}: ${s.aparencia} ${s.seta || 'sem seta'} recuo ${s.recuo} sobre ${s.fundo}`);
+
+  test('toda lista de todas as telas tem a seta a 10 px da borda, com folga e contraste, nos dois temas', async ({ page }) => {
+    // Percorre todas as telas nos dois temas: no runner do CI passou dos 30 s (#143)
+    test.slow();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    for (const tema of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: tema });
+      await abrirComExemplo(page);
+      let vistas = 0;
+      await percorrerTelas(page, async onde => {
+        const lista = await setas(page);
+        vistas += lista.length;
+        expect(problemas(lista, razaoDeContraste), `${tema}, ${onde}`).toEqual([]);
+      });
+      expect(vistas).toBeGreaterThan(10);
+    }
+    // A posição: a seta (dois triângulos de 6 px) termina a 10 px da borda de dentro
+    const posicao = await page.locator('#cursos select, main select').first().evaluate(s => getComputedStyle(s).backgroundPosition);
+    expect(posicao).toBe('calc(100% - 16px) 50%, calc(100% - 10px) 50%');
+  });
+
+  test('nas cores forçadas, a lista volta à seta do sistema', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await abrirComExemplo(page);
+    await irPara(page, 'age');
+    const aparencias = await page.locator('main select').evaluateAll(els => [...new Set(els.filter(s => s.checkVisibility()).map(s => getComputedStyle(s).appearance))]);
+    expect(aparencias.length).toBeGreaterThan(0);
+    expect(aparencias).not.toContain('none');
   });
 });
 

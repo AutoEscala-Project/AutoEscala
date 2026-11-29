@@ -2,13 +2,12 @@
 // inteiras (os dias, os pedidos e o Histórico delas), e nada mais. O formato guardado do cadastro e das outras datas não
 // muda: descer o número sem converter o conteúdo de volta só o rotularia errado (os passos 30 e 31 não convertem nada,
 // e a prévia já grava no 31; a revisão do Gabriel no #114). Depois dele, as datas do ensaio são semeadas de novo e os
-// CSVs exportados; a migração do G2 (20261129100100_importados_ja_aprovados) roda uma vez por
-// banco, e numa repetição do ensaio a regra (a) dela é chamada por este script (--converter), depois da semeadura e dos
-// CSVs. Recusa a produção antes de qualquer consulta: o projeto é o da prévia de js/config-supabase.js, ou o dado em
-// --ref, e nunca o de produção.
+// CSVs exportados. O --converter (a regra (a) da migração do G2 de novo) saiu com a conversão, que a migração #5 (o passo
+// I) tira do banco: pedido, é recusado antes de qualquer consulta. Recusa a produção antes de qualquer consulta: o projeto
+// é o da prévia de js/config-supabase.js, ou o dado em --ref, e nunca o de produção.
 //
 // Usa o Supabase CLI já autenticado (`supabase login`); não precisa da senha do banco.
-// Uso: [SECO=1] node scripts/reiniciar-ensaio-previa.mjs [--ref <ref da prévia>] [--converter]
+// Uso: [SECO=1] node scripts/reiniciar-ensaio-previa.mjs [--ref <ref da prévia>]
 //   SECO=1: só mostra as consultas, sem rodar nenhuma
 import { execFileSync } from 'node:child_process';
 import { PROJETOS } from '../js/config-supabase.js';
@@ -17,6 +16,10 @@ import { refDaPrevia, REF_DA_PRODUCAO } from './pedidos-da-previa.mjs';
 // O projeto: o da prévia (refDaPrevia recusa a prévia que aponta para a produção); o --ref, se dado, tem de ser ele mesmo
 // (nenhum outro projeto, nem o de produção). Antes de qualquer consulta
 const argumentos = process.argv.slice(2);
+if (argumentos.includes('--converter')) {
+  console.error('O --converter saiu: a conversão dos pedidos de antes não existe mais no banco (a migração #5). Nada foi feito.');
+  process.exit(2);
+}
 const indiceDoRef = argumentos.indexOf('--ref');
 const pedido = indiceDoRef >= 0 ? argumentos[indiceDoRef + 1] : null;
 const refDaProducao = new URL(PROJETOS.producao.url).hostname.split('.')[0];
@@ -34,7 +37,6 @@ if (pedido !== null && (!pedido || pedido === REF_DA_PRODUCAO || pedido === refD
 
 // As datas do ensaio
 const DE = '2098-01-01', ATE = '2098-12-31';
-const converter = argumentos.includes('--converter');
 const seco = Boolean(process.env.SECO);
 
 // O Supabase CLI: o `supabase` do PATH; com SUPABASE_CLI_JS, um script que o node roda no lugar dele (o teste
@@ -55,16 +57,9 @@ const CONSULTAS = [
   `delete from public.solicitacoes where data between '${DE}' and '${ATE}'`,
   `delete from public.dias where data between '${DE}' and '${ATE}'`
 ];
-// A regra (a) de novo (a migração do G2), numa repetição do ensaio
-const CONVERSAO = 'select public.aprovar_solicitacoes_de_antes_da_aprovacao(false) as aprovados';
 
 // Antes de apagar, quanto há (uma consulta só de leitura): o que o ensaio deixou e o formato guardado
 const [antes] = sql(`select (select count(*) from public.dias where data between '${DE}' and '${ATE}') as dias, (select count(*) from public.solicitacoes where data between '${DE}' and '${ATE}') as pedidos, (select public.esquema_do_conteudo(conteudo) from public.documentos where chave = 'cadastro') as formato`);
 if (antes) console.log(`Na prévia (${PREVIA}): ${antes.dias} dias e ${antes.pedidos} pedidos do ensaio; o cadastro no formato ${antes.formato}.`);
-if (converter) {
-  const [r] = sql(CONVERSAO, { escrita: true });
-  if (r) console.log(`A regra (a) de novo: ${r.aprovados} pedidos aprovados por "importação anterior".`);
-} else {
-  for (const consulta of CONSULTAS) sql(consulta, { escrita: true });
-  console.log(seco ? 'SECO: nada foi feito.' : `O ensaio recomeça: as datas de ${DE.slice(0, 4)} saíram; o resto da prévia ficou como estava.`);
-}
+for (const consulta of CONSULTAS) sql(consulta, { escrita: true });
+console.log(seco ? 'SECO: nada foi feito.' : `O ensaio recomeça: as datas de ${DE.slice(0, 4)} saíram; o resto da prévia ficou como estava.`);

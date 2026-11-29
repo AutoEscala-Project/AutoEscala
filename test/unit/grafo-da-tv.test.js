@@ -33,13 +33,15 @@ function grafo(inicio) {
 // js/format.js e pelo js/horarios.js, que já eram da TV; e js/fechamentos.js, pelo passo 28 de js/migracoes.js (só o
 // núcleo puro dos horários fechados: categorias, format, config e horarios, que já eram da TV). Desde o C: js/disponibilidade.js,
 // pelo passo 29 de js/migracoes.js (as faixas dos instrutores: só config e horarios, que já eram da TV). Desde a planilha na
-// aba nova: js/planilha-temporaria.js, pelo js/backends/supabase.js (só as constantes do bucket, sem nenhum import)
+// aba nova: js/planilha-temporaria.js, pelo js/backends/supabase.js (só as constantes do bucket, sem nenhum import). Desde os
+// valores por hora da Análise (#116): js/valor.js, pelo js/backends/local.js (a regra pura da gravação; os imports dele, config,
+// categorias, format, rules, status e voo, já eram da TV)
 const DA_TV = [
   'agenda.js', 'backends/local.js', 'backends/supabase.js', 'categorias.js', 'config-do-painel.js',
   'config-supabase.js', 'config.js', 'conflitos.js', 'cursos.js', 'dados-pessoais.js', 'disponibilidade.js', 'escala-gravada.js',
   'fechamentos.js', 'format.js', 'frota.js', 'habilitacoes.js', 'horarios.js', 'limites.js', 'meteorologia.js', 'migracoes.js',
   'painel.js', 'perfis.js', 'planilha-temporaria.js', 'programa.js', 'quadro.js', 'resultados.js', 'rules.js', 'sessao-da-tv.js', 'status.js',
-  'tempos.js', 'views/meteorologia.js', 'views/painel-aeroporto.js', 'voo.js'
+  'tempos.js', 'valor.js', 'views/meteorologia.js', 'views/painel-aeroporto.js', 'voo.js'
 ];
 
 describe('O grafo da TV', () => {
