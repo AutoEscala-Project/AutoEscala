@@ -11,29 +11,32 @@
 // as fases e o índice das fases) vale para todos os perfis, também enquanto a data abre: não são ações (data-act).
 // Antes de a escala abrir (js/actions.js, aindaNaoAbriu), o programa não muda: os botões recusam em registro.js, e os
 // campos e o curso novo, aqui, com o mesmo aviso
-import { aindaNaoAbriu } from '../actions.js';
+import { aindaNaoAbriu, gravarAlteracao } from '../actions.js';
 import {
   conteudoDoCurso, incluirMissao, mudarMissao, moverMissao, retirarMissao, validarCurso, percursoDoCurso, nomeDaFase, incluirFase, mudarFase,
   moverFase, retirarFase, restaurarFase, restaurarMissao, definirRegra, marcarMissao, moverMissaoParaFase, ordemRecusada, definirTrecho, mudarCurso,
-  aplicarModelo, novoCurso
+  aplicarModelo, novoCurso, exigirNaMissao, LIMITE_DO_EXIGE
 } from '../programa.js';
+import { nomeDaHabilitacao } from '../habilitacoes.js';
 import { MODELOS } from '../modelos-de-curso.js';
 import { codigoValido } from '../cursos.js';
 import { ApiClient } from '../storage.js';
-import { $, showToast, fecharNoEsc } from '../dom.js';
+import { $, showToast, fecharNoEsc, ponteiroApertado, depoisDoClique } from '../dom.js';
 import { duracaoDigitada, ERRO_DA_DURACAO } from '../rules.js';
-import { S } from '../state.js';
+import { S, estadoDaEscala } from '../state.js';
 import { confirmado } from './confirmacao.js';
 import { aoAcionar } from './registro.js';
 import {
   rCursos, podeEditarCursos, programasIndisponiveis, codigoTravado, codigoComResultados, codigoNaDemanda, codigosReservados, mostrarAlteracoes,
-  nomesDosRequisitos, listaComE, filtrarCursos, recolherFase, recolherTodasAsFases, irParaFase
+  nomesDosRequisitos, listaComE, exigeSemInstrutor, textoDoExigeSemInstrutor, filtrarCursos, recolherFase, recolherTodasAsFases, irParaFase
 } from '../views/cursos.js';
 
 import { registrarDesenho, redesenharPorNome } from '../redesenho.js';
+import { registrarTela } from '../views/telas.js';
 
 // O desenho de Cursos (js/redesenho.js)
 registrarDesenho('cursos', rCursos, { em: ['dados', 'consulta', 'releitura'], ordem: 40 });
+registrarTela('cur', { aoMostrar: () => rCursos() });
 
 // As últimas alterações de cada curso, como o servidor as devolve; o tamanho da descrição de uma alteração
 const ALTERACOES_NA_TELA = 20, LIMITE_DA_DESCRICAO = 500;
@@ -55,6 +58,15 @@ const porNaTela = curso => {
   const programa = S.programa || [];
   S.programa = programa.some(c => c.sigla === curso.sigla) ? programa.map(c => (c.sigla === curso.sigla ? curso : c)) : [...programa, curso];
 };
+
+// O que as missões do curso exigem do INVA nos pedidos da data aberta (o estado da escala o deriva de S.programa, F1d).
+// Uma alteração do programa que muda isso refaz e grava a escala da data (gravarAlteracao sem descrição: a alteração fica
+// nas versões do curso, não no histórico da data), como uma habilitação marcada em INVAs; também a escala já
+// gravada, que a data mostraria como estava ao abrir de novo
+const exigenciasDaData = () => JSON.stringify(estadoDaEscala().stu.map(s => [s.exige || null, (s.extra || []).map(ex => ex.exige || null)]));
+function refazerEscalaSeMudou(antes) {
+  if (exigenciasDaData() !== antes) gravarAlteracao('mod', null);
+}
 
 // O curso de onde a alteração parte: com gravações esperando, o da fila (com todas elas); senão, o da tela, a não ser
 // que ele seja mais antigo que o confirmado aqui
@@ -84,26 +96,21 @@ function ordemValida(novo, movido) {
   return !recusa;
 }
 
-// A aba refeita depois de um campo mudar. O campo digitado que perde o foco para um clique avisa a mudança no mousedown
-// desse clique, antes do mouseup e do click: refeita nessa hora, a aba tiraria da tela o botão ou a marca apertada, e o
-// clique se perderia (seria preciso clicar de novo). O curso já mudou; a aba é refeita logo depois do clique (que age
+// A tela Cursos refeita depois de um campo mudar. O campo digitado que perde o foco para um clique avisa a mudança no mousedown
+// desse clique, antes do mouseup e do click: refeita nessa hora, ela tiraria da tela o botão ou a marca apertada, e o
+// clique se perderia (seria preciso clicar de novo). O curso já mudou; a tela é refeita logo depois do clique (que age
 // sobre o curso como ficou) ou na próxima tecla, se o próprio clique não a refez. As marcas e as listas avisam a mudança
-// no click: a aba é refeita na hora
+// no click: a tela é refeita na hora
 const DIGITADO = 'input:not([type="checkbox"])';
-let apertado = false, depoisDoClique = false;
-document.addEventListener('mousedown', () => { apertado = true; }, true);
-document.addEventListener('mouseup', () => { apertado = false; }, true);
-document.addEventListener('keydown', () => { apertado = false; }, true);
-function refazerAba() {
+let esperarOClique = false;
+function refazerCursos() {
   const lugar = $('#cursos');
-  if (!depoisDoClique || !lugar) {
+  if (!esperarOClique || !lugar) {
     rCursos();
     return;
   }
   const comoEstava = lugar.firstElementChild;
   function refazer() {
-    removeEventListener('mouseup', soltou, true);
-    removeEventListener('keydown', refazer, true);
     if (lugar.firstElementChild !== comoEstava) return;
     // O clique armou um ✕ (o primeiro dos dois cliques de "Tirar"): a aba espera o segundo, ou o ✕ voltar a ser o que era
     if (lugar.querySelector('[data-arm="1"]')) {
@@ -118,18 +125,14 @@ function refazerAba() {
     const novo = document.activeElement;
     if (cursor && novo !== ativo && novo.matches(DIGITADO) && novo.value === cursor[0]) novo.setSelectionRange(cursor[1], cursor[2], cursor[3]);
   }
-  // O click vem logo depois do mouseup, na mesma tarefa
-  function soltou() {
-    setTimeout(refazer);
-  }
-  addEventListener('mouseup', soltou, true);
-  addEventListener('keydown', refazer, true);
+  // Depois do clique (js/dom.js: o botão solto, a próxima tecla ou a janela sem o foco)
+  depoisDoClique(refazer);
 }
 
 // Uma alteração que não vale: o aviso, e a aba volta a mostrar o curso como está (o campo mexido também)
 const recusar = texto => {
   showToast(texto);
-  refazerAba();
+  refazerCursos();
 };
 
 // O aviso de uma gravação do programa que não deu certo, pelo código da recusa (e pelo campo dela)
@@ -162,6 +165,7 @@ async function mostrarOGravado(sigla, gravado, erro) {
   } catch {
     // Sem conexão: fica o último curso confirmado
   }
+  const exigenciasAntes = exigenciasDaData();
   if (programa) {
     const esperando = [...filas.values()].map(f => f.curso).filter(c => !programa.some(p => p.sigla === c.sigla));
     S.programa = [...programa.map(c => (filas.has(c.sigla) ? filas.get(c.sigla).curso : c)), ...esperando];
@@ -170,6 +174,7 @@ async function mostrarOGravado(sigla, gravado, erro) {
   } else {
     S.programa = (S.programa || []).filter(c => c.sigla !== sigla);
   }
+  refazerEscalaSeMudou(exigenciasAntes);
   const ativo = document.activeElement;
   const focoNoCurso = Boolean(ativo && ativo.closest(`#cursos .curso[data-curso="${sigla}"]`));
   rCursos(); redesenharPorNome('alunos', 'pedidos-do-dia');
@@ -222,9 +227,12 @@ function alterar(curso, novo, descricao, { comSigla = true } = {}) {
   const fila = filas.get(sigla);
   fila.curso = novo;
   fila.itens.push({ curso: novo, conteudo: conteudoDoCurso(novo), descricao: comSigla ? `${sigla}: ${descricao}` : descricao });
+  const exigenciasAntes = exigenciasDaData();
   porNaTela(novo);
-  // Primeiro a fila sai para o servidor; depois Alunos e a Demanda são refeitos (um desenho que falha não a segura)
+  // Primeiro a fila sai para o servidor; depois a escala (quando o que as missões exigem do INVA mudou), Alunos e a
+  // Demanda são refeitos (um desenho que falha não a segura)
   if (!fila.enviando) enviar(sigla, fila);
+  refazerEscalaSeMudou(exigenciasAntes);
   redesenharPorNome('alunos', 'pedidos-do-dia');
 }
 
@@ -421,12 +429,18 @@ function mudarCampoDaMissao(campo) {
     novo = definirRegra(curso, m.id, 'depois', lista);
   } else if (cf === 'dispensada' || cf === 'avaliacao') {
     novo = marcarMissao(curso, m.id, cf, campo.checked);
+  } else if (cf === 'exige') {
+    // As habilitações que o INVA precisa: a lista inteira, como está marcada na caixa da missão (até 10, como o servidor
+    // guarda: a 11ª é recusada com o motivo)
+    const lista = [...tr.querySelectorAll('[data-cf="exige"]:checked')].map(x => x.value);
+    if (lista.length > LIMITE_DO_EXIGE) return recusar(`A missão ${m.codigo} exige do INVA no máximo ${LIMITE_DO_EXIGE} habilitações além da missão e do recurso: desmarque uma antes de marcar outra.`);
+    novo = exigirNaMissao(curso, m.id, lista);
   } else if (cf === 'trecho') {
     // O Noturno desmanchado (a ida sem a noite logo depois, por exemplo) é recusado na conferência, com o motivo
     novo = definirTrecho(curso, m.id, campo.value);
   } else if (cf === 'fase') {
     novo = moverMissaoParaFase(curso, m.id, campo.value);
-    if (novo && !ordemValida(novo, m.id)) return refazerAba();
+    if (novo && !ordemValida(novo, m.id)) return refazerCursos();
   } else {
     let valor = campo.value;
     if (cf === 'codigo') {
@@ -442,19 +456,23 @@ function mudarCampoDaMissao(campo) {
   }
   // Nada mudou (o código em minúsculas, o nome com espaços a mais) ou a alteração não vale: a aba volta a mostrar a
   // missão como está
-  if (!novo || !conferido(novo)) return refazerAba();
+  if (!novo || !conferido(novo)) return refazerCursos();
   const salva = novo.missoes.find(x => x.id === m.id);
   // O código novo diz o de antes ("PP: CT-03 → CT-3A"): as alterações do programa mostram de onde ele veio
   const descricao = cf === 'codigo' ? `${m.codigo} → ${salva.codigo}`
     : cf === 'regra' || cf === 'requer' ? regraNaDescricao(novo, salva, salva.codigo, false)
       : cf === 'dispensada' ? `${salva.codigo} ${salva.dispensada ? 'dispensada' : 'deixa de ser dispensada'}`
         : cf === 'avaliacao' ? `${salva.codigo} ${salva.avaliacao ? 'é avaliação' : 'deixa de ser avaliação'}`
+          : cf === 'exige' ? (salva.exige.length ? `${salva.codigo} exige do INVA ${listaComE(salva.exige.map(nomeDaHabilitacao))}` : `${salva.codigo} não exige mais habilitação do INVA além da missão e do recurso`)
           : cf === 'trecho' ? `${salva.codigo} ${salva.trecho ? `é ${TRECHOS[salva.trecho]} do Noturno` : 'deixa de ser trecho do Noturno'}`
             : cf === 'fase' ? `${salva.codigo} passou para a ${nomeDaFase(novo.fases.find(f => f.id === salva.fase))}`
               : `${salva.codigo} alterada`;
   alterar(curso, novo, descricao);
-  refazerAba();
+  refazerCursos();
   if (cf === 'regra' && salva.regra === 'depois') abrirRequisitos(m.id);
+  // Marcada antes de algum INVA ativo ter (regra a): nada a impede, e o aviso diz o que acontece com os voos dela
+  const semInstrutor = cf === 'exige' ? exigeSemInstrutor(salva).filter(h => !(m.exige || []).includes(h)) : [];
+  if (semInstrutor.length) showToast(`${textoDoExigeSemInstrutor(semInstrutor)}: os voos de ${salva.codigo} ficam fora da escala até um INVA ter (marque em INVAs › Habilitações).`);
   // A missão foi para outra fase: o foco a acompanha
   if (cf === 'fase') focar([`#cursos tr[data-missao="${m.id}"] [data-cf="fase"]`]);
 }
@@ -475,10 +493,10 @@ function mudarCampoDaFase(campo) {
     if (!lista.length) return recusar(`A ${rotulo} espera pelo menos uma fase: para não esperar nenhuma, escolha “Desde o início do curso”.`);
     novo = definirRegra(curso, f.id, 'depois', lista);
   }
-  if (!novo || !conferido(novo)) return refazerAba();
+  if (!novo || !conferido(novo)) return refazerCursos();
   const salva = novo.fases.find(x => x.id === f.id);
   alterar(curso, novo, cfa === 'regra' || cfa === 'requer' ? regraNaDescricao(novo, salva, nomeDaFase(salva), true) : `${nomeDaFase(salva)} alterada`);
-  refazerAba();
+  refazerCursos();
   if (cfa === 'regra' && salva.regra === 'depois') abrirRequisitos(f.id);
 }
 
@@ -488,25 +506,25 @@ function mudarCampoDoCurso(campo) {
   if (!curso) return;
   if (!campo.value.trim()) return recusar('O nome do curso vai de 1 a 80 caracteres.');
   const novo = mudarCurso(curso, 'nome', campo.value);
-  if (!novo || !conferido(novo)) return refazerAba();
+  if (!novo || !conferido(novo)) return refazerCursos();
   alterar(curso, novo, `Curso ${curso.sigla} renomeado: ${novo.nome}`, { comSigla: false });
-  refazerAba();
+  refazerCursos();
 }
 
 // Os campos mudam o curso, e a aba é refeita no lugar (o foco continua no campo, ou vai para o seguinte no Tab; o campo
-// digitado que perdeu o foco para um clique, depois do clique: refazerAba). Antes de a escala abrir, nenhum campo muda o
+// digitado que perdeu o foco para um clique, depois do clique: refazerCursos). Antes de a escala abrir, nenhum campo muda o
 // curso (também o trecho do Noturno): o aviso, e a aba volta a mostrar o programa como está
 document.addEventListener('change', e => {
   const campo = e.target.closest('#cursos [data-cc], #cursos [data-cf], #cursos [data-cfa]');
   if (!campo || !editavel()) return;
   if (aindaNaoAbriu()) { rCursos(); return; }
-  depoisDoClique = apertado && campo.matches(DIGITADO);
+  esperarOClique = ponteiroApertado() && campo.matches(DIGITADO);
   try {
     if (campo.hasAttribute('data-cc')) mudarCampoDoCurso(campo);
     else if (campo.hasAttribute('data-cfa')) mudarCampoDaFase(campo);
     else mudarCampoDaMissao(campo);
   } finally {
-    depoisDoClique = false;
+    esperarOClique = false;
   }
 });
 

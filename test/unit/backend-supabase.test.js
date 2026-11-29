@@ -8,6 +8,11 @@ import { cursosIniciais, gravarCurso, importarProgramas, programaComResultados, 
 import { normalizarCursos } from '../../js/cursos.js';
 import { FORMATO_DOS_CURSOS } from '../../js/migracoes.js';
 import { PROGRAMA } from '../helpers/casos-do-programa.js';
+import { CASOS_DA_AGENDA, CASOS_DA_CHAVE, CURSO_DOS_CASOS, DATA_DOS_CASOS, pedidoDaChave, pedidoDosCasos, localDosCasos, guardadoDoCaso } from '../helpers/casos-da-agenda.js';
+import { recusaDoPedido, recusaDaSegundaPreferencia, recusaDaChave } from '../../js/agenda.js';
+import { GROUND_DURATION_H, MISSOES_LOCAIS, LIMITE_DE_VOOS_LOCAIS } from '../../js/config.js';
+import { gravarDadosPessoais } from '../../js/dados-pessoais.js';
+import { CASOS_DOS_DADOS_PESSOAIS, CADASTRO_DOS_CASOS, ALUNO_DOS_CASOS, VERSAO_DOS_CASOS, tabelaDoCaso, versaoLidaDoCaso } from '../helpers/casos-dos-dados-pessoais.js';
 
 const espera = ms => new Promise(r => setTimeout(r, ms));
 
@@ -20,6 +25,8 @@ function clienteFalso(documentos = {}, { atraso = 0, dias = {} } = {}) {
   const historico = [];
   const solicitacoes = [];
   const resultados = [];
+  // Os dados pessoais ('aluno:1000' → campos, com a versão), gravados pela regra do servidor (js/dados-pessoais.js)
+  const dadosPessoais = new Map();
   const cursos = { lista: cursosIniciais(), alteracoes: [] };
   // Contas do servidor falso: a do usuário logado e as que o administrador gerencia
   const contas = [{ usuario: 'u-eu', email: 'eu@teste.acpm', senha: 'senha atual bem longa', nome: 'Eu', perfil: 'administrador' }];
@@ -28,7 +35,6 @@ function clienteFalso(documentos = {}, { atraso = 0, dias = {} } = {}) {
   const chamadas = [];
   let falhasDeRede = 0;
   let recusas = [];
-  let recusaDaAgenda = null;
 
   const linhasDe = tabela => {
     if (tabela === 'documentos') return [...banco].map(([chave, d]) => ({ chave, ...d }));
@@ -36,6 +42,9 @@ function clienteFalso(documentos = {}, { atraso = 0, dias = {} } = {}) {
     if (tabela === 'historico') return historico.map(h => ({ ...h }));
     if (tabela === 'solicitacoes') return solicitacoes.map(s => ({ ...s }));
     if (tabela === 'resultados_de_missao') return resultados.map(r => ({ ...r }));
+    if (tabela === 'dados_pessoais') {
+      return [...dadosPessoais].map(([chave, d]) => ({ tipo: chave.split(':')[0], id_cadastro: +chave.split(':')[1], nome_completo: null, cpf: null, canac: null, nascimento: null, celular: null, email: null, atualizado_por: null, ...d }));
+    }
     throw new Error(`tabela inesperada: ${tabela}`);
   };
 
@@ -58,11 +67,13 @@ function clienteFalso(documentos = {}, { atraso = 0, dias = {} } = {}) {
 
   return {
     banco,
-    // O erro da função registrar_solicitacao com o recurso (11 argumentos); a de 10 responde como sempre
-    recusarAgendaComRecurso(erro) { recusaDaAgenda = erro; },
+    // Os cursos que a função de 13 argumentos da agenda confere (a missão do curso do pedido)
+    guardarCursos(lista) { cursos.lista = lista; },
     dias: tabelaDias,
     historico,
     cursos,
+    dadosPessoais,
+    solicitacoes,
     rpcs,
     chamadas,
     falharProximas(n) { falhasDeRede = n; },
@@ -166,6 +177,18 @@ function clienteFalso(documentos = {}, { atraso = 0, dias = {} } = {}) {
           return { data: null, error: { code: e.code, message: e.message } };
         }
       }
+      if (nome === 'salvar_dados_pessoais') {
+        try {
+          const cadastro = banco.get('cadastro');
+          const r = gravarDadosPessoais(Object.fromEntries(dadosPessoais), args.p_tipo, args.p_id, args.p_dados,
+            { hoje: '2026-11-10', autor: contas[0].nome, agora: '2026-11-10T12:00:00.000Z', atualizadoEmLido: args.p_atualizado_em, cadastro: cadastro && cadastro.conteudo });
+          dadosPessoais.clear();
+          Object.entries(r.tabela).forEach(([chave, d]) => dadosPessoais.set(chave, d));
+          return { data: { atualizado_em: r.atualizado_em, atualizado_por: contas[0].nome, historico: r.descricao ? { id: 1, descricao: r.descricao } : null }, error: null };
+        } catch (e) {
+          return recusaDoBanco(e);
+        }
+      }
       if (nome === 'dias_em_formato_antigo') {
         return { data: [...tabelaDias].filter(([, d]) => esquema(d.conteudo) < args.p_esquema).map(([data]) => data).sort(), error: null };
       }
@@ -183,20 +206,63 @@ function clienteFalso(documentos = {}, { atraso = 0, dias = {} } = {}) {
         return { data: null, error: null };
       }
       if (nome === 'registrar_solicitacao') {
-        // O servidor de antes da migração agenda_com_recurso só tem a função de 10 argumentos
-        if (recusaDaAgenda && Object.hasOwn(args, 'p_recurso')) return { data: null, error: recusaDaAgenda };
-        if (args.p_data < '2026-11-11') return { data: null, error: { code: 'PT403', message: 'prazo encerrado' } };
+        // A função de 17 argumentos (a migração chave_do_registro: a de 16 com p_chave), com as regras dela (test/helpers/casos-da-agenda.js)
+        // e o prazo simplificado: antes de 11/11, encerrado; a conta é a de um operador
+        if (Object.keys(args).length !== 17) return { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
+        const daChave = args.p_chave && solicitacoes.find(x => x.chave_do_registro === args.p_chave);
+        if (daChave) {
+          const mudou = recusaDaChave(daChave, {
+            data: args.p_data, aluno: args.p_aluno, missao: args.p_missao, recurso: args.p_recurso, horario: args.p_horario, horario2: args.p_horario2, horas: args.p_horas,
+            missaoDoCurso: args.p_missao_do_curso, observacao: args.p_observacao, registrado_por: args.p_registrado_por, aprovar: args.p_aprovar
+          });
+          return mudou ? { data: null, error: { code: mudou.code, message: mudou.mensagem, hint: mudou.campo } } : { data: daChave.id, error: null };
+        }
+        const horas = String(args.p_missao).startsWith('Ground') ? GROUND_DURATION_H : Math.round(+args.p_horas * 10) / 10;
+        const recusa = recusaDoPedido({ missao: args.p_missao, recurso: args.p_recurso, horario: args.p_horario, horas, missaoDoCurso: args.p_missao_do_curso }, cursos.lista)
+          || recusaDaSegundaPreferencia({ missao: args.p_missao, horario: args.p_horario, horario2: args.p_horario2 });
+        if (recusa) return { data: null, error: { code: recusa.code, message: recusa.mensagem, hint: recusa.campo } };
+        if (args.p_confirmar_limite && args.p_esperar) return { data: null, error: { code: '22023', message: 'confirmação ou lista de espera', hint: 'esperar' } };
+        const locais = MISSOES_LOCAIS.includes(args.p_missao)
+          && solicitacoes.filter(x => x.data === args.p_data && !x.cancelada_em && x.horario === args.p_horario && MISSOES_LOCAIS.includes(x.missao)).length >= LIMITE_DE_VOOS_LOCAIS;
+        if (locais && !args.p_confirmar_limite && !args.p_esperar) return { data: null, error: { code: 'PT422', message: 'já há 6 voos locais no horário', hint: 'locais' } };
+        if (args.p_data < '2026-11-11') return { data: null, error: { code: 'PT403', message: 'prazo encerrado', hint: 'prazo' } };
         const id = solicitacoes.length + 1;
+        const registrado_em = new Date(Date.UTC(2026, 10, 10, 12, 0, id)).toISOString();
+        const confirmado = locais && args.p_confirmar_limite;
         solicitacoes.push({ id, data: args.p_data, aluno: args.p_aluno, aluno_nome: args.p_aluno_nome, missao: args.p_missao, janela: args.p_janela,
-          horario: args.p_horario, ...(Object.hasOwn(args, 'p_recurso') ? { recurso: args.p_recurso } : {}), observacao: args.p_observacao, registrado_por: args.p_registrado_por, registrado_em: new Date(Date.UTC(2026, 10, 10, 12, 0, id)).toISOString(),
-          excecao: Boolean(args.p_excecao), cancelada_em: null, cancelada_por: null });
+          horario: args.p_horario, horario2: args.p_horario2, horas, recurso: args.p_recurso.trim(), missao_do_curso: args.p_missao_do_curso, observacao: (args.p_observacao || '').trim() || null, registrado_por: args.p_registrado_por.trim(), registrado_em, chave_do_registro: args.p_chave,
+          excecao: Boolean(args.p_excecao), limite_confirmado_por: confirmado ? 'Eu' : null, limite_confirmado_em: confirmado ? registrado_em : null,
+          aprovada_em: args.p_aprovar ? registrado_em : null, aprovada_por: args.p_aprovar ? 'Eu' : null, aprovacao_retirada_em: null, aprovacao_retirada_por: null,
+          cancelada_em: null, cancelada_por: null });
         return { data: id, error: null };
       }
       if (nome === 'cancelar_solicitacao') {
         const s = solicitacoes.find(x => x.id === args.p_id && !x.cancelada_em);
         if (!s) return { data: null, error: { code: 'P0002', message: 'não encontrado' } };
+        if (s.aprovada_em && s.data < '2026-11-10') return { data: null, error: { code: 'PT403', message: 'data que já passou', hint: 'passada' } };
         Object.assign(s, { cancelada_em: '2026-11-10T13:00:00.000Z', cancelada_por: args.p_cancelada_por });
         return { data: null, error: null };
+      }
+      // Aprovar e retirar a aprovação (a conta é a de um operador; hoje é 10/11), e a contagem por dia
+      if (nome === 'aprovar_solicitacoes') {
+        if (!Array.isArray(args.p_ids) || !args.p_ids.length || args.p_ids.length > 200) return { data: null, error: { code: '22023', message: 'de 1 a 200', hint: 'ids' } };
+        const aprovadas = solicitacoes.filter(s => args.p_ids.includes(s.id) && !s.cancelada_em && !s.aprovada_em && s.data >= '2026-11-10').map(s => s.id).sort((x, y) => x - y);
+        for (const s of solicitacoes) if (aprovadas.includes(s.id)) Object.assign(s, { aprovada_em: '2026-11-10T13:00:00.000Z', aprovada_por: 'Eu', aprovacao_retirada_em: null, aprovacao_retirada_por: null });
+        return { data: aprovadas, error: null };
+      }
+      if (nome === 'retirar_aprovacao_da_solicitacao') {
+        const s = solicitacoes.find(x => x.id === args.p_id && !x.cancelada_em && x.aprovada_em);
+        if (!s) return { data: null, error: { code: 'P0002', message: 'sem aprovação' } };
+        Object.assign(s, { aprovada_em: null, aprovada_por: null, aprovacao_retirada_em: '2026-11-10T13:00:00.000Z', aprovacao_retirada_por: 'Eu' });
+        return { data: null, error: null };
+      }
+      if (nome === 'solicitacoes_por_dia') {
+        const contagem = {};
+        for (const s of solicitacoes.filter(x => !x.cancelada_em && x.data >= args.p_de && x.data <= args.p_ate)) {
+          contagem[s.data] ??= { aguardando: 0, aprovadas: 0 };
+          contagem[s.data][s.aprovada_em ? 'aprovadas' : 'aguardando']++;
+        }
+        return { data: contagem, error: null };
       }
       throw new Error(`função inesperada: ${nome}`);
     }
@@ -271,6 +337,38 @@ describe('Backend Supabase', () => {
     await backend.ler('cadastro');
     assert.equal(await backend.gravar('cadastro', { esquema: 18 }), false);
     assert.deepEqual(conflitos, [['cadastro', { formato: true }]]);
+  });
+
+  // O conflito no cadastro que o app resolve lendo a data de novo (aoConflito responde 'releitura'): a alteração não é
+  // gravada, mas o backend não trava; a gravação seguinte, depois da leitura, sai com a versão nova
+  it('conflito no cadastro com releitura: responde false, não trava, e a gravação depois da leitura sai', async () => {
+    const cliente = clienteFalso({ cadastro: { conteudo: { v: 1 }, versao: 1 } });
+    const conflitos = [];
+    const backend = criarBackendSupabase(cliente, { aoConflito: (doc, motivo) => { conflitos.push([doc, motivo]); return 'releitura'; } });
+    await backend.ler('cadastro');
+    cliente.banco.set('cadastro', { conteudo: { v: 2, colega: true }, versao: 2 });
+    assert.equal(await backend.gravar('cadastro', { v: 3 }), false);
+    assert.deepEqual(conflitos, [['cadastro', { formato: false }]]);
+    assert.deepEqual(cliente.banco.get('cadastro'), { conteudo: { v: 2, colega: true }, versao: 2 }, 'a alteração recusada não foi gravada');
+    // A leitura traz a versão do colega; a alteração refeita é gravada em cima dela
+    assert.deepEqual(await backend.ler('cadastro'), { v: 2, colega: true });
+    assert.equal(await backend.gravar('cadastro', { v: 3, colega: true }), true);
+    assert.deepEqual(cliente.banco.get('cadastro'), { conteudo: { v: 3, colega: true }, versao: 3 });
+    // O histórico também continua sendo registrado
+    assert.equal(typeof await backend.registrar({ data: '2026-11-20', tipo: 'mod', descricao: 'Peso Aluno 1000: 80 kg' }), 'number');
+  });
+
+  it('conflito sem releitura (qualquer outra resposta de aoConflito): trava como sempre', async () => {
+    for (const resposta of [undefined, 'travar', true]) {
+      const cliente = clienteFalso({ cadastro: { conteudo: { v: 1 }, versao: 1 } });
+      const backend = criarBackendSupabase(cliente, { aoConflito: () => resposta });
+      await backend.ler('cadastro');
+      cliente.banco.set('cadastro', { conteudo: { v: 2 }, versao: 2 });
+      assert.equal(await backend.gravar('cadastro', { v: 3 }), false);
+      await backend.ler('cadastro');
+      assert.equal(await backend.gravar('cadastro', { v: 3 }), false, `resposta ${resposta}: depois do conflito nada mais é gravado`);
+      assert.equal(await backend.registrar({ data: '2026-11-20', tipo: 'mod', descricao: 'x' }), null);
+    }
   });
 
   // A leitura só para consultar (o formato do cadastro, em "Tentar de novo") não troca a versão que a gravação seguinte
@@ -457,6 +555,18 @@ describe('Backend Supabase: escala por data e histórico', () => {
     assert.equal(await backend.importarHistorico('2026-11-11', []), 0);
   });
 
+  // G2: a leitura do Histórico de uma data traz as 500 entradas mais novas (eram 200: um dia de pedidos, com as entradas
+  // da conciliação, passava delas)
+  it('histórico: a lista da data traz as 500 entradas mais novas', async () => {
+    const cliente = clienteFalso();
+    const backend = criarBackendSupabase(cliente);
+    for (let i = 0; i < 501; i++) await backend.registrar({ data: '2026-11-11', tipo: 'mod', descricao: `Entrada ${i}` });
+    const lista = await backend.listarHistorico('2026-11-11');
+    assert.equal(lista.length, 500);
+    assert.equal(lista[0].descricao, 'Entrada 500');
+    assert.equal(lista.at(-1).descricao, 'Entrada 1');
+  });
+
   it('as leituras esperam as gravações em andamento deste navegador (não voltam a um conteúdo anterior)', async () => {
     const cliente = clienteFalso({ cadastro: { conteudo: { v: 1 }, versao: 1 } }, { atraso: 15, dias: { '2026-11-11': { conteudo: { v: 1 }, versao: 1 } } });
     const backend = criarBackendSupabase(cliente);
@@ -473,78 +583,219 @@ describe('Backend Supabase: escala por data e histórico', () => {
     assert.equal(await backend.gravar('cadastro', { v: 4 }), true, 'a versão lida continua a mais recente');
   });
 
-  it('agenda: registra e cancela pelas funções do banco, lista por período e repassa o código do erro', async () => {
+  // A escala desta data mudou em outro computador (D2: a entrada do pedido aprovado na hora, "Importar")? A versão de
+  // agora contra a que esta leitura guardou; um dia que não estava gravado tem a versão 0. Sem baixar o conteúdo
+  it('a escala da data mudou em outro computador: a versão de agora contra a lida (0 sem dia gravado), depois das gravações deste navegador', async () => {
+    const cliente = clienteFalso({}, { atraso: 10, dias: { '2026-11-11': { conteudo: { v: 1 }, versao: 3 } } });
+    const backend = criarBackendSupabase(cliente);
+    await backend.ler('dia:2026-11-11');
+    assert.equal(await backend.diaMudou('2026-11-11'), false);
+    // A gravação deste navegador em andamento: a pergunta espera por ela (a versão nova é a deste navegador)
+    const gravando = backend.gravar('dia:2026-11-11', { v: 2 });
+    assert.equal(await backend.diaMudou('2026-11-11'), false);
+    assert.equal(await gravando, true);
+    // Outra pessoa grava a data
+    cliente.dias.set('2026-11-11', { conteudo: { v: 9 }, versao: 9 });
+    assert.equal(await backend.diaMudou('2026-11-11'), true);
+    // A data sem dia gravado quando foi lida: um dia gravado depois, em outro computador, é uma mudança
+    assert.equal(await backend.ler('dia:2026-11-12'), null);
+    assert.equal(await backend.diaMudou('2026-11-12'), false);
+    cliente.dias.set('2026-11-12', { conteudo: {}, versao: 1 });
+    assert.equal(await backend.diaMudou('2026-11-12'), true);
+  });
+
+  // A revisão do D3: a vigia pergunta a cada minuto. A resposta que chega depois de uma gravação deste navegador (a versão
+  // dela é a de antes da gravação) não diz que a escala mudou em outro computador
+  it('a escala da data mudou: a resposta que chega depois de uma gravação deste navegador é de antes dela, e não vale', async () => {
+    const cliente = clienteFalso({}, { dias: { '2026-11-11': { conteudo: { v: 1 }, versao: 3 } } });
+    const from = cliente.from.bind(cliente);
+    let soltar, perguntou = false;
+    const portao = new Promise(r => { soltar = r; });
+    // A resposta do servidor no instante da pergunta (a versão de então), entregue só quando o teste manda
+    cliente.from = tabela => {
+      const consulta = from(tabela);
+      const select = consulta.select;
+      consulta.select = colunas => {
+        select(colunas);
+        if (tabela === 'dias' && colunas === 'versao') {
+          const maybeSingle = consulta.maybeSingle;
+          consulta.maybeSingle = async () => { const r = await maybeSingle(); perguntou = true; await portao; return r; };
+        }
+        return consulta;
+      };
+      return consulta;
+    };
+    const backend = criarBackendSupabase(cliente);
+    await backend.ler('dia:2026-11-11');
+    const pergunta = backend.diaMudou('2026-11-11');
+    while (!perguntou) await espera(1);
+    assert.equal(await backend.gravar('dia:2026-11-11', { v: 2 }), true);
+    assert.equal(cliente.dias.get('2026-11-11').versao, 4);
+    soltar();
+    assert.equal(await pergunta, false);
+    // A pergunta seguinte, com a versão gravada, também não
+    assert.equal(await backend.diaMudou('2026-11-11'), false);
+  });
+
+  it('agenda: registra e cancela pelas funções do banco, lista por período e repassa o código do erro e o campo', async () => {
     const cliente = clienteFalso();
     const backend = criarBackendSupabase(cliente);
-    const id = await backend.registrarSolicitacao({ data: '2026-11-12', aluno: 1000, aluno_nome: 'Aluno 1000', missao: 'IFR', janela: 'horario', horario: '14:30', horas: 2.6, registrado_por: 'Maria' });
+    const id = await backend.registrarSolicitacao({ data: '2026-11-12', aluno: 1000, aluno_nome: 'Aluno 1000', missao: 'IFR', janela: 'horario', horario: '14:30', horas: 2.6, registrado_por: 'Maria', recurso: 'C172' });
     assert.deepEqual(cliente.chamadas.at(-1), ['registrar_solicitacao', {
       p_data: '2026-11-12', p_aluno: 1000, p_aluno_nome: 'Aluno 1000', p_missao: 'IFR', p_janela: 'horario', p_horario: '14:30', p_horas: 2.6,
-      p_registrado_por: 'Maria', p_observacao: null, p_excecao: false, p_recurso: null
+      p_registrado_por: 'Maria', p_observacao: null, p_excecao: false, p_recurso: 'C172', p_missao_do_curso: null, p_confirmar_limite: false,
+      p_horario2: null, p_aprovar: false, p_esperar: false, p_chave: null
     }]);
-    await backend.registrarSolicitacao({ data: '2026-11-11', aluno: 1001, aluno_nome: 'Aluno 1001', missao: 'Voo Local', janela: 'manha', registrado_por: 'Maria' });
+    await backend.registrarSolicitacao({ data: '2026-11-11', aluno: 1001, aluno_nome: 'Aluno 1001', missao: 'Voo Local', janela: 'horario', horario: '08:20', horas: 1, registrado_por: 'Maria', recurso: 'C152' });
     assert.deepEqual((await backend.listarSolicitacoes('2026-11-01', '2026-11-30')).map(s => [s.data, s.aluno]), [['2026-11-11', 1001], ['2026-11-12', 1000]]);
-    await assert.rejects(backend.registrarSolicitacao({ data: '2026-11-10', aluno: 1, aluno_nome: 'A', missao: 'Voo Local', janela: 'manha', registrado_por: 'M' }), e => e.code === 'PT403');
+    await assert.rejects(backend.registrarSolicitacao({ data: '2026-11-10', aluno: 1, aluno_nome: 'A', missao: 'Voo Local', janela: 'horario', horario: '08:20', horas: 1, registrado_por: 'M', recurso: 'C152' }), e => e.code === 'PT403');
+    await assert.rejects(backend.registrarSolicitacao({ data: '2026-11-12', aluno: 1, aluno_nome: 'A', missao: 'Noturno', janela: 'horario', horario: '08:20', horas: 4, registrado_por: 'M', recurso: 'C172' }),
+      e => e.code === '22023' && e.campo === 'horario');
     await backend.cancelarSolicitacao(id, 'Maria');
     assert.equal(cliente.chamadas.at(-1)[0], 'cancelar_solicitacao');
     await assert.rejects(backend.cancelarSolicitacao(id, 'Maria'), e => e.code === 'P0002');
   });
 
-  const pedidoDaAgenda = (extra = {}) => ({ data: '2026-11-12', aluno: 1000, aluno_nome: 'Aluno 1000', missao: 'Navegação', janela: 'horario', horario: '07:30', horas: 1, registrado_por: 'Maria', ...extra });
-  const semAFuncao = [
-    { code: 'PGRST202', message: 'Could not find the function public.registrar_solicitacao(...) in the schema cache' },
-    { code: '42883', message: 'function public.registrar_solicitacao(...) does not exist' }
-  ];
-  const chamadasDaAgenda = cliente => cliente.chamadas.filter(([nome]) => nome === 'registrar_solicitacao').map(([, args]) => Object.keys(args).length);
-
-  it('agenda: o recurso vai na função de 11 argumentos e volta na leitura; a linha de antes, sem ele, também é lida', async () => {
+  // A função de 17 argumentos; só o PGRST202 (o banco ainda sem a migração: nada rodou) chama a de 16, e a missão do curso, a
+  // confirmação do 7º voo local, a 2ª preferência, a aprovação e a lista de espera vão com o pedido
+  it('agenda: a missão do curso, a confirmação, a 2ª preferência, a aprovação, a lista de espera e a chave vão na função de 17 argumentos; nenhum erro além do PGRST202 chama outra função', async () => {
+    const pedido = (extra = {}) => ({ data: '2026-11-12', aluno: 1000, aluno_nome: 'Aluno 1000', missao: 'Navegação', janela: 'horario', horario: '07:30', horas: 3, registrado_por: 'Maria', recurso: 'PA-34', ...extra });
     const cliente = clienteFalso();
+    cliente.guardarCursos([...cursosIniciais(), CURSO_DOS_CASOS]);
     const backend = criarBackendSupabase(cliente);
-    await backend.registrarSolicitacao(pedidoDaAgenda({ recurso: 'PA-34' }));
-    assert.equal(cliente.chamadas.at(-1)[1].p_recurso, 'PA-34');
-    assert.deepEqual(chamadasDaAgenda(cliente), [11]);
-    assert.deepEqual((await backend.listarSolicitacoes('2026-11-12', '2026-11-12')).map(s => s.recurso), ['PA-34']);
-  });
-
-  // O app no ar antes da migração: só a função que não existe leva à de 10 argumentos, e só com o recurso padrão da missão
-  for (const erro of semAFuncao) {
-    it(`agenda: sem a função no servidor (${erro.code}), o recurso padrão da missão é registrado pela função de antes, uma vez`, async () => {
-      const cliente = clienteFalso();
-      cliente.recusarAgendaComRecurso(erro);
-      const backend = criarBackendSupabase(cliente);
-      assert.equal(await backend.registrarSolicitacao(pedidoDaAgenda({ recurso: 'C152' })), 1);
-      assert.deepEqual(chamadasDaAgenda(cliente), [11, 10]);
-      assert.equal(Object.hasOwn(cliente.chamadas.at(-1)[1], 'p_recurso'), false);
-      const [guardado, ...outros] = await backend.listarSolicitacoes('2026-11-12', '2026-11-12');
-      assert.deepEqual([guardado.missao, Object.hasOwn(guardado, 'recurso'), outros.length], ['Navegação', false, 0]);
-    });
-
-    it(`agenda: sem a função no servidor (${erro.code}), outro recurso é recusado, sem registrar nada`, async () => {
-      const cliente = clienteFalso();
-      cliente.recusarAgendaComRecurso(erro);
-      const backend = criarBackendSupabase(cliente);
-      await assert.rejects(backend.registrarSolicitacao(pedidoDaAgenda({ recurso: 'PA-34' })), { code: 'agenda-sem-recurso' });
-      assert.deepEqual(chamadasDaAgenda(cliente), [11]);
-      assert.deepEqual(await backend.listarSolicitacoes('2026-11-12', '2026-11-12'), []);
-    });
-  }
-
-  it('agenda: qualquer outro erro (a regra, o dado, a rede sem resposta, o servidor fora do ar) não chama a função de antes', async () => {
-    for (const erro of [{ code: 'PT403', message: 'prazo' }, { code: 'PT422', message: 'locais' }, { code: '42501', message: 'permissão' }, { code: '23514', message: 'dado' },
-      { code: '', message: 'TypeError: Failed to fetch' }, { message: 'Service Unavailable' }, { code: 'PGRST203', message: 'ambígua' }, { code: '57014', message: 'timeout' }, { code: 'PGRST301', message: 'JWT expired' }]) {
-      const cliente = clienteFalso();
-      cliente.recusarAgendaComRecurso(erro);
-      const backend = criarBackendSupabase(cliente);
-      await assert.rejects(backend.registrarSolicitacao(pedidoDaAgenda({ recurso: 'C152' })), e => e.code === erro.code && e.message === erro.message);
-      assert.deepEqual(chamadasDaAgenda(cliente), [11], erro.message);
+    await backend.registrarSolicitacao(pedido({ missaoDoCurso: CURSO_DOS_CASOS.missoes[0].id, confirmarLimite: true, horario2: '10:10', aprovar: true, chave: 'a-chave' }));
+    assert.deepEqual(Object.keys(cliente.chamadas.at(-1)[1]).length, 17);
+    assert.equal(cliente.chamadas.at(-1)[1].p_chave, 'a-chave');
+    const { p_missao_do_curso, p_confirmar_limite, p_horario2, p_aprovar, p_esperar } = cliente.chamadas.at(-1)[1];
+    assert.deepEqual([p_missao_do_curso, p_confirmar_limite, p_horario2, p_aprovar, p_esperar], [CURSO_DOS_CASOS.missoes[0].id, true, '10:10', true, false]);
+    await backend.registrarSolicitacao(pedido({ data: '2026-11-13', aluno: 1001, esperar: true }));
+    assert.deepEqual([cliente.chamadas.at(-1)[1].p_esperar, cliente.chamadas.at(-1)[1].p_aprovar, cliente.chamadas.at(-1)[1].p_horario2], [true, false, null]);
+    assert.deepEqual((await backend.listarSolicitacoes('2026-11-12', '2026-11-12')).map(s => [s.recurso, s.missao_do_curso]), [['PA-34', CURSO_DOS_CASOS.missoes[0].id]]);
+    for (const erro of [{ code: 'PGRST202', message: 'Could not find the function' }, { code: '42883', message: 'does not exist' }, { code: '', message: 'TypeError: Failed to fetch' }]) {
+      const outro = clienteFalso();
+      const rpc = outro.rpc;
+      const tamanhos = [];
+      outro.rpc = async (nome, args) => {
+        if (nome !== 'registrar_solicitacao') return rpc(nome, args);
+        tamanhos.push(Object.keys(args).length);
+        return { data: null, error: erro };
+      };
+      await assert.rejects(criarBackendSupabase(outro).registrarSolicitacao(pedido()), e => e.code === erro.code && e.message === erro.message);
+      assert.deepEqual(tamanhos, erro.code === 'PGRST202' ? [17, 16] : [17], erro.message);
     }
   });
 
-  it('agenda: o erro da função de antes também é repassado com o código', async () => {
+  // O banco ainda sem a migração da chave: o PostgREST não acha a função de 17 argumentos (nada rodou), e o pedido vai uma vez
+  // pela de 16, sem a chave. O erro dela diz que foi sem a chave (semChave): a releitura não acha o pedido por ela
+  it('agenda: sem a função de 17 argumentos no banco, o pedido vai uma vez pela de 16, sem a chave; o erro dela diz que foi sem a chave', async () => {
+    const pedido = { data: '2026-11-12', aluno: 1000, aluno_nome: 'Aluno 1000', missao: 'Navegação', janela: 'horario', horario: '07:30', horas: 3, registrado_por: 'Maria', recurso: 'PA-34', aprovar: true, chave: 'a-chave' };
+    for (const daDe16 of [{ data: 7, error: null }, { data: null, error: { code: '', message: 'TypeError: Failed to fetch' } }, { data: null, error: { code: 'PT403', message: 'prazo', hint: 'prazo' } }]) {
+      const cliente = clienteFalso(), chamadas = [];
+      cliente.rpc = async (nome, args) => {
+        chamadas.push(args);
+        return 'p_chave' in args ? { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } } : daDe16;
+      };
+      const registro = criarBackendSupabase(cliente).registrarSolicitacao(pedido);
+      if (daDe16.error) await assert.rejects(registro, e => e.code === daDe16.error.code && e.campo === (daDe16.error.hint || null) && e.semChave === true);
+      else assert.equal(await registro, 7);
+      const { p_chave, ...semAChave } = chamadas[0];
+      assert.equal(p_chave, 'a-chave');
+      assert.deepEqual(chamadas.slice(1), [semAChave]);
+    }
+    const comAChave = clienteFalso();
+    comAChave.rpc = async () => ({ data: null, error: { code: '', message: 'TypeError: Failed to fetch' } });
+    await assert.rejects(criarBackendSupabase(comAChave).registrarSolicitacao(pedido), e => !e.semChave);
+  });
+
+  // A aprovação (o passo D1): aprovar uma lista, retirar a aprovação e a contagem por dia, pelas funções do banco; a recusa
+  // volta com o código e o campo (a dica)
+  it('agenda: aprova, retira a aprovação e conta pelas funções do banco, e repassa o código e o campo da recusa', async () => {
     const cliente = clienteFalso();
-    cliente.recusarAgendaComRecurso(semAFuncao[0]);
     const backend = criarBackendSupabase(cliente);
-    await assert.rejects(backend.registrarSolicitacao(pedidoDaAgenda({ data: '2026-11-10', recurso: 'C152' })), e => e.code === 'PT403');
-    assert.deepEqual(chamadasDaAgenda(cliente), [11, 10]);
+    const pedido = aluno => ({ data: '2026-11-12', aluno, aluno_nome: `Aluno ${aluno}`, missao: 'Voo Local', janela: 'horario', horario: '08:20', horas: 1, registrado_por: 'Maria', recurso: 'C152' });
+    const a = await backend.registrarSolicitacao(pedido(1000));
+    const b = await backend.registrarSolicitacao(pedido(1001));
+    assert.deepEqual(await backend.aprovarSolicitacoes([b, a, 99]), [a, b]);
+    assert.deepEqual(cliente.chamadas.at(-1), ['aprovar_solicitacoes', { p_ids: [b, a, 99] }]);
+    await backend.retirarAprovacaoDaSolicitacao(b);
+    assert.deepEqual(cliente.chamadas.at(-1), ['retirar_aprovacao_da_solicitacao', { p_id: b }]);
+    assert.deepEqual(await backend.solicitacoesPorDia('2026-11-01', '2026-11-30'), { '2026-11-12': { aguardando: 1, aprovadas: 1 } });
+    assert.deepEqual(cliente.chamadas.at(-1), ['solicitacoes_por_dia', { p_de: '2026-11-01', p_ate: '2026-11-30' }]);
+    await assert.rejects(backend.aprovarSolicitacoes([]), e => e.code === '22023' && e.campo === 'ids');
+    await assert.rejects(backend.retirarAprovacaoDaSolicitacao(b), e => e.code === 'P0002' && e.campo === null);
+    cliente.solicitacoes.find(s => s.id === a).data = '2026-11-09';
+    await assert.rejects(backend.cancelarSolicitacao(a, 'Maria'), e => e.code === 'PT403' && e.campo === 'passada');
+  });
+
+  // Os casos da função de 13 argumentos (test/helpers/casos-da-agenda.js): o pedido do app chega ao cliente pelos nomes, e
+  // a recusa volta com o código e o campo
+  for (const caso of CASOS_DA_AGENDA) {
+    it(`agenda, caso: ${caso.nome}`, async () => {
+      const cliente = clienteFalso();
+      cliente.guardarCursos([...cursosIniciais(), CURSO_DOS_CASOS]);
+      const backend = criarBackendSupabase(cliente);
+      for (let n = 0; n < (caso.locais || 0); n++) await backend.registrarSolicitacao(localDosCasos(n));
+      const registro = backend.registrarSolicitacao(pedidoDosCasos(caso.pedido));
+      if (caso.erro) {
+        await assert.rejects(registro, e => e.code === caso.erro.code && e.campo === caso.erro.campo);
+        return;
+      }
+      const id = await registro;
+      const [s] = (await backend.listarSolicitacoes(DATA_DOS_CASOS, DATA_DOS_CASOS)).filter(x => x.id === id);
+      assert.deepEqual(guardadoDoCaso(s), caso.registrado);
+    });
+  }
+
+  // Os casos da chave do registro (a conta é uma só: sem os de duas)
+  for (const caso of CASOS_DA_CHAVE.filter(c => !c.contas)) {
+    it(`agenda, caso da chave: ${caso.nome}`, async () => {
+      const cliente = clienteFalso();
+      cliente.guardarCursos([...cursosIniciais(), CURSO_DOS_CASOS]);
+      const backend = criarBackendSupabase(cliente);
+      const ids = [];
+      for (const passo of caso.passos) {
+        if (passo.aprovar) await backend.aprovarSolicitacoes([ids[passo.aprovar - 1]]);
+        else if (passo.retirar) await backend.retirarAprovacaoDaSolicitacao(ids[passo.retirar - 1]);
+        else if (passo.cancelar) await backend.cancelarSolicitacao(ids[passo.cancelar - 1], 'Maria');
+        else if (passo.erro) {
+          await assert.rejects(backend.registrarSolicitacao(pedidoDaChave(passo)), e => e.code === passo.erro.code && e.campo === passo.erro.campo, JSON.stringify(passo));
+        } else {
+          const id = await backend.registrarSolicitacao(pedidoDaChave(passo));
+          if (!ids.includes(id)) ids.push(id);
+          assert.equal(ids.indexOf(id) + 1, passo.devolve, JSON.stringify(passo));
+        }
+      }
+      assert.equal(cliente.solicitacoes.length, caso.total);
+    });
+  }
+
+  // Os casos do nome completo (test/helpers/casos-dos-dados-pessoais.js): o que o app manda chega pelos nomes, e a recusa
+  // volta com o código e o campo
+  for (const caso of CASOS_DOS_DADOS_PESSOAIS) {
+    it(`dados pessoais, caso: ${caso.nome}`, async () => {
+      const cliente = clienteFalso({ cadastro: { conteudo: CADASTRO_DOS_CASOS, versao: 1 } });
+      for (const [chave, d] of Object.entries(tabelaDoCaso(caso))) cliente.dadosPessoais.set(chave, d);
+      const gravar = criarBackendSupabase(cliente).salvarDadosPessoais('aluno', ALUNO_DOS_CASOS, caso.dados, { atualizadoEm: versaoLidaDoCaso(caso), data: '2026-11-11' });
+      assert.deepEqual(cliente.chamadas.at(-1), ['salvar_dados_pessoais', { p_tipo: 'aluno', p_id: ALUNO_DOS_CASOS, p_dados: caso.dados, p_atualizado_em: versaoLidaDoCaso(caso), p_data: '2026-11-11' }]);
+      if (caso.erro) {
+        await assert.rejects(gravar, e => e.code === caso.erro.code && e.campo === caso.erro.campo);
+        return;
+      }
+      const r = await gravar;
+      const linha = cliente.dadosPessoais.get(`aluno:${ALUNO_DOS_CASOS}`);
+      assert.equal(Boolean(linha), caso.gravado.linha);
+      assert.equal((linha && linha.nome_completo) ?? null, caso.gravado.nome_completo);
+      if (caso.gravado.historico) assert.equal(r.historico.descricao, caso.gravado.historico);
+    });
+  }
+
+  it('dados pessoais: a lista pede só o CANAC, o nome completo e a versão; a leitura da pessoa, todos os campos', async () => {
+    const cliente = clienteFalso();
+    cliente.dadosPessoais.set('aluno:1002', { nome_completo: 'Caio da Silva', cpf: '52998224725', canac: '222333', email: 'caio@exemplo.com', atualizado_em: VERSAO_DOS_CASOS, atualizado_por: 'Maria' });
+    const backend = criarBackendSupabase(cliente);
+    assert.deepEqual(await backend.listarDadosPessoais('aluno'), { 1002: { nome_completo: 'Caio da Silva', canac: '222333', atualizado_em: VERSAO_DOS_CASOS } });
+    assert.deepEqual(await backend.lerDadosPessoais('aluno', 1002),
+      { nome_completo: 'Caio da Silva', cpf: '52998224725', canac: '222333', email: 'caio@exemplo.com', atualizado_em: VERSAO_DOS_CASOS, atualizado_por: 'Maria' });
   });
 
   it('resultados das missões: registra pela função, lê a situação e os registros do dia; repassa o código do erro', async () => {
@@ -629,5 +880,136 @@ describe('Backend Supabase: o programa dos cursos', () => {
     assert.deepEqual([conflitos, erros], [[], []], 'nenhum aviso de conflito nem de erro das gravações');
     await backend.ler('dia:2026-11-11');
     assert.equal(await backend.gravar('dia:2026-11-11', { v: 2 }), true, 'as gravações continuam');
+  });
+});
+
+// O Excel aberto numa aba nova: o arquivo vai para o bucket privado (js/planilha-temporaria.js) e volta o link assinado de
+// 1 h; a limpeza das antigas (as de mais de 2 h) é do operador, a cada envio, sem esperar e sem atrapalhar o envio
+describe('A planilha temporária no servidor', () => {
+  const AGORA = Date.parse('2026-11-30T15:00:00Z');
+  // O Storage do supabase-js (storage.from(bucket)): o que foi chamado e o que ele responde
+  function clienteDoArmazenamento({ objetos = [], falhaNoEnvio = null, falhaNaAssinatura = null, falhaNaLista = null, falhaNaRemocao = null, travaNoEnvio = false, travaNaAssinatura = false } = {}) {
+    const chamadas = [];
+    const nunca = () => new Promise(() => {});
+    const armazem = {
+      async upload(caminho, corpo, opcoes) {
+        chamadas.push(['upload', caminho, corpo, opcoes]);
+        if (travaNoEnvio) return nunca();
+        return falhaNoEnvio ? { data: null, error: falhaNoEnvio } : { data: { path: caminho, id: 'x', fullPath: `exportacoes/${caminho}` }, error: null };
+      },
+      async createSignedUrl(caminho, segundos, opcoes) {
+        chamadas.push(['createSignedUrl', caminho, segundos, opcoes]);
+        if (travaNaAssinatura) return nunca();
+        return falhaNaAssinatura ? { data: null, error: falhaNaAssinatura }
+          : { data: { signedUrl: `https://acpm-teste.supabase.invalid/storage/v1/object/sign/exportacoes/${caminho}?token=t&download=${opcoes.download}` }, error: null };
+      },
+      async list(prefixo, opcoes) {
+        chamadas.push(['list', prefixo, opcoes]);
+        return falhaNaLista ? { data: null, error: falhaNaLista } : { data: objetos, error: null };
+      },
+      async remove(nomes) {
+        chamadas.push(['remove', nomes]);
+        return falhaNaRemocao ? { data: null, error: falhaNaRemocao } : { data: nomes.map(name => ({ name })), error: null };
+      }
+    };
+    return { chamadas, cliente: { storage: { from: bucket => { chamadas.push(['from', bucket]); return armazem; } } } };
+  }
+  const objeto = (horasAtras, n) => ({ name: `escala-acpm-2026-11-30-00000000-0000-4000-8000-00000000000${n}.xlsx`, created_at: new Date(AGORA - horasAtras * 3600e3).toISOString() });
+  const limpezaTerminou = () => new Promise(r => setTimeout(r, 10));
+
+  it('envia sem trocar outro arquivo (upsert false), com o tipo do Excel, e devolve o link assinado de 1 h com o nome para baixar', async () => {
+    const { cliente, chamadas } = clienteDoArmazenamento();
+    const backend = criarBackendSupabase(cliente, { agora: () => AGORA });
+    const bytes = new Uint8Array([80, 75, 3, 4]);
+    const { url, expiraEm } = await backend.publicarPlanilha(bytes, '2026-11-30');
+    const [, bucket] = chamadas.find(c => c[0] === 'from');
+    assert.equal(bucket, 'exportacoes');
+    const [, caminho, corpo, opcoes] = chamadas.find(c => c[0] === 'upload');
+    assert.match(caminho, /^escala-acpm-2026-11-30-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.xlsx$/);
+    assert.equal(corpo, bytes);
+    assert.deepEqual(opcoes, { contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', upsert: false, cacheControl: '0' });
+    assert.deepEqual(chamadas.find(c => c[0] === 'createSignedUrl').slice(1), [caminho, 3600, { download: 'escala-acpm-2026-11-30.xlsx' }]);
+    assert.match(url, /\/storage\/v1\/object\/sign\/exportacoes\//);
+    assert.equal(expiraEm, AGORA / 1000 + 3600);
+    await limpezaTerminou();
+    assert.ok(!chamadas.some(c => c[0] === 'list'), 'sem limpar: quem chamou não pediu');
+  });
+
+  it('o operador limpa as de mais de 2 h, sem esperar a limpeza; as recentes ficam', async () => {
+    const { cliente, chamadas } = clienteDoArmazenamento({ objetos: [objeto(5, 1), objeto(2.5, 2), objeto(1.5, 3), objeto(0.1, 4)] });
+    const backend = criarBackendSupabase(cliente, { agora: () => AGORA });
+    await backend.publicarPlanilha(new Uint8Array([1]), '2026-11-30', { limpar: true });
+    await limpezaTerminou();
+    assert.deepEqual(chamadas.find(c => c[0] === 'list').slice(1), ['', { limit: 100, sortBy: { column: 'created_at', order: 'asc' } }]);
+    assert.deepEqual(chamadas.find(c => c[0] === 'remove')[1], [objeto(5, 1).name, objeto(2.5, 2).name]);
+  });
+
+  it('sem nada antigo, não pede para apagar; e o erro da limpeza fica só no console (o envio já deu certo)', async () => {
+    const recente = clienteDoArmazenamento({ objetos: [objeto(1, 1)] });
+    await criarBackendSupabase(recente.cliente, { agora: () => AGORA }).publicarPlanilha(new Uint8Array([1]), '2026-11-30', { limpar: true });
+    await limpezaTerminou();
+    assert.ok(!recente.chamadas.some(c => c[0] === 'remove'));
+    const avisos = [];
+    const aviso = console.warn;
+    console.warn = (...x) => avisos.push(x);
+    try {
+      for (const falha of [{ falhaNaLista: { message: 'fora do ar', statusCode: '503' } }, { objetos: [objeto(3, 1)], falhaNaRemocao: { message: 'sem permissão', statusCode: '403' } }]) {
+        const { cliente } = clienteDoArmazenamento(falha);
+        const r = await criarBackendSupabase(cliente, { agora: () => AGORA }).publicarPlanilha(new Uint8Array([1]), '2026-11-30', { limpar: true });
+        assert.ok(r.url);
+        await limpezaTerminou();
+      }
+    } finally {
+      console.warn = aviso;
+    }
+    assert.equal(avisos.length, 2);
+  });
+
+  it('o envio ou a assinatura recusados dão erro com o código (quem chamou manda o arquivo sem link)', async () => {
+    const envio = clienteDoArmazenamento({ falhaNoEnvio: { message: 'Bucket not found', statusCode: '404', status: 400 } });
+    await assert.rejects(criarBackendSupabase(envio.cliente).publicarPlanilha(new Uint8Array([1]), '2026-11-30', { limpar: true }), e => e.code === '404' && /Bucket not found/.test(e.message));
+    assert.ok(!envio.chamadas.some(c => ['createSignedUrl', 'list'].includes(c[0])), 'nem assina, nem limpa');
+    const assinatura = clienteDoArmazenamento({ falhaNaAssinatura: { message: 'Object not found', status: 400 } });
+    await assert.rejects(criarBackendSupabase(assinatura.cliente).publicarPlanilha(new Uint8Array([1]), '2026-11-30'), e => e.code === '400');
+  });
+
+  it('o envio ou a assinatura que não respondem (sinal fraco, portal cativo): erro "prazo" depois do prazo, sem limpar nada', async () => {
+    for (const trava of [{ travaNoEnvio: true }, { travaNaAssinatura: true }]) {
+      const { cliente, chamadas } = clienteDoArmazenamento(trava);
+      const inicio = Date.now();
+      await assert.rejects(criarBackendSupabase(cliente, { prazoDoArmazenamento: 30 }).publicarPlanilha(new Uint8Array([1]), '2026-11-30', { limpar: true }),
+        e => e.code === 'prazo' && /não respondeu/.test(e.message));
+      assert.ok(Date.now() - inicio < 1000);
+      await limpezaTerminou();
+      assert.ok(!chamadas.some(c => c[0] === 'list'), 'nem limpa');
+    }
+  });
+
+  it('o prazo padrão do Storage é de 20 s (o mesmo do modelo da planilha)', async () => {
+    const { PRAZO_DO_ARMAZENAMENTO_MS } = await import('../../js/planilha-temporaria.js');
+    assert.equal(PRAZO_DO_ARMAZENAMENTO_MS, 20000);
+  });
+
+  it('a planilha maior que o limite do bucket nem é enviada (o erro 413: a aba recebe o arquivo direto)', async () => {
+    const { cliente, chamadas } = clienteDoArmazenamento();
+    await assert.rejects(criarBackendSupabase(cliente).publicarPlanilha(new Uint8Array(1048577), '2026-11-30'), e => e.code === '413');
+    assert.ok(!chamadas.some(c => c[0] === 'upload'));
+  });
+
+  it('o ApiClient pede a limpeza para todo perfil que envia (cada conta só vê e apaga as planilhas dela)', async () => {
+    const { ApiClient } = await import('../../js/storage.js');
+    const backend = ApiClient.backend, perfil = ApiClient.perfil;
+    const pedidos = [];
+    try {
+      ApiClient.backend = { publicarPlanilha: async (bytes, data, opcoes) => { pedidos.push(opcoes); return { url: 'u', expiraEm: 1 }; } };
+      for (const p of ['operador', 'administrador', 'gestor', 'secretaria']) {
+        ApiClient.perfil = p;
+        await ApiClient.publicarPlanilha(new Uint8Array([1]), '2026-11-30');
+      }
+    } finally {
+      ApiClient.backend = backend;
+      ApiClient.perfil = perfil;
+    }
+    assert.deepEqual(pedidos.map(o => o.limpar), [true, true, true, true]);
   });
 });

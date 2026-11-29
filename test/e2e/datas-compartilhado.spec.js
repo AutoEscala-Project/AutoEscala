@@ -1,6 +1,6 @@
 // Escala por data no modo compartilhado: migração dos documentos antigos no servidor, gestor navegando
 // entre as datas sem gravar e autor das alterações no histórico.
-import { test, comProgresso, expect, prepararContexto, vigiarErros, irPara, AMANHA, entrar, preencherLogin, URL_APP, alternarDisponivel, appPronto, caixaDisponivel, campoDaData, mudarData, rotuloDaData } from './fixtures.js';
+import { test, comProgresso, expect, prepararContexto, vigiarErros, irPara, AMANHA, entrar, preencherLogin, URL_APP, alternarDisponivel, appPronto, caixaDisponivel, dataAberta, escolherNoCalendario, mudarData, rotuloDaData, botaoDoTrilho, textoDoProgresso, progressoNaLinha, linhasDosInstrutores } from './fixtures.js';
 import { instalarSupabaseFalso, documentosAtuais, documentosFase3, CONTAS } from './supabase-falso.js';
 import { comNomesAntigos } from '../helpers/formato.js';
 import { ESQUEMA } from '../../js/migracoes.js';
@@ -38,7 +38,7 @@ test.describe('Escala por data (modo compartilhado)', () => {
     });
     await entrar(page, CONTAS.operador);
 
-    await expect(campoDaData(page)).toHaveValue(AMANHA);
+    await expect(dataAberta(page)).toHaveAttribute('data-data', AMANHA);
     await irPara(page, 'esc');
     await expect(page.locator('#out table tbody tr')).not.toHaveCount(0);
     await expect(page.locator('#audit-log-list')).toContainText('Alteração antiga');
@@ -62,11 +62,11 @@ test.describe('Escala por data (modo compartilhado)', () => {
     await page.goto(URL_APP);
     await preencherLogin(page, CONTAS.operador);
     await expect(page.locator('#aviso-sync-texto')).toContainText('Não foi possível preparar os dados');
-    await expect(page.locator('#inst .cd')).toHaveCount(0);
+    await expect(linhasDosInstrutores(page)).toHaveCount(0);
     expect(servidor.banco.has('cadastro')).toBe(false);
 
     await page.locator('#btn-recarregar').click();
-    await expect(page.locator('#inst .cd').first()).toBeAttached();
+    await expect(linhasDosInstrutores(page).first()).toBeAttached();
     await expect(page.locator('#aviso-sync')).toBeHidden();
     expect(servidor.banco.get('cadastro').conteudo).toEqual({ ...separar(estado).cadastro, esquema: ESQUEMA });
     expect(erros).toEqual([]);
@@ -84,7 +84,7 @@ test.describe('Escala por data (modo compartilhado)', () => {
     await page.goto(URL_APP);
     await preencherLogin(page, CONTAS.operador);
     await expect(page.locator('#aviso-sync-texto')).toHaveText('Sem conexão com o servidor: gravando de novo assim que a conexão voltar; não feche esta página.');
-    await expect(page.locator('#inst .cd').first()).toBeAttached({ timeout: 10000 });
+    await expect(linhasDosInstrutores(page).first()).toBeAttached({ timeout: 10000 });
     await expect(page.locator('#aviso-sync')).toBeHidden();
     expect(servidor.banco.get('cadastro').conteudo).toEqual({ ...separar(estado).cadastro, esquema: ESQUEMA });
     expect(erros).toEqual([]);
@@ -120,7 +120,7 @@ test.describe('Escala por data (modo compartilhado)', () => {
     expect([doPP(servidor).versao, doPP(servidor).missoes.map(m => [m.codigo, m.nome])]).toEqual([2, [['PP-01', 'Familiarização'], ['PP-02', 'Navegação']]]);
     expect(servidor.banco.get('cadastro').conteudo.cursos, 'o cadastro guarda a cópia do programa').toEqual(PROGRAMA);
     await irPara(page, 'alu');
-    await expect(page.locator('#alu tr[data-id="1000"] .progresso')).toHaveText('0/2 · próxima PP-01');
+    await expect.poll(() => textoDoProgresso(page, 1000)).toBe('0/2 · próxima PP-01');
     await expect(page.locator('#aviso-dados')).toBeHidden();
     const amanha = servidor.dias.get(AMANHA).conteudo;
     expect([amanha.esquema, amanha.av['SIM-MLTE-D'], amanha.av['SIM-MONO-A']]).toEqual([ESQUEMA, false, true]);
@@ -139,7 +139,7 @@ test.describe('Escala por data (modo compartilhado)', () => {
     const pendentes = 'Os programas dos cursos ainda não foram trazidos do cadastro (isso acontece na primeira abertura de um Operador ou Administrador depois da atualização): a próxima missão e o progresso ficam desligados.';
     await expect(page.locator('#aviso-dados-texto')).toHaveText(pendentes);
     await irPara(page, 'alu');
-    await expect(page.locator('#alu tr[data-id="1000"] .progresso')).toHaveCount(0);
+    await expect(progressoNaLinha(page, 1000)).toHaveCount(0);
     await irPara(page, 'cur');
     await expect(page.locator('#cursos')).toHaveText(pendentes);
     expect(servidor.gravacoes).toEqual([]);
@@ -155,7 +155,7 @@ test.describe('Escala por data (modo compartilhado)', () => {
     const servidor = await instalarSupabaseFalso(context, { documentos, dias: { ...dias, [DEPOIS]: outroDia } });
 
     await entrar(page, CONTAS.gestor);
-    await expect(campoDaData(page)).toBeEnabled();
+    await expect(botaoDoTrilho(page)).toBeEnabled();
     await expect(caixaDisponivel(page, 'PR-BTB')).toBeChecked();
     await mudarData(page, DEPOIS);
     await expect(caixaDisponivel(page, 'PR-BTB')).not.toBeChecked();
@@ -172,7 +172,7 @@ test.describe('Escala por data (modo compartilhado)', () => {
     const { conteudo } = servidor.banco.get('cadastro');
     servidor.alterarPorOutraPessoa('cadastro', { ...conteudo, nid: 1002, stu: [...conteudo.stu, { ...conteudo.stu[0], id: 1001, nm: 'Aluno da colega' }] });
     const liberar = servidor.segurarLeiturasDeDias();
-    await mudarData(page, DEPOIS);
+    await escolherNoCalendario(page, DEPOIS);
     await irPara(page, 'rec');
     await caixaDisponivel(page, 'PR-BTB').click();
     await expect(page.locator('#toast-box')).toContainText('A escala ainda não abriu: nada foi mudado.');

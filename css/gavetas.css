@@ -1,10 +1,4 @@
-/* As gavetas: a moldura, o Histórico e o painel dos dados pessoais */
-/* Painel dos dados pessoais */
-.form-dados { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
-.campo-dado { display: flex; flex-direction: column; gap: 4px; }
-.campo-dado label { font-weight: 600; }
-.campo-dado input[aria-invalid="true"] { border-color: var(--er); }
-.campo-dado .erro-campo:empty { display: none; }
+/* As gavetas: a moldura, o Histórico e as Sugestões */
 /* Histórico, BI, Manual e toasts */
 /* Histórico da data: gaveta lateral sobre a aba aberta. As gavetas abertas ficam umas sobre as outras, a que abriu por
    último em cima (--camada, posta por abrirGaveta em js/dom.js) */
@@ -12,6 +6,12 @@
   position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); z-index: calc(200 + var(--camada, 0));
   display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; overflow: hidden;
   background: var(--pn); color: var(--ink); border-left: 1px solid var(--ln); box-shadow: -8px 0 24px rgba(0,0,0,.18);
+}
+/* A partir de 1280 px, com o trilho ao lado (aberto ou recolhido: --lado), a gaveta abre à esquerda dele (o trilho continua
+   à vista). Entre 1024 e 1279 px ela fica na borda da janela, por cima do trilho: à esquerda dele, cobriria a maior parte
+   da tela */
+@media (min-width: 1280px) {
+  body:not([data-login]) .gaveta { right: calc(max(0px, (100% - var(--teto)) / 2) + 16px + var(--lado) + var(--vao)); }
 }
 .gaveta-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .gaveta-cab h2 { margin: 0; }
@@ -48,3 +48,42 @@
 .audit-estado.nao-gravada { color: var(--er); font-style: normal; font-weight: 600; }
 .audit-item:has(.nao-gravada) .audit-desc { text-decoration: line-through; }
 .audit-badge.mod { background: var(--info-bg); color: var(--ac); }
+/* As restrições do voo (G1, js/views/restricoes-do-voo.js): o que o app lê para encaixar o pedido, um campo por linha; o
+   aviso das limitações e a confirmação; rola por dentro quando não cabe na altura */
+#painel-restricoes .restricoes-corpo { flex: 1; min-height: 0; overflow-y: auto; }
+#painel-restricoes .restricoes-titulo { display: flex; align-items: center; gap: 4px; min-width: 0; }
+#painel-restricoes .restricoes-campos { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+#painel-restricoes .campo { display: flex; flex-direction: column; gap: 4px; font-weight: 600; min-width: 0; }
+#painel-restricoes .campo small { font-weight: 400; }
+#painel-restricoes .campo b { font-weight: 500; }
+#painel-restricoes .rotulo-campo { display: flex; align-items: center; gap: 4px; font-weight: 600; }
+#painel-restricoes select, #painel-restricoes input[type="number"] { max-width: 100%; font-weight: 400; }
+#painel-restricoes select.escolhido { border-color: var(--ac); color: var(--ac); font-weight: 600; }
+#painel-restricoes select.prioridade-mais-alta { background: var(--wa-bg); color: var(--wa); font-weight: 700; }
+#painel-restricoes .campo-duplo { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+#painel-restricoes .restricao-missao-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 400; }
+#painel-restricoes .restricao-missao-linha select { max-width: 100%; }
+#painel-restricoes .restricoes-situacao { margin: 4px 0 0; padding: 8px 10px; border: 1px solid var(--ln); border-radius: 8px; background: var(--pn2); font-size: 14px; }
+#painel-restricoes .restricoes-situacao.fora { border-color: var(--er); background: var(--er-bg); }
+#painel-restricoes .restricoes-aviso { margin: 0; padding: 6px 10px; border-radius: 6px; background: var(--wa-bg); color: var(--ink); font-size: 14px; }
+#painel-restricoes .restricoes-aviso:empty { display: none; }
+#painel-restricoes .restricoes-confirmar { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Abertas pelo Processamento (linha-fix-polimento-da-tela): na própria tela, embaixo do pedido escolhido (no detalhe dele),
+   um bloco da página em vez da gaveta por cima dela; o corpo cresce com o detalhe, que rola */
+#painel-restricoes[data-lugar="tela"] {
+  position: static; width: auto; max-width: 760px; z-index: auto; overflow: visible; margin: 16px 0 4px;
+  padding: 12px 14px; border: 1px solid var(--ln2); border-radius: 12px; box-shadow: none; background: var(--pn);
+}
+#painel-restricoes[data-lugar="tela"] .restricoes-corpo { overflow: visible; }
+#painel-restricoes[data-lugar="tela"] .gaveta-cab h2 { font-size: 18px; }
+/* O "Restrições" do item do trilho da missão que não entrou (embaixo do item, alinhado com o texto dele) */
+.aviso-restricoes { padding: 0 0 7px 62px; }
+.aviso-restricoes .btn { padding: 2px 10px; font-size: 13.5px; }
+/* Compacto dentro do item, fora do toque (no celular e no toque, os 44 px de sempre) */
+@media (min-width: 641px) and (pointer: fine) { .aviso-restricoes .btn { min-height: var(--ctl-h-compacto); } }
+@media (max-width: 640px) {
+  #painel-restricoes:not([data-lugar="tela"]) { width: 100vw; }
+  #painel-restricoes .campo-duplo { grid-template-columns: 1fr; }
+  #painel-restricoes :is(select, input, button) { min-height: 44px; }
+  .aviso-restricoes .btn { min-height: 44px; }
+}

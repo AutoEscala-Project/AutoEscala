@@ -1,4 +1,4 @@
-// O driver da casca (dono: F1): abrir o app e entrar, as abas, a data em uso, o Histórico, o menu da conta e os
+// O driver da casca (dono: F1): abrir o app e entrar, as telas, a data em uso, o Histórico, o menu da conta e os
 // controles que todas as telas usam (o botão armado, o filtro de vários valores, a tabela sem nenhum com os filtros).
 // Os testes chegam a estes controles só por aqui (test/unit/donos-dos-seletores.test.js): quando a casca muda, muda
 // este arquivo
@@ -6,9 +6,12 @@ import { expect } from '@playwright/test';
 import { estadoSintetico } from '../../helpers/estado.js';
 import { comExemplo } from '../../helpers/exemplo.js';
 
-// As abas, na ordem do app (o Operador e o Administrador veem todas), e as da Secretaria
-export const ABAS = ['esc', 'dem', 'age', 'rec', 'ins', 'alu', 'cur', 'rod', 'bi'];
-export const ABAS_DA_SECRETARIA = ['esc', 'age', 'ins', 'alu', 'cur'];
+// As telas, na ordem do app (o Operador e o Administrador veem todas: as quatro etapas da Escala e os links da navegação do
+// topo), e as da Secretaria. O BI virou a Análise (linha-fix-polimento-da-tela; #/bi continua abrindo ela)
+export const TODAS_AS_TELAS = ['age', 'proc', 'esc', 'apr', 'alu', 'ins', 'rec', 'cur', 'rod', 'analise'];
+// As telas das etapas: a linha de produção aparece só nelas (a Escala da navegação do topo)
+const ETAPAS = ['age', 'proc', 'esc', 'apr'];
+export const TELAS_DA_SECRETARIA = ['age', 'esc', 'alu', 'ins', 'cur'];
 
 // O app terminou de abrir: os dados da data foram lidos e as telas desenhadas (js/main.js marca body[data-pronto]).
 // Antes disso, a tela ainda pode mudar sozinha (a Secretaria, por exemplo, vai para a Agenda). timeout: o do site publicado,
@@ -51,58 +54,135 @@ export async function entrar(page, conta, { url = URL_APP } = {}) {
   await appPronto(page);
 }
 
-// O botão de uma aba no alto ('esc', 'dem'…)
-export const botaoDaAba = (page, aba) => page.locator(`#nav button[data-t="${aba}"]`);
-// Os botões das abas (com visiveis, só os que aparecem para o perfil)
-export const botoesDasAbas = (page, { visiveis = false } = {}) => page.locator(`#nav button[data-t]${visiveis ? ':visible' : ''}`);
-// Os nomes das abas, na ordem (com visiveis, só os das abas que aparecem)
-export const rotulosDasAbas = (page, { visiveis = false } = {}) => page.locator(`#nav button${visiveis ? ':visible' : ''} .aba-rotulo`);
-// As abas que aparecem, pelo id ('esc', 'dem'…)
-export const abasVisiveis = page => botoesDasAbas(page, { visiveis: true }).evaluateAll(bs => bs.map(b => b.dataset.t));
+// O link de uma tela: o título do cartão da etapa, na linha (só na Escala), ou o link da navegação do topo (os cadastros, o
+// Rodízio e a Análise); e o link Escala do topo (#/, os Pedidos)
+export const botaoDaTela = (page, tela) => page.locator(`:is(#navegacao, #linha) a[data-nav][href="#/${tela}"]`);
+export const botaoDaEscala = page => page.locator('#navegacao a[data-nav][data-area="escala"]');
+// Os links das telas, na ordem da página: os da navegação do topo, depois os das etapas (com visiveis, só os que aparecem
+// para o perfil, na tela aberta)
+export const botoesDasTelas = (page, { visiveis = false } = {}) => page.locator(`:is(#navegacao, #linha) a[data-nav]${visiveis ? ':visible' : ''}`);
+// Os nomes das telas, na ordem (com visiveis, só os das que aparecem)
+export const rotulosDasTelas = (page, { visiveis = false } = {}) => page.locator(`:is(#navegacao, #linha) a[data-nav]${visiveis ? ':visible' : ''} :is(.estagio-nome, .nav-rotulo)`);
+// As telas que aparecem na navegação, pelo id ('esc', 'proc'…; sem o link Escala do topo, que abre uma das etapas)
+export const telasVisiveis = page => botoesDasTelas(page, { visiveis: true }).evaluateAll(as => as.filter(a => !a.dataset.area).map(a => a.getAttribute('href').slice(2)));
 
-export async function irPara(page, aba) {
-  await botaoDaAba(page, aba).click();
-  await expect(page.locator(`#s-${aba}`)).toBeVisible();
+// Abre a tela pelo link dela (sempre à vista: a navegação do topo e, na Escala, a linha das etapas; fora dela, a etapa abre
+// pela Escala do topo antes). Com uma gaveta aberta por cima da direita da página (o Histórico, os Dados pessoais), o link
+// que ela cobre é alcançado pelo teclado (o foco nele e Enter), como faz quem está com a gaveta aberta.
+async function clicarNoLink(page, link) {
+  const coberto = await link.evaluate(a => {
+    a.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const r = a.getBoundingClientRect();
+    return !a.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  });
+  if (coberto) {
+    await link.focus();
+    await page.keyboard.press('Enter');
+  } else await link.click();
+}
+export async function irPara(page, tela) {
+  const link = botaoDaTela(page, tela);
+  if (ETAPAS.includes(tela) && !await link.isVisible()) {
+    await clicarNoLink(page, botaoDaEscala(page));
+    await expect(page.locator('#linha')).toBeVisible();
+  }
+  await clicarNoLink(page, link);
+  await expect(page.locator(`#s-${tela}`)).toBeVisible();
 }
 
-// Abre uma vista de uma aba (Instrutores e Recursos: 'dia' ou 'cadastro'): a aba e o botão da vista no controle
+// Abre uma vista de uma tela (Instrutores e Recursos: 'dia' ou 'cadastro'): a tela e o botão da vista no controle
 // segmentado do alto dela. O Playwright só age no que está à vista: o que fica na outra vista pede a troca antes
-export async function irParaVista(page, aba, vista) {
-  await irPara(page, aba);
-  await page.locator(`#s-${aba} [data-vista-${aba}="${vista}"]`).click();
-  await expect(page.locator(`#s-${aba}`)).toHaveAttribute('data-vista', vista);
+export async function irParaVista(page, tela, vista) {
+  await irPara(page, tela);
+  await page.locator(`#s-${tela} [data-vista-${tela}="${vista}"]`).click();
+  await expect(page.locator(`#s-${tela}`)).toHaveAttribute('data-vista', vista);
 }
 
-// A data em uso, no topo: o campo (o valor é a data ISO), o rótulo ("quarta-feira, 11/11"), o "amanhã"/"hoje" ao lado
-// e as setas ‹ e ›
-export const campoDaData = page => page.locator('#dt');
-export const rotuloDaData = page => page.locator('#dt-rotulo');
-export const relativoDaData = page => page.locator('#dt-rel');
-export const botaoDiaAnterior = page => page.locator('#dt-ant');
-export const botaoDiaSeguinte = page => page.locator('#dt-prox');
-// Os seletores das setas, para o que roda dentro da página (as caixas da barra do topo)
-export const SETAS_DA_DATA = ['#dt-ant', '#dt-prox'];
+// A data em uso: a aberta (body[data-data], a ISO) e o trilho, sempre à vista (linha-fix-escala-sem-caixas: o topo não tem
+// mais a data). Aberto (linha-fix-polimento-da-tela): o mês, as setas dele e o botão que recolhe (o X); embaixo, o
+// calendário, a linha da data e os avisos dela, que recolhem no botão deles. Recolhido (ao lado da tela, uma faixa estreita;
+// em cima dela, uma linha): o botão que abre (o calendário), o nome curto da data ("qua., 11/11"), o "amanhã"/"hoje" e
+// quantos avisos
+export const dataAberta = page => page.locator('body');
+export const trilho = page => page.locator('#trilho');
+export const rotuloDaData = page => page.locator('#trilho-rotulo');
+export const relativoDaData = page => page.locator('#trilho-rel');
+// A linha da data aberta, em cima dos avisos ("Amanhã · quarta-feira · 11 de novembro"; abrindo outra, "Abrindo …")
+export const linhaDaData = page => page.locator('#trilho-data');
+export const botaoDoTrilho = page => page.locator('#btn-recolher-trilho');
+export const corpoDoTrilho = page => page.locator('#trilho-corpo');
+export const botaoDosAvisos = page => page.locator('#btn-avisos');
+export const corpoDosAvisos = page => page.locator('#avisos-corpo');
+export const diaDoCalendario = (page, dia) => page.locator(`#cal .cal-dia[data-dia="${dia}"]`);
+export const diasDoCalendario = page => page.locator('#cal .cal-dia');
+// O número de pedidos de um dia, e os dias em que o Tab para (um só)
+export const contagemDoDia = (page, dia) => diaDoCalendario(page, dia).locator('.cal-qtd');
+export const paradasDoCalendario = page => page.locator('#cal .cal-dia[tabindex="0"]');
 
-export async function diaSeguinte(page) {
-  await botaoDiaSeguinte(page).click();
+// Os avisos da data no trilho (com texto, só os que o têm) e quantos são, no alto do trilho e no botão dos avisos
+export const avisosDaData = (page, texto) => page.locator('#avisos-da-data > li', texto === undefined ? {} : { hasText: texto });
+export const contagemDosAvisos = page => page.locator('#avisos-cnt');
+export const contagemNosAvisos = page => page.locator('#avisos-qtd');
+
+// Abre o calendário recolhido (responde se abriu) e o recolhe (responde se recolheu)
+// (e espera a coluna do trilho terminar de mudar de largura: body[data-trilho-animando], linha-fix-polimento-da-tela)
+export const trilhoParado = page => expect(page.locator('body')).not.toHaveAttribute('data-trilho-animando');
+export async function abrirOTrilho(page) {
+  const abriu = await botaoDoTrilho(page).getAttribute('aria-expanded') === 'false';
+  if (abriu) await botaoDoTrilho(page).click();
+  await expect(corpoDoTrilho(page)).toBeVisible();
+  await trilhoParado(page);
+  return abriu;
+}
+export async function recolherOTrilho(page) {
+  const recolheu = await botaoDoTrilho(page).getAttribute('aria-expanded') === 'true';
+  if (recolheu) await botaoDoTrilho(page).click();
+  await expect(corpoDoTrilho(page)).toBeHidden();
+  await trilhoParado(page);
+  return recolheu;
 }
 
-export async function diaAnterior(page) {
-  await botaoDiaAnterior(page).click();
+// Os avisos da data à vista (para o clique num deles): o calendário e os avisos abertos
+export async function mostrarAvisos(page) {
+  await abrirOTrilho(page);
+  if (await botaoDosAvisos(page).getAttribute('aria-expanded') === 'false') await botaoDosAvisos(page).click();
+  await expect(corpoDosAvisos(page)).toBeVisible();
 }
 
-// Escreve uma data no campo, como quem escolhe no calendário (sem esperar a data abrir)
-export async function escreverData(page, data) {
-  await campoDaData(page).fill(data);
-  await campoDaData(page).dispatchEvent('change');
+const ehDomingo = iso => new Date(iso + 'T12:00:00Z').getUTCDay() === 0;
+const somarDias = (iso, dias) => new Date(Date.parse(iso + 'T12:00:00Z') + dias * 864e5).toISOString().slice(0, 10);
+
+// Escolhe o dia no calendário do trilho, como quem clica nele (sem esperar a data abrir): recolhido, o calendário abre; o
+// mês à vista anda pelas setas até o do dia. Responde se abriu o calendário
+export async function escolherNoCalendario(page, dia) {
+  const abriu = await abrirOTrilho(page);
+  for (let i = 0; i < 24 && !await diaDoCalendario(page, dia).count(); i++) {
+    const mes = await trilho(page).getAttribute('data-mes');
+    await page.locator(dia.slice(0, 7) < mes ? '#cal-mes-ant' : '#cal-mes-prox').click();
+    await expect(trilho(page)).not.toHaveAttribute('data-mes', mes);
+  }
+  await diaDoCalendario(page, dia).click();
+  return abriu;
 }
 
-// Na Escala, troca a data em uso e espera o campo mostrar a nova
+// Troca a data aberta pelo trilho e espera ela abrir. O calendário que estava recolhido volta a ser recolhido (os testes
+// das telas ficam com a largura de sempre)
 export async function mudarData(page, data) {
-  await botaoDaAba(page, 'esc').click();
-  await escreverData(page, data);
-  await expect(campoDaData(page)).toHaveValue(data);
+  const abriu = await escolherNoCalendario(page, data);
+  await expect(dataAberta(page)).toHaveAttribute('data-data', data);
+  if (abriu) await recolherOTrilho(page);
 }
+
+// O dia de operação seguinte e o anterior (o domingo fica de fora), pelo trilho, até ele abrir. esperar: false, sem esperar
+// (o teste segura ou derruba a leitura da data)
+async function andarDias(page, dias, { esperar = true } = {}) {
+  const aberta = await dataAberta(page).getAttribute('data-data');
+  let destino = somarDias(aberta, dias);
+  if (ehDomingo(destino)) destino = somarDias(destino, dias);
+  await (esperar ? mudarData : escolherNoCalendario)(page, destino);
+}
+export const diaSeguinte = (page, opcoes) => andarDias(page, 1, opcoes);
+export const diaAnterior = (page, opcoes) => andarDias(page, -1, opcoes);
 
 // O Histórico da data: o botão no topo e a lista das entradas (com texto, só as que o têm)
 export const botaoDoHistorico = page => page.locator('#btn-open-log');
@@ -142,12 +222,12 @@ export async function marcarNoFiltro(page, id, valores, { fechar = true } = {}) 
 }
 
 // A tabela que os filtros deixam sem nenhuma linha: a linha que diz por quê; a contagem já escrita (ela espera a
-// digitação parar: a tela é conferida com o texto mais longo, "0 de 40 instrutores"; a Demanda, sem aba, não tem); e o
+// digitação parar: a tela é conferida com o texto mais longo, "0 de 40 instrutores"; a Demanda, sem a contagem, não tem); e o
 // "Limpar filtros" inteiro na parte à vista da tabela e da tela (a grade do dia e a Demanda, mais largas que o celular,
 // rolam para o lado)
-export async function nenhumComOsFiltros(page, corpo, aba) {
+export async function nenhumComOsFiltros(page, corpo, tela) {
   await expect(page.locator(`#${corpo} tr.sem-resultado`)).toBeVisible();
-  if (aba) await expect(page.locator(`#${aba}-contagem`)).toHaveText(/^0 de \d+ /);
+  if (tela) await expect(page.locator(`#${tela}-contagem`)).toHaveText(/^0 de \d+ /);
   const fora = await page.locator(`#limpar-filtros-${corpo}`).evaluate(botao => {
     const caixa = botao.getBoundingClientRect(), tabela = botao.closest('.tw');
     const esquerda = tabela.getBoundingClientRect().left + tabela.clientLeft, direita = esquerda + tabela.clientWidth;

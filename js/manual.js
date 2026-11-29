@@ -1,12 +1,13 @@
-// Partes do manual geradas das regras do código (missões, janelas, pesos, combustível, rodízio e glossário): quando
+// Partes do manual geradas das regras do código (missões, pesos, combustível, rodízio e glossário): quando
 // uma regra muda, o manual muda junto. O texto explicativo fica em index.html (seção Manual).
-import { MIS, WIN, NI, DEFAULT_LIM, GROUND_DURATION_MIN, COMBUSTIVEL } from './config.js';
+import { MIS, DEFAULT_LIM, GROUND_DURATION_MIN, COMBUSTIVEL } from './config.js';
+import { HORARIO_DO_NOTURNO } from './horarios.js';
 import { HABILITACOES, exigencias } from './habilitacoes.js';
 import { CATEGORIAS_DO_RODIZIO } from './rodizio.js';
-import { GLOSSARIO, ABAS_DO_GLOSSARIO } from './glossario.js';
-import { duracaoHm } from './format.js';
+import { GLOSSARIO, TELAS_DO_GLOSSARIO } from './glossario.js';
+import { hm, duracaoHm } from './format.js';
 
-// Os rótulos curtos são os da grade de habilitações da aba Instrutores
+// Os rótulos curtos são os da linha e do filtro das habilitações de INVAs
 const ROTULO = new Map(HABILITACOES.map(h => [h.id, h.curto]));
 const ou = itens => (itens.length > 1 ? `${itens.slice(0, -1).join(', ')} ou ${itens.at(-1)}` : itens[0]);
 
@@ -29,7 +30,7 @@ export function quemPodeDar(mis, equipamentos) {
 function observacao(missao, regra) {
   if (regra.isGround) return `Aula de ${duracaoHm(GROUND_DURATION_MIN)}, em turma; antes do primeiro voo de ${regra.gatesEq || regra.gatesMis} do aluno no dia`;
   if (missao === 'Parafuso') return 'No C152, sempre num avião marcado “Só Parafuso” em Recursos (que só voa Parafuso)';
-  if (missao === 'Noturno') return `Só na janela das ${WIN[NI]}`;
+  if (missao === 'Noturno') return `Só às ${hm(HORARIO_DO_NOTURNO)}`;
   return '';
 }
 
@@ -40,14 +41,13 @@ export const missoesDoManual = () => Object.entries(MIS).map(([missao, regra]) =
   obs: observacao(missao, regra)
 }));
 
-export const janelasDoManual = () => WIN.map((w, i) => (i === NI ? `${w} (noturno)` : w));
 export const pesosDoManual = () => Object.entries(DEFAULT_LIM).map(([tipo, kg]) => [tipo, `${kg} kg`]);
 // Tanque e autonomia de cada avião (o limite de peso vale com os tanques cheios)
 export const combustivelDoManual = () => Object.entries(COMBUSTIVEL).map(([tipo, { galoes, autonomiaMin }]) =>
   `${tipo}: ${galoes} gal, ${autonomiaMin % 60 ? duracaoHm(autonomiaMin) : `${autonomiaMin / 60}h`}`);
 export const rodizioDoManual = () => CATEGORIAS_DO_RODIZIO.map(c => c.nome);
 
-// O Glossário: os termos das dicas, aba por aba, na ordem das abas
-export const glossarioDoManual = () => ABAS_DO_GLOSSARIO.map(aba => ({
-  aba, termos: Object.values(GLOSSARIO).filter(t => t.aba === aba).map(({ termo, texto }) => ({ termo, texto }))
+// O Glossário: os termos das dicas, tela por tela, na ordem das telas
+export const glossarioDoManual = () => TELAS_DO_GLOSSARIO.map(tela => ({
+  tela, termos: Object.values(GLOSSARIO).filter(t => t.tela === tela).map(({ termo, texto }) => ({ termo, texto }))
 }));

@@ -1,4 +1,4 @@
-import { test, comProgresso, expect, prepararContexto, vigiarErros, irPara, abrirEscala, lerEscala, AMANHA, entrar, URL_APP, abrirHistorico, alternarDisponivel, botaoAprovar, caixaDisponivel, campoDaData, exportar } from './fixtures.js';
+import { test, comProgresso, expect, botaoDoLink, abrirInstrutor, campoDoInstrutor, abrirLimitesDaLei, linhaDoAluno, prepararContexto, vigiarErros, irPara, abrirEscala, lerEscala, AMANHA, entrar, URL_APP, abrirHistorico, alternarDisponivel, recomecarPelosPedidos, aprovar, botaoAprovar, caixaDisponivel, exportar, dataAberta, linhasDosAlunos } from './fixtures.js';
 import { criarSupabaseFalso, instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { estadoSintetico } from '../helpers/estado.js';
 import { comExemplo } from '../helpers/exemplo.js';
@@ -66,6 +66,79 @@ test.describe('Modo compartilhado: gravação, conflitos e link da escala', () =
     await contexto.close();
   });
 
+  // O cadastro alterado por outra pessoa (F2): a data é lida de novo, a tela não trava e o aviso diz o que não foi gravado.
+  // A alteração refeita é gravada sem recarregar
+  test('conflito no cadastro: a data é lida de novo, o aviso diz o que não foi gravado, e a alteração refeita é gravada', async ({ browser }) => {
+    const contexto = await novoContexto(browser);
+    const servidor = await instalarSupabaseFalso(contexto, comDados());
+    const page = await contexto.newPage();
+    const erros = vigiarErros(page, { statusEsperados: [409] });
+    await entrar(page, CONTAS.operador);
+    // Uma colega cadastra um aluno antes desta pessoa mudar o peso de um instrutor
+    const cadastro = structuredClone(servidor.banco.get('cadastro').conteudo);
+    servidor.alterarPorOutraPessoa('cadastro', { ...cadastro, nid: cadastro.nid + 1, stu: [...cadastro.stu, { ...cadastro.stu[0], id: cadastro.nid, nm: 'Aluno da colega' }] });
+    const id = cadastro.ins[0].id, nome = cadastro.ins[0].nm;
+    await abrirInstrutor(page, id);
+    const peso = campoDoInstrutor(page, 'kg');
+    await peso.fill('77');
+    await peso.press('Tab');
+    await expect(page.locator('#aviso-sync-texto')).toHaveText(
+      `Outra pessoa alterou o cadastro enquanto você editava: a tela mostra a versão atual, e esta alteração não foi gravada: Peso ${nome}: 77 kg. Refaça o que ainda for preciso.`);
+    await expect(page.locator('#btn-recarregar')).toBeHidden();
+    // A tela não trava: o perfil continua o de quem edita, e a versão da colega está na tela
+    await expect(page.locator('body')).toHaveAttribute('data-role', 'operador');
+    await expect(peso).not.toHaveValue('77');
+    await page.locator('#btn-fechar-aviso').click();
+    await expect(page.locator('#aviso-sync')).toBeHidden();
+    // Refeita, a alteração é gravada em cima da versão da colega
+    await peso.fill('77');
+    await peso.press('Tab');
+    await expect.poll(() => servidor.banco.get('cadastro').conteudo.ins.find(x => x.id === id).kg).toBe(77);
+    expect(servidor.banco.get('cadastro').conteudo.stu.some(s => s.nm === 'Aluno da colega')).toBe(true);
+    await expect(page.locator('#aviso-sync')).toBeHidden();
+    expect(erros).toEqual([]);
+    await contexto.close();
+  });
+
+  // A aba velha inclui um aluno depois de uma colega incluir outro: os dois recebem o mesmo id (o nid do cadastro). A
+  // inclusão é recusada; o aluno da colega fica como está, o detalhe diz que a inclusão não foi confirmada, e o endereço
+  // nunca leva o id do aluno da colega
+  test('conflito no cadastro ao incluir um aluno: o da colega fica, o detalhe diz que a inclusão não foi confirmada, e o endereço não leva o id dele', async ({ browser }) => {
+    const contexto = await novoContexto(browser);
+    const servidor = await instalarSupabaseFalso(contexto, comDados());
+    const page = await contexto.newPage();
+    const erros = vigiarErros(page, { statusEsperados: [409] });
+    await entrar(page, CONTAS.operador);
+    const cadastro = structuredClone(servidor.banco.get('cadastro').conteudo);
+    const id = cadastro.nid;
+    servidor.alterarPorOutraPessoa('cadastro', { ...cadastro, nid: id + 1, stu: [...cadastro.stu, { ...cadastro.stu[0], id, nm: 'Aluno da colega' }] });
+    const enderecos = [];
+    page.on('framenavigated', f => { if (f === page.mainFrame()) enderecos.push(f.url()); });
+    await irPara(page, 'alu');
+    await page.locator('[data-act="adds"]').click();
+    await expect(page.locator('#aviso-sync-texto')).toHaveText(
+      'Outra pessoa alterou o cadastro enquanto você editava: a tela mostra a versão atual, e esta alteração não foi gravada: Aluno cadastrado: Novo aluno. Refaça o que ainda for preciso.');
+    await expect(page.locator('#det-alu')).toContainText('A inclusão do aluno novo não foi confirmada pelo servidor.');
+    await expect(page).toHaveURL(/#\/alu$/);
+    await expect(linhaDoAluno(page, id).locator('.lista-titulo')).toHaveText('Aluno da colega');
+    await expect(linhaDoAluno(page, id).locator('.lista-botao')).not.toHaveAttribute('aria-current', 'true');
+    expect(servidor.banco.get('cadastro').conteudo.stu.find(s => s.id === id).nm).toBe('Aluno da colega');
+    expect(await page.evaluate(() => location.hash)).not.toContain(String(id));
+    expect(enderecos.filter(u => u.includes(`#/alu/${id}`))).toEqual([]);
+    // O aluno da colega abre pelo endereço (o id da inclusão recusada não fica perdido para ele)
+    await page.locator('#btn-fechar-aviso').click();
+    await page.evaluate(i => { location.hash = `#/alu/${i}`; }, id);
+    await expect(page.locator('#det-alu-titulo')).toHaveText('Aluno da colega');
+    await expect(linhaDoAluno(page, id).locator('.lista-botao')).toHaveAttribute('aria-current', 'true');
+    await expect(page).toHaveURL(new RegExp(`#/alu/${id}$`));
+    // Refeito, o aluno novo entra com o id seguinte
+    await page.locator('[data-act="adds"]').click();
+    await expect(page).toHaveURL(new RegExp(`#/alu/${id + 1}$`));
+    await expect.poll(() => servidor.banco.get('cadastro').conteudo.stu.map(s => s.nm)).toContain('Novo aluno');
+    expect(erros).toEqual([]);
+    await contexto.close();
+  });
+
   // A entrada do histórico só vai para o servidor depois que a alteração foi gravada
   test('a alteração recusada (outra pessoa gravou antes) não entra no histórico: na tela, "não gravada", sem Reverter', async ({ browser }) => {
     const contexto = await novoContexto(browser);
@@ -125,11 +198,35 @@ test.describe('Modo compartilhado: gravação, conflitos e link da escala', () =
     const erros = vigiarErros(page);
     await entrar(page, CONTAS.operador);
     const versaoDoCadastro = servidor.banco.get('cadastro').versao;
-    await irPara(page, 'dem');
-    await page.locator('#dem [data-act="add-mis"]').first().click();
+    await irPara(page, 'proc');
+    await recomecarPelosPedidos(page);
     await expect.poll(() => servidor.gravacoes.filter(g => g.chave === `dia:${AMANHA}`).length).toBe(1);
     expect(servidor.banco.get('cadastro').versao).toBe(versaoDoCadastro);
     expect(servidor.dias.get(AMANHA).conteudo.pedidos).toBeTruthy();
+    expect(erros).toEqual([]);
+    await contexto.close();
+  });
+
+  // A reabertura fica registrada no dia (formato 30, d33), como a do "Reabrir" da Escala: quando e quem. A revisão cruzada do
+  // H (#113): "Limpar demanda" reabria a escala aprovada sem registrar, e o "Recomeçar pelos pedidos" também
+  test('"Recomeçar pelos pedidos" na escala aprovada grava a reabertura: quando e quem; o Histórico diz reaberta', async ({ browser }) => {
+    const contexto = await novoContexto(browser);
+    const servidor = await instalarSupabaseFalso(contexto, documentosAtuais(comExemplo(estadoSintetico()), AMANHA));
+    const page = await contexto.newPage();
+    const erros = vigiarErros(page);
+    await entrar(page, CONTAS.operador);
+    await abrirEscala(page);
+    await aprovar(page);
+    await expect.poll(() => servidor.dias.get(AMANHA).conteudo.aprovacao).toEqual({ em: '2026-11-10T15:00:00.000Z', por: 'Operador de Teste' });
+    expect(servidor.dias.get(AMANHA).conteudo.reabertura).toBeNull();
+
+    await irPara(page, 'proc');
+    await recomecarPelosPedidos(page);
+    await expect.poll(() => servidor.dias.get(AMANHA).conteudo.aprovacao).toBeNull();
+    expect(servidor.dias.get(AMANHA).conteudo.reabertura).toEqual({ em: '2026-11-10T15:00:00.000Z', por: 'Operador de Teste' });
+    await expect.poll(() => servidor.historico.at(-1)?.descricao).toMatch(/^Pedidos: escala recomeçada.* e escala reaberta$/);
+    await abrirHistorico(page);
+    await expect(page.locator('#audit-log-list .audit-item').first()).toContainText('e escala reaberta');
     expect(erros).toEqual([]);
     await contexto.close();
   });
@@ -146,12 +243,16 @@ test.describe('Modo compartilhado: gravação, conflitos e link da escala', () =
     await expect(page.locator('#aviso-dados-texto')).toHaveText(
       'Não foi possível ler as horas de voo dos instrutores: os limites do mês e do ano não estão sendo conferidos, e Aprovar escala fica desligado. ' +
       'Não foi possível ler os resultados das missões dos cursos: a próxima missão e o registro de resultados ficam desligados.');
-    await abrirEscala(page);
+    await irPara(page, 'apr');
     await expect(botaoAprovar(page)).toBeDisabled();
+    // O porquê fica à vista, ao lado do botão, e descreve-o
+    await expect(page.locator('#aprovacao-sem-horas')).toHaveText('As horas de voo dos instrutores não foram lidas: os limites do mês e do ano não foram conferidos.');
+    await expect(botaoAprovar(page)).toHaveAccessibleDescription(/As horas de voo dos instrutores não foram lidas/);
 
     await page.locator('#btn-tentar-dados').click();
     await expect(page.locator('#aviso-dados')).toBeHidden();
     await expect(botaoAprovar(page)).toBeEnabled();
+    await expect(page.locator('#aprovacao-sem-horas')).toBeHidden();
     expect(erros).toEqual([]);
     await contexto.close();
   });
@@ -223,8 +324,7 @@ test.describe('Modo compartilhado: gravação, conflitos e link da escala', () =
     await irPara(page, 'cur');
     await expect(page.locator('#cursos')).toContainText('Só o Administrador muda; aqui é consulta.');
     await expect(page.locator('#cursos [data-act="missao-nova"]')).toHaveCount(0);
-    await irPara(page, 'ins');
-    await page.locator('#s-ins [data-vista-ins="cadastro"]').click();
+    await abrirLimitesDaLei(page);
     await expect(page.locator('#limites-lei [data-limite="vooMesH"]')).toBeDisabled();
     await expect(page.locator('#limites-lei [data-limites-padrao]')).toBeDisabled();
     expect(erros).toEqual([]);
@@ -298,17 +398,23 @@ test.describe('Modo compartilhado: gravação, conflitos e link da escala', () =
     await exportar(pgOperador, 'csv');
     await expect.poll(() => servidor.dias.get(AMANHA).conteudo.resultado && servidor.dias.get(AMANHA).conteudo.resultado.data).toBe(AMANHA);
     const escalaOperador = await lerEscala(pgOperador);
-    await pgOperador.locator('#btn-share-link').click();
+    await irPara(pgOperador, 'apr');
+    await expect(botaoDoLink(pgOperador)).toHaveText('Copiar o link');
+    await botaoDoLink(pgOperador).click();
+    await expect(botaoDoLink(pgOperador)).toBeFocused();
     const link = await pgOperador.evaluate(() => navigator.clipboard.readText());
     expect(new URL(link).searchParams.get('data')).toBe(AMANHA);
     expect(link).not.toContain('share=');
+    // Só a data: a tela aberta (o fragmento) não vai no link
+    expect(pgOperador.url()).toContain('#/apr');
+    expect(new URL(link).hash).toBe('');
 
     const gestor = await novoContexto(browser);
     await servidor.instalar(gestor);
     const pgGestor = await gestor.newPage();
     const erros = vigiarErros(pgGestor);
     await entrar(pgGestor, CONTAS.gestor, { url: link });
-    await expect(campoDaData(pgGestor)).toHaveValue(AMANHA);
+    await expect(dataAberta(pgGestor)).toHaveAttribute('data-data', AMANHA);
     await irPara(pgGestor, 'esc');
     const escalaGestor = await lerEscala(pgGestor);
     expect(escalaGestor.linhas).toEqual(escalaOperador.linhas);
@@ -326,6 +432,6 @@ test.describe('Modo compartilhado: gravação, conflitos e link da escala', () =
     await expect(page.locator('#aviso-link-texto')).toHaveText(/^Este link antigo levava a escala no próprio endereço e não vale mais/);
     await expect(page.locator('body')).toHaveAttribute('data-role', 'operador');
     await irPara(page, 'alu');
-    await expect(page.locator('#alu .cd')).toHaveCount(0);
+    await expect(linhasDosAlunos(page)).toHaveCount(0);
   });
 });

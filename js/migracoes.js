@@ -9,8 +9,11 @@ import { HORARIOS_INICIAIS, minutoDaPreferencia, ajustarPreferencias } from './h
 import { disponibilidadeAtual } from './rules.js';
 import { LIMITES_DA_LEI } from './limites.js';
 import { cursosVazios } from './cursos.js';
+import { fechamentosDoWin } from './fechamentos.js';
+import { INICIOS_DOS_TEMPOS } from './tempos.js';
+import { faixasDoAw, awComoOAppLia } from './disponibilidade.js';
 
-export const ESQUEMA = 26;
+export const ESQUEMA = 31;
 // O formato dos cursos: o formato do cadastro a partir do qual os programas vivem nas tabelas próprias (antes dele, vale
 // o programa guardado no cadastro, que a conversão única traz para as tabelas). O 22 é o do instrutor escolhido e o 23,
 // o dos atributos da frota; um aumento é esta linha mais public.formato_dos_cursos() (a migração dos cursos), com o
@@ -37,6 +40,39 @@ function pedidoEmMinutos(pedido) {
 // Versão 5: simuladores com os nomes usados no aeroclube
 const SIMULADORES_RENOMEADOS = { 'SIM-MONO-1': 'SIM-MONO-A', 'SIM-MONO-2': 'SIM-MONO-C', 'SIM-MULTI-1': 'SIM-MLTE-E', 'SIM-MULTI-2': 'SIM-MLTE-D' };
 export const renomearSimulador = r => (Object.hasOwn(SIMULADORES_RENOMEADOS, r) ? SIMULADORES_RENOMEADOS[r] : r);
+
+// O pedido no formato 28 (J): sem os períodos do dia; o hN e a preferência de 0 a 8 de antes no horário da janela
+// O win gravado como a data aberta o lia antes do 28 (js/storage.js, normalizeAndMigrateState, antes de o motor ver o
+// estado): com outro tamanho, o dia todo aberto; nas nove posições, só false fecha a janela (null, 0 e o resto abrem)
+const winComoOAppLia = win => (win.length === INICIOS_DOS_TEMPOS.length ? win.map(v => v !== false) : INICIOS_DOS_TEMPOS.map(() => true));
+
+const PERIODOS_ANTIGOS = ['manha', 'tarde', 'noite'];
+const ULTIMA_JANELA = INICIOS_DOS_TEMPOS.length - 1;
+const janelaAntiga = p => Number.isInteger(p) && p >= 0 && p <= ULTIMA_JANELA;
+
+function pedidoDoFormato28(pedido) {
+  if (!pedido || typeof pedido !== 'object') return pedido;
+  const novo = { ...pedido };
+  for (const campo of ['p1', 'p2']) if (janelaAntiga(pedido[campo])) novo[campo] = INICIOS_DOS_TEMPOS[pedido[campo]];
+  if (PERIODOS_ANTIGOS.includes(pedido.jan)) {
+    delete novo.jan;
+    // A confirmação do 7º local vale para um horário exato (minutoConfirmado): sem ele, não confirma nada
+    delete novo.limiteConfirmado;
+  } else if (typeof pedido.jan === 'string') {
+    const janela = /^h(\d)$/.exec(pedido.jan);
+    if (janela && janelaAntiga(+janela[1])) novo.jan = `h${INICIOS_DOS_TEMPOS[+janela[1]]}`;
+  }
+  if (Array.isArray(pedido.extra)) novo.extra = pedido.extra.map(pedidoDoFormato28);
+  return novo;
+}
+
+// O instrutor do dia no formato 29 (C): ganha as faixas e as pausas do aw como a data aberta o lia; o aw fica (a cópia de
+// antes). O que já tem a lista das faixas fica com ela; o que não é objeto fica como está (a data aberta o lia como o dia
+// todo, e quem não tem faixas continua lido pelo aw)
+function instrutorDoFormato29(d) {
+  if (!d || typeof d !== 'object' || Array.isArray(d) || Array.isArray(d.faixas)) return d;
+  return { ...d, ...faixasDoAw(awComoOAppLia(d.aw)) };
+}
 
 const PASSOS = {
   5: {
@@ -221,6 +257,61 @@ const PASSOS = {
       frota: cadastro.frota.map(f => (f && typeof f === 'object' && f.habilitacaoPropria === true && f.exige === undefined && typeof f.reg === 'string'
         ? { ...f, exige: [habilitacaoDoAviao(f.reg.trim().toUpperCase())] } : f))
     } : cadastro),
+    dia: dia => dia
+  },
+  // Versão 27: as habilitações Endosso Solo (endosso_solo) e Voo de Navegação ≥ 150 NM (navegacao_150) nos instrutores, que
+  // a aba da versão anterior tiraria como desconhecidas ao gravar o cadastro, e a confirmação do 7º voo local no pedido do
+  // dia (limiteConfirmado, só true). Nada é convertido: ninguém recebe as habilitações novas (são marcadas em Instrutores)
+  27: {
+    cadastro: cadastro => cadastro,
+    dia: dia => dia
+  },
+  // Versão 28: as nove janelas de operação deixam de ser o que fecha uma data. O dia ganha "fechamentos" (os horários
+  // fechados, js/fechamentos.js), convertidos de "win" (que fica, como a cópia de antes, e só é lido onde "fechamentos"
+  // não existe); os pedidos perdem os períodos ("manha", "tarde", "noite": N13, o pedido passa a qualquer horário da lista,
+  // com as preferências) e o horário antigo "hN" (a janela N) vira o horário dela; a preferência de 0 a 8 também. O
+  // cadastro não muda: sem "horarios.ground", a Sala Ground usa os oito horários de hoje, e sem a chave dela em "av", fica
+  // disponível. O número novo faz a aba da versão anterior (que tiraria "fechamentos" ao gravar o dia) recusar a gravação
+  28: {
+    cadastro: cadastro => cadastro,
+    dia: dia => {
+      let novo = dia;
+      if (Array.isArray(dia.win) && !Array.isArray(dia.fechamentos)) novo = { ...novo, fechamentos: fechamentosDoWin(winComoOAppLia(dia.win)) };
+      if (dia.pedidos && typeof dia.pedidos === 'object') {
+        novo = { ...novo, pedidos: Array.isArray(dia.pedidos) ? dia.pedidos.map(pedidoDoFormato28)
+          : Object.fromEntries(Object.entries(dia.pedidos).map(([id, p]) => [id, pedidoDoFormato28(p)])) };
+      }
+      return novo;
+    }
+  },
+  // Versão 29 (C): a disponibilidade de cada instrutor na data deixa de ser os nove tempos de antes (aw) e passa a ser as
+  // faixas, { de, ate } em minutos, e as pausas entre elas (js/disponibilidade.js): cada sequência de tempos marcados vira
+  // uma faixa e cada intervalo entre duas sequências, uma pausa (o almoço guardado continua almoço). O aw fica, como a
+  // cópia de antes, e só é lido onde não há faixas (a regra, a do início desde o commit "regra" do C: a missão começa
+  // dentro de uma faixa e não toca uma pausa, js/disponibilidade.js). O cadastro não muda. O número novo faz a aba da
+  // versão anterior (que tiraria as faixas ao gravar o dia) recusar
+  29: {
+    cadastro: cadastro => cadastro,
+    dia: dia => {
+      if (!dia.ins || typeof dia.ins !== 'object') return dia;
+      return { ...dia, ins: Array.isArray(dia.ins) ? dia.ins.map(instrutorDoFormato29)
+        : Object.fromEntries(Object.entries(dia.ins).map(([id, d]) => [id, instrutorDoFormato29(d)])) };
+    }
+  },
+  // Versão 30 (E, depois da junção com o D3): nada é convertido. O número faz a aba da versão anterior, que tiraria ao
+  // gravar o que ela não conhece, recusar a gravação: a marca da missão do curso dada pelo programa nos pedidos
+  // (etapaDoPrograma, só true), os dois horários exatos do pedido (jan h<m1>|h<m2>, a 2ª preferência, U1: a aba de antes
+  // guarda um minuto só), as chaves do dia exportacoes ({}) e reabertura (null), que o H escreve, e os ids que saem de
+  // importadas a partir do G2
+  30: {
+    cadastro: cadastro => cadastro,
+    dia: dia => dia
+  },
+  // Versão 31 (L): nada é convertido. O número faz a aba da versão anterior recusar a gravação do cadastro, que tiraria as
+  // limitações do aluno (stu[].limitacoes: os tipos de recurso e os horários, js/limitacoes.js): o separar dela só conhece
+  // bl, voaCom e kg, que ficam onde estão
+  31: {
+    cadastro: cadastro => cadastro,
     dia: dia => dia
   }
 };

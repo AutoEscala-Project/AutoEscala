@@ -2,12 +2,13 @@
 // acpm4_cursos). O Administrador inclui, muda, reordena e tira missões; os outros perfis só consultam. Cada alteração
 // grava o curso inteiro (não o cadastro nem o dia) e não entra no histórico da data. Cada aluno tem o curso dele, em
 // Alunos.
-import { test, comProgresso, expect, abrir, irPara, confirmar, abrirEscala, prepararContexto, vigiarErros, preencherLogin, AMANHA, URL_APP, entrar as entrarNoApp, abrirHistorico, appPronto, caixaVoa, diaSeguinte, rotuloDaData, alvosPequenos, larguraDaPagina, semNome } from './fixtures.js';
+import { test, comProgresso, expect, abrir, irPara, confirmar, abrirEscala, prepararContexto, vigiarErros, preencherLogin, AMANHA, URL_APP, entrar as entrarNoApp, abrirHistorico, appPronto, diaSeguinte, rotuloDaData, alvosPequenos, larguraDaPagina, semNome, campoDoAluno, textoDoProgresso, progressoNaLinha, abrirInstrutor, habilitacaoDoInstrutor, caixaDe } from './fixtures.js';
 import { criarSupabaseFalso, documentosAtuais, documentosFase3, CONTAS } from './supabase-falso.js';
 import { aluno, cenario, instrutor, missaoExtra } from '../helpers/montar.js';
 import { IDS } from '../helpers/casos-do-programa.js';
 import { cursosIniciais, gravarCurso } from '../../js/programa.js';
 import { ApiClient } from '../../js/storage.js';
+import { abrirRestricoes, restricoesDoPedido, fecharRestricoes, proximaDoPrograma, usarADoPrograma } from './telas/restricoes.js';
 
 const dia = (extra = {}) => ({ ...cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, {}, { curso: 'PP' }), aluno(1001)] }), ...extra });
 const PROGRAMA = { PP: [{ id: 'PP-01', nome: 'Familiarização', mis: 'Voo Local', eq: 'C152', nb: 1 }, { id: 'PP-02', nome: 'Navegação', mis: 'Navegação', eq: 'C152', nb: 2 }], PC: [], INVA: [] };
@@ -80,6 +81,106 @@ test.describe('Cursos', () => {
     await expect(linhas(page, 'PP').nth(0).locator('[data-cf="nb"]')).toHaveValue('2');
   });
 
+  // F1d, "missão do curso" (regra a): a missão exige do INVA as habilitações marcadas em "Habilitações que o INVA precisa"
+  // (os grupos do painel "Editar habilitações"). Marcar uma que nenhum INVA ativo tem não é impedido: o aviso diz o que
+  // acontece com os voos, e a linha da missão continua dizendo até um INVA ter
+  test('a missão exige do INVA as habilitações marcadas; sem nenhum INVA ativo com ela, o aviso fica na linha', async ({ page }) => {
+    await abrir(page, { estado: dia({ cursos: PROGRAMA }) });
+    await irPara(page, 'cur');
+    const pp01 = () => linhas(page, 'PP').nth(0);
+    const caixa = () => pp01().locator('details.exige');
+    await expect(caixa().locator('summary')).toHaveText('Habilitações que o INVA precisa: nenhuma além da missão e do recurso');
+    await expect(pp01().locator('[data-aviso-exige]')).toHaveCount(0);
+    await caixa().locator('summary').click();
+    await expect(caixa().locator('legend')).toHaveText(['Ground e simulador', 'Voo', 'Aviões', 'Checador: curso', 'Checador: motor', 'Checador: regras']);
+    await expect(caixa().locator('input[data-cf="exige"]:checked')).toHaveCount(0);
+    await caixa().getByRole('checkbox', { name: 'PP-01 exige Endosso Solo' }).check();
+    await expect(page.locator('#toast-box')).toContainText('Nenhum INVA ativo tem Endosso Solo: os voos de PP-01 ficam fora da escala até um INVA ter (marque em INVAs › Habilitações).');
+    await expect(pp01().locator('[data-aviso-exige]')).toHaveText('Nenhum INVA ativo tem Endosso Solo: os voos ficam fora da escala.');
+    await expect(caixa().locator('summary')).toHaveText('Habilitações que o INVA precisa: Endosso Solo');
+    await expect(caixa()).toHaveAttribute('open', '');
+    await expect(caixa().getByRole('checkbox', { name: 'PP-01 exige Endosso Solo' })).toBeChecked();
+    await caixa().getByRole('checkbox', { name: 'PP-01 exige Voo de Navegação ≥ 150 NM' }).check();
+    await expect(pp01().locator('[data-aviso-exige]')).toHaveText('Nenhum INVA ativo tem Voo de Navegação ≥ 150 NM e Endosso Solo: os voos ficam fora da escala.');
+    const exigidas = async () => (await programaGuardado(page)).cursos.find(c => c.sigla === 'PP').missoes.map(m => [m.codigo, m.exige]);
+    await expect.poll(exigidas).toEqual([['PP-01', ['navegacao_150', 'endosso_solo']], ['PP-02', []]]);
+    await expect.poll(async () => (await programaGuardado(page)).alteracoes.map(a => a.descricao).slice(-2)).toEqual([
+      'PP: PP-01 exige do INVA Endosso Solo', 'PP: PP-01 exige do INVA Voo de Navegação ≥ 150 NM e Endosso Solo'
+    ]);
+    // O INVA que passa a ter as duas tira o aviso da linha (inativo, ele não conta: os dois testes do INVA inativo e ativo)
+    await abrirInstrutor(page, 1);
+    await habilitacaoDoInstrutor(page, 'endosso_solo').check();
+    await habilitacaoDoInstrutor(page, 'navegacao_150').check();
+    await irPara(page, 'cur');
+    await expect(pp01().locator('[data-aviso-exige]')).toHaveCount(0);
+    // Desmarcar as duas volta ao de antes
+    await caixa().getByRole('checkbox', { name: 'PP-01 exige Endosso Solo' }).uncheck();
+    await caixa().getByRole('checkbox', { name: 'PP-01 exige Voo de Navegação ≥ 150 NM' }).uncheck();
+    await expect.poll(exigidas).toEqual([['PP-01', []], ['PP-02', []]]);
+    await expect.poll(async () => (await programaGuardado(page)).alteracoes.at(-1).descricao).toBe('PP: PP-01 não exige mais habilitação do INVA além da missão e do recurso');
+    await expect(caixa().locator('summary')).toHaveText('Habilitações que o INVA precisa: nenhuma além da missão e do recurso');
+  });
+
+  // O servidor guarda até 10 habilitações por missão: a 11ª marcada é recusada com o motivo, e as 10 ficam
+  test('a missão exige do INVA até 10 habilitações: a 11ª marcada é recusada com o motivo', async ({ page }) => {
+    await abrir(page, { estado: dia({ cursos: PROGRAMA }) });
+    await irPara(page, 'cur');
+    const caixa = () => linhas(page, 'PP').nth(0).locator('details.exige');
+    await caixa().locator('summary').click();
+    const dez = ['grounds', 'ground_pa34', 'sim_mono', 'sim_multi', 'tgl', 'local', 'navegacao', 'navegacao_150', 'solo', 'endosso_solo'];
+    for (const h of dez) await caixa().locator(`input[data-cf="exige"][value="${h}"]`).check();
+    const exigidas = async () => (await programaGuardado(page)).cursos.find(c => c.sigla === 'PP').missoes[0].exige.length;
+    await expect.poll(exigidas).toBe(10);
+    await caixa().locator('input[data-cf="exige"][value="parafuso"]').click();
+    await expect(page.locator('#toast-box')).toContainText('A missão PP-01 exige do INVA no máximo 10 habilitações além da missão e do recurso: desmarque uma antes de marcar outra.');
+    await expect(caixa().locator('input[data-cf="exige"][value="parafuso"]')).not.toBeChecked();
+    await expect(caixa().locator('input[data-cf="exige"]:checked')).toHaveCount(10);
+    expect(await exigidas()).toBe(10);
+  });
+
+  // "Nenhum INVA ativo": o INVA inativo no cadastro que tem a habilitação não conta (regra a)
+  for (const [nome, inativo] of [['o INVA inativo com a habilitação não tira o aviso da linha', true], ['o INVA ativo com a habilitação tira o aviso da linha', false]]) {
+    test(nome, async ({ page }) => {
+      const { cursos } = gravarCurso({ cursos: cursosIniciais() }, {
+        sigla: 'PP', versaoLida: 1, descricao: 'PP: programa', conteudo: {
+          nome: 'Piloto Privado', ativo: true, fases: [{ id: IDS.f1, nome: 'Fase 1' }],
+          missoes: [{ id: IDS.m1, fase: IDS.f1, codigo: 'SOLO-01', nome: 'Solo', mis: 'Voo Solo', eq: 'C152', nb: 1, exige: ['endosso_solo'] }]
+        }
+      });
+      const comEndosso = { ...instrutor(2, 9), hab: [...instrutor(2, 9).hab, 'endosso_solo'], ...(inativo ? { inativo: true } : {}) };
+      const { documentos: { cadastro }, dias } = documentosAtuais({ ...dia(), ins: [instrutor(1, 9), comEndosso] }, AMANHA);
+      await page.addInitScript(json => {
+        if (localStorage.getItem('acpm4_cadastro')) return;
+        for (const [chave, valor] of Object.entries(JSON.parse(json))) localStorage.setItem(chave, JSON.stringify(valor));
+      }, JSON.stringify({ acpm4_cadastro: cadastro, [`acpm4_dia_${AMANHA}`]: dias[AMANHA], acpm4_cursos: { cursos, alteracoes: [] } }));
+      await page.goto('./');
+      await appPronto(page);
+      await irPara(page, 'cur');
+      const aviso = linhas(page, 'PP').nth(0).locator('[data-aviso-exige]');
+      await expect(linhas(page, 'PP')).toHaveCount(1);
+      if (inativo) await expect(aviso).toHaveText('Nenhum INVA ativo tem Endosso Solo: os voos ficam fora da escala.');
+      else await expect(aviso).toHaveCount(0);
+    });
+  }
+
+  test('para quem só consulta, o que a missão exige do INVA é uma etiqueta, com o aviso', async ({ page }) => {
+    const { cursos } = gravarCurso({ cursos: cursosIniciais() }, {
+      sigla: 'PP', versaoLida: 1, descricao: 'PP: programa', conteudo: {
+        nome: 'Piloto Privado', ativo: true, fases: [{ id: IDS.f1, nome: 'Fase 1' }],
+        missoes: [{ id: IDS.m1, fase: IDS.f1, codigo: 'SOLO-01', nome: 'Solo', mis: 'Voo Solo', eq: 'C152', nb: 1, exige: ['endosso_solo'] }]
+      }
+    });
+    const { documentos: { cadastro }, dias } = documentosAtuais(dia(), AMANHA);
+    await page.addInitScript(json => {
+      if (localStorage.getItem('acpm4_cadastro')) return;
+      for (const [chave, valor] of Object.entries(JSON.parse(json))) localStorage.setItem(chave, JSON.stringify(valor));
+    }, JSON.stringify({ acpm4_cadastro: cadastro, [`acpm4_dia_${AMANHA}`]: dias[AMANHA], acpm4_cursos: { cursos, alteracoes: [] } }));
+    await page.goto('./?role=gestor');
+    await appPronto(page);
+    await irPara(page, 'cur');
+    await expect(linhas(page, 'PP').nth(0).locator('td.c-marcas')).toHaveText('INVA: Endosso SoloNenhum INVA ativo tem Endosso Solo: os voos ficam fora da escala.');
+  });
+
   // O programa do cadastro (o de antes do formato dos cursos) vai para os cursos na primeira abertura, uma vez só, e o
   // cadastro fica com a cópia
   test('na primeira abertura, o programa guardado no cadastro vai para os cursos deste navegador', async ({ page }) => {
@@ -134,11 +235,11 @@ test.describe('Cursos', () => {
   test('cada aluno tem o curso dele, na lista de alunos', async ({ page }) => {
     await abrir(page, { estado: dia() });
     await irPara(page, 'alu');
-    await expect(page.locator('#alu tr[data-id="1000"] [data-f="curso"]')).toHaveValue('PP');
-    await page.locator('#alu tr[data-id="1001"] [data-f="curso"]').selectOption('INVA');
+    await expect((await campoDoAluno(page, 1000, 'curso'))).toHaveValue('PP');
+    await (await campoDoAluno(page, 1001, 'curso')).selectOption('INVA');
     await page.reload();
     await irPara(page, 'alu');
-    await expect(page.locator('#alu tr[data-id="1001"] [data-f="curso"]')).toHaveValue('INVA');
+    await expect((await campoDoAluno(page, 1001, 'curso'))).toHaveValue('INVA');
   });
 
   test('no Gestor, o programa (em texto) e o curso dos alunos só aparecem', async ({ page }) => {
@@ -150,7 +251,9 @@ test.describe('Cursos', () => {
     await expect(curso(page, 'PP').getByRole('button', { name: '+ Missão' })).toBeHidden();
     await expect(page.locator('#cursos')).toContainText('Só o Administrador muda; aqui é consulta.');
     await irPara(page, 'alu');
-    await expect(page.locator('#alu tr[data-id="1000"] [data-f="curso"]')).toBeDisabled();
+    // O curso, em texto (quem só consulta não tem o campo)
+    await expect((await campoDoAluno(page, 1000, 'curso'))).toHaveCount(0);
+    await expect(page.locator('#det-alu [data-campo="curso"] .det-valor')).toHaveText('PP · Piloto Privado');
   });
 
   // Neste navegador, o perfil muda pelo topo: a aba Cursos aberta mostra ou tira na hora os controles de quem muda
@@ -169,27 +272,30 @@ test.describe('Cursos', () => {
   });
 });
 
-// A missão do curso no dia: a Demanda sugere a próxima missão do programa ("Usar" põe a missão, o recurso e
-// as horas); na escala, o código fica com o aluno e o operador registra o resultado; aprovada, ela conta no progresso
+// A missão do curso no dia: as restrições do voo (no Processamento) sugerem a próxima missão do programa ("Usar" põe a
+// missão, o recurso e as horas); na escala, o código fica com o aluno e o operador registra o resultado; aprovada, ela conta no progresso
 // e a próxima passa a ser a seguinte
 test.describe('Cursos no dia', () => {
-  const dia = () => ({ ...cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, { fly: false, p1: 500, p2: -1 }, { curso: 'PP' }), aluno(1001, { fly: false })] }), cursos: PROGRAMA });
+  // Os dois voam, sem a missão do curso (G2: só o voo do dia tem as restrições, no Processamento)
+  const dia = () => ({ ...cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, { p1: 500, p2: -1 }, { curso: 'PP' }), aluno(1001, { p1: 610, p2: -1 })] }), cursos: PROGRAMA });
   const naDemanda = async page => {
-    await irPara(page, 'dem');
-    await page.locator('#onlyfly').uncheck();
-    return page.locator('#dem tr[data-id="1000"][data-mid="0"]');
+    await irPara(page, 'proc');
+    return page.locator('#proc > li.lista-linha[data-proc="1000_0_1"]');
   };
   const vooNaEscala = page => page.locator('#out tbody tr:not(.win)', { hasText: 'Aluno 1000' });
 
   comProgresso('Usar a próxima missão; registrar o resultado na escala; o progresso e a próxima avançam; o resultado fica gravado', async ({ page }) => {
     await abrir(page, { estado: dia() });
     const linha = await naDemanda(page);
-    await expect(linha.locator('[data-act="usar-proxima"]')).toHaveText('Próxima: PP-01 · Usar');
-    await expect(page.locator('#dem tr[data-id="1001"] [data-act="usar-proxima"]')).toHaveCount(0);
-    await linha.locator('[data-act="usar-proxima"]').click();
-    await expect(caixaVoa(linha)).toBeChecked();
+    // A próxima missão e "Usar a do programa", nas restrições do pedido (G1)
+    await abrirRestricoes(page, 1001);
+    await expect(usarADoPrograma(page, 1001)).toHaveCount(0);
+    await expect(await proximaDoPrograma(page, 1000)).toHaveText('Próxima do programa: PP-01');
+    await usarADoPrograma(page, 1000).click();
+    await expect(linha).toHaveCount(1);
     await expect(linha.locator('.etapa')).toHaveText('PP-01');
-    await expect(linha.locator('[data-act="usar-proxima"]')).toHaveCount(0);
+    await expect(usarADoPrograma(page, 1000)).toHaveCount(0);
+    await fecharRestricoes(page);
 
     await abrirEscala(page);
     await expect(vooNaEscala(page).locator('.c-status .etapa')).toHaveText('PP-01');
@@ -199,7 +305,7 @@ test.describe('Cursos no dia', () => {
     await page.keyboard.press('Escape');
 
     await irPara(page, 'alu');
-    await expect(page.locator('#alu tr[data-id="1000"] .progresso')).toHaveText('1/2 · próxima PP-02');
+    await expect.poll(() => textoDoProgresso(page, 1000)).toBe('1/2 · próxima PP-02');
     // Com um resultado, o código da missão fica travado (os resultados guardam o código; o nome muda), já na tela que
     // registrou e, depois de recarregar, pelo programa lido
     const travado = async () => {
@@ -218,13 +324,16 @@ test.describe('Cursos no dia', () => {
     await travado();
   });
 
-  comProgresso('mudar a missão à mão tira o código do curso', async ({ page }) => {
+  // (A missão da linha da Demanda saiu no G2: o tipo de recurso mudado nas restrições é a mudança à mão)
+  comProgresso('mudar o tipo de recurso à mão tira o código do curso', async ({ page }) => {
     await abrir(page, { estado: dia() });
     const linha = await naDemanda(page);
-    await linha.locator('[data-act="usar-proxima"]').click();
-    await linha.locator('[data-f="mis"]').selectOption('Navegação');
+    await abrirRestricoes(page, 1000);
+    await usarADoPrograma(page, 1000).click();
+    await expect(linha.locator('.etapa')).toHaveText('PP-01');
+    await restricoesDoPedido(page, 1000).locator('[data-f="eq"]').selectOption('C172');
     await expect(linha.locator('.etapa')).toHaveCount(0);
-    await expect(linha.locator('[data-act="usar-proxima"]')).toHaveText('Próxima: PP-01 · Usar');
+    await expect(restricoesDoPedido(page, 1000).locator('.restricao-proxima')).toHaveText('Próxima do programa: PP-01');
   });
 
   comProgresso('no Gestor, o código e o resultado só aparecem', async ({ page }) => {
@@ -269,7 +378,7 @@ test.describe('Cursos no servidor (modo compartilhado)', () => {
     await abrirEscala(gestor.page);
     await expect(voo(gestor.page).locator('.res-aprovado')).toHaveText('Aprovado');
     await irPara(gestor.page, 'alu');
-    await expect(gestor.page.locator('#alu tr[data-id="1000"] .progresso')).toHaveText('1/2 · próxima PP-02');
+    await expect.poll(() => textoDoProgresso(gestor.page, 1000)).toBe('1/2 · próxima PP-02');
     expect(gestor.erros).toEqual([]);
     await gestor.contexto.close();
   });
@@ -301,7 +410,7 @@ test.describe('Cursos no servidor (modo compartilhado)', () => {
     const liberarResultado = servidor.segurar('/rpc/registrar_resultado');
     await operador.page.locator('#out tbody tr:not(.win)', { hasText: 'Aluno 1000' }).locator('[data-resultado]').selectOption('aprovado');
     const liberarDias = servidor.segurarLeiturasDeDias();
-    await diaSeguinte(operador.page);
+    await diaSeguinte(operador.page, { esperar: false });
     liberarResultado();
     await expect.poll(() => servidor.historico.filter(h => h.descricao.startsWith('Resultado de')).map(h => h.data)).toEqual([AMANHA]);
     liberarDias();
@@ -373,7 +482,7 @@ test.describe('Cursos no servidor (modo compartilhado)', () => {
       '[10/11 12:00] Operador de Teste · Programa trazido do cadastro (2 missões)'
     ]);
     await irPara(gestor.page, 'alu');
-    await expect(gestor.page.locator('#alu tr[data-id="1000"] .progresso')).toHaveText('0/2 · próxima PP-02');
+    await expect.poll(() => textoDoProgresso(gestor.page, 1000)).toBe('0/2 · próxima PP-02');
     expect(gestor.erros).toEqual([]);
     await gestor.contexto.close();
   });
@@ -518,10 +627,10 @@ test.describe('Cursos no servidor (modo compartilhado)', () => {
     await expect(admin.page.locator('#cursos')).toHaveText(semProgramas);
     await expect(admin.page.locator('#cursos [data-act="missao-nova"]')).toHaveCount(0);
     await irPara(admin.page, 'alu');
-    await expect(admin.page.locator('#alu tr[data-id="1000"] .progresso')).toHaveCount(0);
+    await expect(progressoNaLinha(admin.page, 1000)).toHaveCount(0);
     await admin.page.locator('#btn-tentar-dados').click();
     await expect(admin.page.locator('#aviso-dados')).toBeHidden();
-    await expect(admin.page.locator('#alu tr[data-id="1000"] .progresso')).toHaveText('0/2 · próxima PP-01');
+    await expect.poll(() => textoDoProgresso(admin.page, 1000)).toBe('0/2 · próxima PP-01');
     await irPara(admin.page, 'cur');
     await expect(linhas(admin.page, 'PP')).toHaveCount(2);
     // Um curso de cada vez: o PP, com o "+ Missão" da fase dele
@@ -556,7 +665,7 @@ test.describe('Cursos no servidor (modo compartilhado)', () => {
     await tentar.click();
     await expect(gestor.page.locator('#aviso-dados')).toBeHidden();
     await irPara(gestor.page, 'alu');
-    await expect(gestor.page.locator('#alu tr[data-id="1000"] .progresso')).toHaveText('0/2 · próxima PP-01');
+    await expect.poll(() => textoDoProgresso(gestor.page, 1000)).toBe('0/2 · próxima PP-01');
     await irPara(gestor.page, 'cur');
     await expect(linhas(gestor.page, 'PP')).toHaveCount(2);
     expect(servidor.gravacoes).toHaveLength(gravacoes);
@@ -573,21 +682,21 @@ test.describe('Cursos no servidor (modo compartilhado)', () => {
     const operador = await entrar(browser, servidor, CONTAS.operador, { statusEsperados: [503] });
     await expect(operador.page.locator('#aviso-dados')).toBeVisible();
     await irPara(operador.page, 'alu');
-    const opcoes = id => operador.page.locator(`#alu tr[data-id="${id}"] [data-f="curso"] option`);
+    const opcoes = async id => (await campoDoAluno(operador.page, id, 'curso')).locator('option');
     const tres = ['PP · Piloto Privado', 'PC · Piloto Comercial', 'INVA · Instrutor de Voo'];
-    await expect(opcoes(1000)).toHaveText(['—', ...tres]);
-    await expect(operador.page.locator('#alu tr[data-id="1000"] [data-f="curso"]')).toHaveValue('PP');
-    await expect(opcoes(1001)).toHaveText(['—', ...tres]);
-    await expect(opcoes(1002)).toHaveText(['—', ...tres, 'MLTE']);
-    await expect(operador.page.locator('#alu tr[data-id="1002"] [data-f="curso"]')).toHaveValue('MLTE');
+    await expect(await opcoes(1000)).toHaveText(['—', ...tres]);
+    await expect((await campoDoAluno(operador.page, 1000, 'curso'))).toHaveValue('PP');
+    await expect(await opcoes(1001)).toHaveText(['—', ...tres]);
+    await expect(await opcoes(1002)).toHaveText(['—', ...tres, 'MLTE']);
+    await expect((await campoDoAluno(operador.page, 1002, 'curso'))).toHaveValue('MLTE');
     // A matrícula feita sem os programas vale
-    await operador.page.locator('#alu tr[data-id="1001"] [data-f="curso"]').selectOption('INVA');
+    await (await campoDoAluno(operador.page, 1001, 'curso')).selectOption('INVA');
     await expect(operador.page.locator('#audit-log-list')).toContainText('Curso de Aluno 1001: INVA');
     // Lidos os programas, a lista é a das tabelas dos cursos: o curso que não existe nelas é dito como tal
     await operador.page.locator('#btn-tentar-dados').click();
     await expect(operador.page.locator('#aviso-dados')).toBeHidden();
-    await expect(opcoes(1002)).toHaveText(['—', ...tres, 'MLTE (curso desconhecido)']);
-    await expect(operador.page.locator('#alu tr[data-id="1001"] [data-f="curso"]')).toHaveValue('INVA');
+    await expect(await opcoes(1002)).toHaveText(['—', ...tres, 'MLTE (curso desconhecido)']);
+    await expect((await campoDoAluno(operador.page, 1001, 'curso'))).toHaveValue('INVA');
     expect(operador.erros).toEqual([]);
     await operador.contexto.close();
   });
@@ -810,7 +919,8 @@ test.describe('Cursos: fases, módulos e quando voar', () => {
   const aprovadas = (aluno, codigos, primeiro) => codigos.map((missao, i) => ({
     id: primeiro + i, aluno, curso: 'PP', missao, resultado: 'aprovado', data: '2026-11-05', voo: null, registrado_em: '2026-11-05T12:00:00.000Z', registrado_por: 'Operador'
   }));
-  const alunos = () => cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, { fly: false }, { curso: 'PP' }), aluno(1001, { fly: false }, { curso: 'PP' })] });
+  // Os dois voam (G2: só o voo do dia tem as restrições, no Processamento)
+  const alunos = () => cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, { p1: 500, p2: -1 }, { curso: 'PP' }), aluno(1001, { p1: 610, p2: -1 }, { curso: 'PP' })] });
 
   async function abrirComPrograma(page, { conteudo, resultados = [], url = './', estado = alunos() }) {
     const { documentos: { cadastro }, dias } = documentosAtuais(estado, AMANHA);
@@ -823,11 +933,11 @@ test.describe('Cursos: fases, módulos e quando voar', () => {
     await appPronto(page);
   }
   const descricoesGuardadas = async page => (await programaGuardado(page)).alteracoes.map(a => a.descricao);
-  const proxima = (page, id) => page.locator(`#dem tr[data-id="${id}"][data-mid="0"] [data-act="usar-proxima"]`);
+  // A próxima missão do programa, nas restrições do pedido (G1)
+  const proxima = (page, id) => proximaDoPrograma(page, id);
   async function naDemanda(page) {
-    await irPara(page, 'dem');
-    await page.locator('#onlyfly').uncheck();
-  }
+    await irPara(page, 'proc');
+      }
 
   // As exceções do PP são dados do programa: o SPIN livre na Fase 5, a Fase 6 (impressa depois da 8) depois da Fase 4 e
   // a ADAPTAÇÃO dispensada. A próxima missão da Demanda (a primeira liberada, na ordem do programa) as segue
@@ -835,8 +945,9 @@ test.describe('Cursos: fases, módulos e quando voar', () => {
     const resultados = [...aprovadas(1000, ['TMA-05', 'PE-03', 'PE-04'], 1), ...aprovadas(1001, ['TMA-05', 'PE-03', 'PE-04', 'END-SOLO', 'NAV-SOLO-01'], 10)];
     await abrirComPrograma(page, { conteudo: CRONOGRAMA, resultados });
     await naDemanda(page);
-    await expect(proxima(page, 1000)).toHaveText('Próxima: ADAPT-C152 · Usar');
-    await expect(proxima(page, 1001)).toHaveText('Próxima: ADAPT-C152 · Usar');
+    await expect(await proxima(page, 1000)).toHaveText('Próxima do programa: ADAPT-C152');
+    await expect(await proxima(page, 1001)).toHaveText('Próxima do programa: ADAPT-C152');
+    await fecharRestricoes(page);
 
     await irPara(page, 'cur');
     const pp = curso(page, 'PP');
@@ -878,8 +989,9 @@ test.describe('Cursos: fases, módulos e quando voar', () => {
 
     // A ADAPTAÇÃO dispensada não é mais a próxima; quem fez as Fases 7 e 8 vai para o noturno
     await naDemanda(page);
-    await expect(proxima(page, 1000)).toHaveText('Próxima: END-SOLO · Usar');
-    await expect(proxima(page, 1001)).toHaveText('Próxima: NOT · Usar');
+    await expect(await proxima(page, 1000)).toHaveText('Próxima do programa: END-SOLO');
+    await expect(await proxima(page, 1001)).toHaveText('Próxima do programa: NOT');
+    await fecharRestricoes(page);
 
     await page.reload();
     await irPara(page, 'cur');
@@ -1032,7 +1144,7 @@ test.describe('Cursos: fases, módulos e quando voar', () => {
     await irPara(page, 'cur');
     const pp = curso(page, 'PP'), toast = page.locator('#toast-box');
     const codigo = id => pp.locator(`tr[data-missao="${id}"] [data-cf="codigo"]`);
-    const naDemanda = nomes => `Este código está na Demanda de amanhã (${nomes}): ele não muda enquanto um pedido o leva (o nome muda)`;
+    const naDemanda = nomes => `Este código está nos voos de amanhã (${nomes}): ele não muda enquanto um pedido o leva (o nome muda)`;
     // Travados, com o cadeado e o motivo: a PE-03 (o pedido da Maria, que está na escala) e a END-SOLO (o extra do João)
     for (const [id, nomes] of [[M.pe03, 'Maria'], [M.endSolo, 'João']]) {
       await expect(codigo(id)).toHaveAttribute('readonly', '');
@@ -1048,7 +1160,7 @@ test.describe('Cursos: fases, módulos e quando voar', () => {
     await codigo(M.pe03).evaluate(el => el.removeAttribute('readonly'));
     await codigo(M.pe03).fill('PE-3A');
     await codigo(M.pe03).press('Tab');
-    await expect(toast).toContainText('O código PE-03 está na Demanda de amanhã (Maria): ele não muda enquanto um pedido o leva (o nome muda).');
+    await expect(toast).toContainText('O código PE-03 está nos voos de amanhã (Maria): ele não muda enquanto um pedido o leva (o nome muda).');
     await expect(codigo(M.pe03)).toHaveValue('PE-03');
     await expect(codigo(M.pe03)).toHaveAttribute('readonly', '');
 
@@ -1066,7 +1178,7 @@ test.describe('Cursos: fases, módulos e quando voar', () => {
     await expect(nova).toHaveValue('PP-02');
     await nova.fill('TMA-06');
     await nova.press('Tab');
-    await expect(toast).toContainText('O código TMA-06 está na Demanda de amanhã (João): ele não vai para outra missão (o voo passaria para ela).');
+    await expect(toast).toContainText('O código TMA-06 está nos voos de amanhã (João): ele não vai para outra missão (o voo passaria para ela).');
     await expect(nova).toHaveValue('PP-02');
 
     // O código livre muda; a alteração diz o de antes
@@ -1117,7 +1229,7 @@ test.describe('Cursos: fases, módulos e quando voar', () => {
     // O nome de uma missão, e um clique no fim do nome de outra: o foco e o cursor ficam onde o clique os pôs
     await pp.locator(`tr[data-missao="${CT01}"] [data-cf="nome"]`).fill('Controle');
     const nomeDaIN01 = pp.locator(`tr[data-missao="${IN01}"] [data-cf="nome"]`);
-    const caixa = await nomeDaIN01.boundingBox();
+    const caixa = await caixaDe(nomeDaIN01);
     await page.mouse.click(caixa.x + caixa.width - 4, caixa.y + caixa.height / 2);
     await expect(nomeDaIN01).toBeFocused();
     await page.keyboard.type(' (revisão)');
@@ -1202,13 +1314,13 @@ test.describe('Cursos: cursos novos, encerrar, o cronograma do PP e o curso de c
   }
   const comPP = conteudo => gravarCurso({ cursos: cursosIniciais() }, { sigla: 'PP', versaoLida: 1, conteudo, descricao: 'PP: programa' }).cursos;
   const descricoes = async page => (await programaGuardado(page)).alteracoes.map(a => a.descricao);
-  const opcoesDoCurso = (page, id) => page.locator(`#alu tr[data-id="${id}"] [data-f="curso"] option`);
+  const opcoesDoCurso = async (page, id) => (await campoDoAluno(page, id, 'curso')).locator('option');
   // Os valores de uma lista de campos
   const valores = campos => campos.evaluateAll(els => els.map(e => e.value));
   const aprovada = (aluno, missao, id) => ({ id, aluno, curso: 'PP', missao, resultado: 'aprovado', data: '2026-11-05', voo: null, registrado_em: '2026-11-05T12:00:00.000Z', registrado_por: 'Operador' });
 
   comProgresso('um curso novo: a sigla e o nome conferidos no formulário; criado, ele vale em Alunos, e o resultado de um voo vai para ele', async ({ page }) => {
-    const estado = cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, {}, { curso: 'PP' }), aluno(1001, { fly: false, p1: 500, p2: -1 })] });
+    const estado = cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, {}, { curso: 'PP' }), aluno(1001, { p1: 610, p2: -1 })] });
     await abrirComCursos(page, { estado });
     await irPara(page, 'cur');
     const novo = page.locator('#cur-novo'), form = page.locator('#form-curso');
@@ -1258,14 +1370,13 @@ test.describe('Cursos: cursos novos, encerrar, o cronograma do PP e o curso de c
 
     // Em Alunos, o curso novo está na lista; com ele, a próxima missão, a escala e o resultado no MLTE
     await irPara(page, 'alu');
-    await expect(opcoesDoCurso(page, 1001)).toHaveText(['—', 'PP · Piloto Privado', 'PC · Piloto Comercial', 'INVA · Instrutor de Voo', 'MLTE · Multimotor']);
-    await page.locator('#alu tr[data-id="1001"] [data-f="curso"]').selectOption('MLTE');
+    await expect(await opcoesDoCurso(page, 1001)).toHaveText(['—', 'PP · Piloto Privado', 'PC · Piloto Comercial', 'INVA · Instrutor de Voo', 'MLTE · Multimotor']);
+    await (await campoDoAluno(page, 1001, 'curso')).selectOption('MLTE');
     await expect(page.locator('#audit-log-list')).toContainText('Curso de Aluno 1001: MLTE');
-    await irPara(page, 'dem');
-    await page.locator('#onlyfly').uncheck();
-    const usar = page.locator('#dem tr[data-id="1001"][data-mid="0"] [data-act="usar-proxima"]');
-    await expect(usar).toHaveText('Próxima: MLTE-01 · Usar');
-    await usar.click();
+    await irPara(page, 'proc');
+        await expect(await proximaDoPrograma(page, 1001)).toHaveText('Próxima do programa: MLTE-01');
+    await usarADoPrograma(page, 1001).click();
+    await fecharRestricoes(page);
     await abrirEscala(page);
     const voo = page.locator('#out tbody tr:not(.win)', { hasText: 'Aluno 1001' });
     await expect(voo.locator('.c-status .etapa')).toHaveText('MLTE-01');
@@ -1343,15 +1454,15 @@ test.describe('Cursos: cursos novos, encerrar, o cronograma do PP e o curso de c
 
     // Em Alunos: o PC não aparece para quem não está nele; quem está continua, com o curso marcado como encerrado
     await irPara(page, 'alu');
-    await expect(opcoesDoCurso(page, 1001)).toHaveText(['—', 'PP · Piloto Privado', 'INVA · Instrutor de Voo']);
-    await expect(opcoesDoCurso(page, 1000)).toHaveText(['—', 'PP · Piloto Privado', 'INVA · Instrutor de Voo', 'PC · Piloto Comercial (encerrado)']);
-    await expect(page.locator('#alu tr[data-id="1000"] [data-f="curso"]')).toHaveValue('PC');
+    await expect(await opcoesDoCurso(page, 1001)).toHaveText(['—', 'PP · Piloto Privado', 'INVA · Instrutor de Voo']);
+    await expect(await opcoesDoCurso(page, 1000)).toHaveText(['—', 'PP · Piloto Privado', 'INVA · Instrutor de Voo', 'PC · Piloto Comercial (encerrado)']);
+    await expect((await campoDoAluno(page, 1000, 'curso'))).toHaveValue('PC');
     // O curso que não existe nas tabelas dos cursos continua, dito como tal
-    await expect(opcoesDoCurso(page, 1002)).toHaveText(['—', 'PP · Piloto Privado', 'INVA · Instrutor de Voo', 'ZZ9 (curso desconhecido)']);
-    await expect(page.locator('#alu tr[data-id="1002"] [data-f="curso"]')).toHaveValue('ZZ9');
+    await expect(await opcoesDoCurso(page, 1002)).toHaveText(['—', 'PP · Piloto Privado', 'INVA · Instrutor de Voo', 'ZZ9 (curso desconhecido)']);
+    await expect((await campoDoAluno(page, 1002, 'curso'))).toHaveValue('ZZ9');
     // Quem sai do encerrado não volta para ele pela lista
-    await page.locator('#alu tr[data-id="1000"] [data-f="curso"]').selectOption('PP');
-    await expect(opcoesDoCurso(page, 1000)).toHaveText(['—', 'PP · Piloto Privado', 'INVA · Instrutor de Voo']);
+    await (await campoDoAluno(page, 1000, 'curso')).selectOption('PP');
+    await expect(await opcoesDoCurso(page, 1000)).toHaveText(['—', 'PP · Piloto Privado', 'INVA · Instrutor de Voo']);
 
     // Reativado (o encerrado escolhido no alto), ele volta às matrículas
     await irPara(page, 'cur');
@@ -1371,13 +1482,13 @@ test.describe('Cursos: cursos novos, encerrar, o cronograma do PP e o curso de c
     await nome.press('Enter');
     await expect(pc.locator('h3 small')).toHaveText('Piloto Comercial ACPM · 0 missões');
     await irPara(page, 'alu');
-    await expect(opcoesDoCurso(page, 1001)).toHaveText(['—', 'PP · Piloto Privado', 'PC · Piloto Comercial ACPM', 'INVA · Instrutor de Voo']);
+    await expect(await opcoesDoCurso(page, 1001)).toHaveText(['—', 'PP · Piloto Privado', 'PC · Piloto Comercial ACPM', 'INVA · Instrutor de Voo']);
     await expect.poll(() => descricoes(page)).toEqual(['PC encerrado', 'PC reativado', 'Curso PC renomeado: Piloto Comercial ACPM']);
     expect((await programaGuardado(page)).cursos.find(c => c.sigla === 'PC')).toMatchObject({ nome: 'Piloto Comercial ACPM', ativo: true, versao: 4 });
   });
 
   comProgresso('no PP vazio, "Usar o cronograma do PP": dois cliques, com o resumo; as 9 fases, com a Fase 6 depois da Fase 4 e o Noturno em trechos', async ({ page }) => {
-    const estado = cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, { fly: false }, { curso: 'PP' })] });
+    const estado = cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, {}, { curso: 'PP' })] });
     await abrirComCursos(page, { estado });
     await irPara(page, 'cur');
     const pp = curso(page, 'PP');
@@ -1403,9 +1514,9 @@ test.describe('Cursos: cursos novos, encerrar, o cronograma do PP e o curso de c
     await expect(f6.locator('details.requisitos summary')).toHaveText('Depois de: Fase 4');
     await expect.poll(() => valores(f6.locator('[data-cf="trecho"]'))).toEqual(['ida', 'noite', 'volta']);
     await expect.poll(() => descricoes(page)).toEqual(['PP: cronograma P.I PPA 001A aplicado (0 mantidas, 47 novas, 0 retiradas)']);
-    await irPara(page, 'dem');
-    await page.locator('#onlyfly').uncheck();
-    await expect(page.locator('#dem tr[data-id="1000"][data-mid="0"] [data-act="usar-proxima"]')).toHaveText('Próxima: IN-01 · Usar');
+    await irPara(page, 'proc');
+        await expect(await proximaDoPrograma(page, 1000)).toHaveText('Próxima do programa: IN-01');
+    await fecharRestricoes(page);
   });
 
   // O PP trazido do cadastro (uma fase só, "Programa"), com resultados na IN-01 e na PP-02: a IN-01 (código do cronograma)
@@ -1422,7 +1533,7 @@ test.describe('Cursos: cursos novos, encerrar, o cronograma do PP e o curso de c
     const estado = cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, { fly: false }, { curso: 'PP' })] });
     await abrirComCursos(page, { estado, cursos: comPP(plano), resultados: [aprovada(1000, 'IN-01', 1), aprovada(1000, 'PP-02', 2)] });
     await irPara(page, 'alu');
-    await expect(page.locator('#alu tr[data-id="1000"] .progresso')).toHaveText('2/3 · próxima TMA-05');
+    await expect.poll(() => textoDoProgresso(page, 1000)).toBe('2/3 · próxima TMA-05');
     await irPara(page, 'cur');
     const pp = curso(page, 'PP');
     await confirmar(page, '#cursos .curso[data-curso="PP"] [data-act="curso-modelo"]');
@@ -1442,7 +1553,7 @@ test.describe('Cursos: cursos novos, encerrar, o cronograma do PP e o curso de c
       .toEqual([['IN-01', false], ['PP-02', true], ['TMA-05', false]]);
     // O resultado da IN-01 continua contando; o da PP-02, fora do programa, não
     await irPara(page, 'alu');
-    await expect(page.locator('#alu tr[data-id="1000"] .progresso')).toHaveText('1/46 · Fase 1 · próxima IN-02');
+    await expect.poll(() => textoDoProgresso(page, 1000)).toBe('1/46 · Fase 1 · próxima IN-02');
   });
 
   // O trecho do Noturno de cada missão Noturno: o Noturno desmanchado é recusado com o motivo (a tela volta a mostrar como
@@ -1455,7 +1566,7 @@ test.describe('Cursos: cursos novos, encerrar, o cronograma do PP e o curso de c
       fases: [{ id: F4, nome: 'Fase 4 – Manobras' }, { id: F6, nome: 'Fase 6 – Voo Noturno' }],
       missoes: [{ id: TMA05, fase: F4, codigo: 'TMA-05', nome: 'TMA-05', mis: 'Voo Local', eq: 'C152', nb: 1 }, noturno(TSL01, 'TSL-01'), noturno(NOT, 'NOT', 3), noturno(TSL02, 'TSL-02')]
     };
-    const estado = cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, { fly: false }, { curso: 'PP' })] });
+    const estado = cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, {}, { curso: 'PP' })] });
     await abrirComCursos(page, { estado, cursos: comPP(plano), resultados: [aprovada(1000, 'TMA-05', 1)] });
     await irPara(page, 'cur');
     const pp = curso(page, 'PP'), trecho = id => pp.locator(`tr[data-missao="${id}"] [data-cf="trecho"]`);
@@ -1480,9 +1591,9 @@ test.describe('Cursos: cursos novos, encerrar, o cronograma do PP e o curso de c
     await expect(trecho(NOT)).toHaveValue('noite');
     await expect.poll(() => descricoes(page)).toEqual(['PP: NOT é a noite do Noturno', 'PP: TSL-01 é a ida do Noturno', 'PP: TSL-02 é a volta do Noturno']);
     // A próxima missão: o Noturno, pela noite, com os translados
-    await irPara(page, 'dem');
-    await page.locator('#onlyfly').uncheck();
-    await expect(page.locator('#dem tr[data-id="1000"][data-mid="0"] [data-act="usar-proxima"]')).toHaveText('Próxima: NOT (com TSL-01 e TSL-02) · Usar');
+    await irPara(page, 'proc');
+        await expect(await proximaDoPrograma(page, 1000)).toHaveText('Próxima do programa: NOT (com TSL-01 e TSL-02)');
+    await fecharRestricoes(page);
     // Quem só consulta lê o trecho no tipo de missão
     await page.locator('#role-sel').selectOption('gestor');
     await irPara(page, 'cur');
@@ -1785,7 +1896,8 @@ test.describe('Celular', () => {
     await irPara(page, 'cur');
     await expect(page.locator('#cursos .curso[data-curso="PP"] tr[data-i]')).toHaveCount(3);
     for (const resumo of await page.locator('#cursos .curso[data-curso="PP"] summary').all()) await resumo.click();
-    await expect(page.locator('#cursos .curso[data-curso="PP"] details[open]')).toHaveCount(5);
+    // Com "Habilitações que o INVA precisa" de cada uma das 3 missões (F1d)
+    await expect(page.locator('#cursos .curso[data-curso="PP"] details[open]')).toHaveCount(8);
     expect(await larguraDaPagina(page)).toBeLessThanOrEqual(390);
     expect(await alvosPequenos(page)).toEqual([]);
     // Os cursos pela sigla e as fases do índice pelo nome curto; as fases recolhidas, também para quem só consulta, e

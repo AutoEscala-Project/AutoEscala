@@ -11,7 +11,7 @@ dialog.dlg .motivos legend { padding: 0 4px; font-weight: 600; }
 dialog.dlg .campo { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; font-weight: 600; }
 dialog.dlg .campo[hidden] { display: none; }
 dialog.dlg .campo small { font-weight: 400; }
-dialog.dlg .dlg-acoes, .form-dados .dlg-acoes { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+dialog.dlg .dlg-acoes { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 /* Configurar painel (js/views/config-do-painel.js): o quadro com que o painel abre e as colunas, numeradas na ordem do
    painel, cada uma com ↑ e ↓; rola por dentro quando não cabe na altura */
 dialog.dlg-painel { width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; }
@@ -56,6 +56,8 @@ dialog.dlg-agendar select { max-width: 100%; }
 /* As alternativas (os chips) e a prévia do que muda na escala */
 .agd-chips { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px; }
 .agd-chips .btn { padding: 2px 10px; border: 1px solid var(--ln2); border-radius: 14px; font-size: 13.5px; }
+/* Compacto dentro do item, fora do toque (no celular e no toque, os 44 px de sempre) */
+@media (min-width: 641px) and (pointer: fine) { .agd-chips .btn { min-height: var(--ctl-h-compacto); } }
 #agd-previa { margin: 6px 0 0; padding: 6px 10px; border: 1px solid var(--ln); border-radius: 6px; }
 #agd-previa summary { cursor: pointer; font-weight: 600; }
 #agd-previa summary:focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; border-radius: 3px; }

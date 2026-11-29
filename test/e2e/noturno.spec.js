@@ -2,27 +2,28 @@
 // seguinte, a volta de BH às 07:30 entra sozinha na escala, com o instrutor, o aluno e o avião livres só às 10:10, e o
 // repouso antes dela é um aviso. No programa do curso, o Noturno pode vir em trechos (a ida, a noite e a volta): é um voo
 // só, oferecido pela noite
-import { test, comProgresso, expect, abrir, irPara, abrirEscala, prepararContexto, vigiarErros, AMANHA, entrar, campoDaAgenda, diaSeguinte, rotuloDaData } from './fixtures.js';
+import { test, comProgresso, expect, abrir, irPara, abrirEscala, prepararContexto, vigiarErros, AMANHA, entrar, campoDaAgenda, diaSeguinte, diaAnterior, rotuloDaData, refazer, voarPeloPedido, textoDoProgresso,
+  editarPelaLista, salvarVoo, abrirHistorico, entradasDoHistorico, textosDaEscala } from './fixtures.js';
 import { criarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 import { cursosIniciais, gravarCurso } from '../../js/programa.js';
+import { abrirRestricoes, fecharRestricoes } from './telas/restricoes.js';
 
 const linha = (page, texto) => page.locator('#out tbody tr:not(.win)', { hasText: texto });
 const NOTURNO = { mis: 'Noturno', eq: 'C172', p1: 1050, p2: -1 };
 
 test.describe('Noturno de dois dias', () => {
-  test('a Demanda e a Agenda travam a duração do Noturno (4 h no dia e a volta no dia seguinte)', async ({ page }) => {
-    await abrir(page, { estado: cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000)] }) });
-    await irPara(page, 'dem');
-    await page.locator('#dem tr[data-k="d"][data-id="1000"] [data-f="mis"]').selectOption('Noturno');
-    const duracao = page.locator('#dem tr[data-k="d"][data-id="1000"] [data-f="nb"]');
+  test('as restrições do voo e a Agenda travam a duração do Noturno (4 h no dia e a volta no dia seguinte)', async ({ page }) => {
+    await abrir(page, { estado: cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, NOTURNO)] }) });
+    await irPara(page, 'proc');
+    // A duração, nas restrições do voo (G1; a missão é a do pedido, G2)
+    const duracao = (await abrirRestricoes(page, 1000)).locator('[data-f="nb"]');
     await expect(duracao).toBeDisabled();
     await expect(duracao.locator('option:checked')).toHaveText('4 h');
-    // Saindo do Noturno, a missão nova começa com a duração dela (não fica com as 4 h)
-    await page.locator('#dem tr[data-k="d"][data-id="1000"] [data-f="mis"]').selectOption('Voo Local');
-    await expect(page.locator('#dem tr[data-k="d"][data-id="1000"] [data-f="nb"]')).toHaveValue('1');
-    await page.locator('#dem tr[data-k="d"][data-id="1000"] [data-f="mis"]').selectOption('Noturno');
+    await fecharRestricoes(page);
     await irPara(page, 'age');
+    // A missão espera o aluno (F1c)
+    await campoDaAgenda(page, 'aluno').selectOption({ label: 'Aluno 1000' });
     await campoDaAgenda(page, 'missao').selectOption('Noturno');
     await expect(campoDaAgenda(page, 'recurso')).toHaveValue('C172');
     await expect(campoDaAgenda(page, 'horas')).toHaveValue('4');
@@ -39,6 +40,7 @@ test.describe('Noturno de dois dias', () => {
     await expect(noturno.locator('.c-missao')).toContainText('translado + 3 h em BH · volta amanhã às 07:30');
     // Uma alteração grava a escala do dia (o dia seguinte lê a escala gravada)
     await noturno.locator('select[data-f="fstatus"]').selectOption('Pendente');
+    await refazer(page);
 
     await diaSeguinte(page);
     await expect(rotuloDaData(page)).toContainText('12/11');
@@ -49,17 +51,96 @@ test.describe('Noturno de dois dias', () => {
     await expect(volta.locator('.fixo')).toHaveCount(1);
     // A volta não tem "Tirar da escala" nem a troca do instrutor (é o voo de ontem)
     await expect(volta.locator('[data-act="rm-fly"], [data-act="trocar-instrutor"]')).toHaveCount(0);
-    await expect(page.locator('#out details.avisos')).toContainText('9h00 de repouso entre o noturno de ontem (até 21:30) e o translado de volta (07:30)');
+    await expect(textosDaEscala(page, 'avisos').filter({ hasText: '9h00 de repouso entre o noturno de ontem (até 21:30) e o translado de volta (07:30)' })).toHaveCount(1);
 
-    // Um voo pedido às 08:20 com o mesmo instrutor vai para depois das 10:10
-    await irPara(page, 'dem');
-    await page.locator('#incluir-aluno').fill('Aluno 1001');
-    await page.locator('#incluir-aluno').press('Enter');
-    await page.locator('#dem tr[data-k="d"][data-id="1001"] [data-f="p1"]').selectOption({ label: '08:20' });
+    // Um voo pedido às 08:20 com o mesmo instrutor (o único) não voa às 08:20: o instrutor descansa até as 10:10 (G2: o
+    // pedido da Agenda é um horário exato, N14; o app não o move para depois)
+    await voarPeloPedido(page, { aluno: 'Aluno 1001', horario: '08:20' });
     await abrirEscala(page);
-    await expect(linha(page, 'Aluno 1001').locator('.c-hr')).not.toContainText('08:20');
-    const inicio = (await linha(page, 'Aluno 1001').locator('.c-hr').innerText()).slice(0, 5);
-    expect(inicio >= '10:10', `começou às ${inicio}`).toBe(true);
+    await expect(linha(page, 'Aluno 1001')).toHaveCount(0);
+    await expect(textosDaEscala(page, 'erros').filter({ hasText: 'Aluno 1001' })).toHaveCount(1);
+  });
+
+  // O Noturno no mesmo avião (2026-11-27): gravado, ele fica fixo no avião e com o INVA dele; o editor o leva para outro
+  // avião, a confirmação diz para onde vai a volta, e o dia seguinte, já gravado, é refeito e gravado com ela ao abrir
+  test('o editor leva o Noturno para outro avião: a confirmação diz a volta, e o dia seguinte gravado é refeito com ela', async ({ page }) => {
+    const erros = vigiarErros(page);
+    const guardado = data => page.evaluate(d => JSON.parse(localStorage.getItem(`acpm4_dia_${d}`)), data);
+    const volta = dia => (dia.resultado.out.find(o => o.trecho === 'volta') || {}).r;
+    const estado = cenario({ ins: [instrutor(1, 9), instrutor(2, 9)], stu: [aluno(1000, NOTURNO)] });
+    await abrir(page, { estado });
+    await abrirEscala(page);
+    // A data nova abre com o Noturno já fixo (o cadeado diz por quê), sem gravar nada
+    await expect(linha(page, 'Aluno 1000').locator('.fixo')).toHaveAttribute('aria-label', 'Voo fixo: Noturno, no mesmo avião da volta');
+    const aberto = await guardado(AMANHA);
+    expect([aberto.fixos, aberto.resultado]).toEqual([{}, null]);
+    // Uma alteração grava o dia do Noturno: o pino do Noturno vai junto
+    await linha(page, 'Aluno 1000').locator('select[data-f="fstatus"]').selectOption('Pendente');
+    await refazer(page);
+    const dia1 = await guardado(AMANHA);
+    const [fKey, pino] = Object.entries(dia1.fixos)[0];
+    expect([fKey, pino.noturno]).toEqual(['1000_0_1', true]);
+    await expect(linha(page, 'Aluno 1000').locator('.fixo')).toHaveAttribute('aria-label', 'Voo fixo: Noturno, no mesmo avião da volta');
+    const outro = pino.r === 'PP-ABP' ? 'PP-AJS' : 'PP-ABP';
+
+    // O dia seguinte, gravado (o status da volta), com a volta no avião do Noturno
+    await diaSeguinte(page);
+    await abrirEscala(page);
+    await expect(linha(page, 'Aluno 1000').locator('.c-hr')).toContainText('07:30–08:30');
+    await linha(page, 'Aluno 1000').locator('select[data-f="fstatus"]').selectOption('Pendente');
+    await refazer(page);
+    expect(volta(await guardado('2026-11-12'))).toBe(pino.r);
+
+    // De volta ao dia do Noturno: o editor leva o Noturno para o outro C172, e a confirmação diz para onde vai a volta
+    await diaAnterior(page);
+    await abrirEscala(page);
+    await editarPelaLista(page, '1000_0_1');
+    await page.locator('#voo-recurso').selectOption(outro);
+    await expect(page.locator('#voo-avisos')).toContainText(`A volta de 12/11 passa para o ${outro}.`);
+    await salvarVoo(page);
+    await expect(page.locator('#refazer-avisos')).toContainText(`A volta de 12/11 passa para o ${outro}.`);
+    await refazer(page);
+    const depois = await guardado(AMANHA);
+    expect(depois.fixos['1000_0_1']).toEqual({ ...pino, r: outro, agendado: true, noturno: true });
+    // A escala gravada do dia seguinte ainda tem a volta de antes: o aviso diz, até a data ser aberta
+    await expect(page.locator('#aviso-sync')).toBeVisible();
+    await expect(page.locator('#aviso-sync-texto')).toContainText('A escala gravada de 12/11 ainda tem a volta do Noturno de antes. Abra 12/11');
+
+    // O dia seguinte abre com a volta no avião novo e é gravado com ela (a entrada no Histórico diz o que mudou)
+    await diaSeguinte(page);
+    await abrirEscala(page);
+    await expect(linha(page, 'Aluno 1000').locator('.c-hr')).toContainText('07:30–08:30');
+    await expect(linha(page, 'Aluno 1000')).toContainText(outro);
+    await expect.poll(async () => volta(await guardado('2026-11-12'))).toBe(outro);
+    await expect(page.locator('#aviso-sync')).toBeHidden();
+    await abrirHistorico(page);
+    await expect(entradasDoHistorico(page, `Volta do Noturno (o Noturno de ontem mudou): Aluno 1000: ${pino.r} → ${outro}`)).toHaveCount(1);
+    expect(erros).toEqual([]);
+  });
+
+  // A revisão: na data ainda sem escala gravada, o INVA escolhido para o Noturno e depois revertido no Histórico volta a ser
+  // o de antes (o pino do Noturno já estava na tela ao abrir, e a reversão o devolve), e a volta do dia seguinte vai com ele
+  test('o ↶ da escolha do INVA do Noturno na data nova devolve o INVA de antes', async ({ page }) => {
+    const erros = vigiarErros(page);
+    const estado = cenario({ ins: [instrutor(1, 9), instrutor(2, 9)], stu: [aluno(1000, NOTURNO)] });
+    await abrir(page, { estado });
+    await abrirEscala(page);
+    const antes = (await linha(page, 'Aluno 1000').innerText()).includes('Instrutor 01') ? 'Instrutor 01' : 'Instrutor 02';
+    const outro = antes === 'Instrutor 01' ? 'Instrutor 02' : 'Instrutor 01';
+    await irPara(page, 'proc');
+    await (await abrirRestricoes(page, 1000)).locator('[data-f="insId"]').selectOption(outro === 'Instrutor 01' ? '1' : '2');
+    await fecharRestricoes(page);
+    await abrirEscala(page);
+    await expect(linha(page, 'Aluno 1000')).toContainText(outro);
+    await abrirHistorico(page);
+    const lista = page.locator('#audit-log-list');
+    await lista.locator('.audit-item', { hasText: 'Pedido Aluno 1000: instrutor' }).getByRole('button', { name: '↶ Reverter' }).click();
+    await expect(lista).toContainText('Revertido: Pedido Aluno 1000: instrutor');
+    await page.locator('#btn-fechar-historico').click();
+    await expect(linha(page, 'Aluno 1000')).toContainText(antes);
+    const fixos = await page.evaluate(d => JSON.parse(localStorage.getItem(`acpm4_dia_${d}`)).fixos, AMANHA);
+    expect(fixos['1000_0_1'].insId).toBe(antes === 'Instrutor 01' ? 1 : 2);
+    expect(erros).toEqual([]);
   });
 });
 
@@ -70,7 +151,7 @@ test.describe('O Noturno em trechos no programa do curso', () => {
   const u = n => `00000000-0000-4000-8e00-${String(n).padStart(12, '0')}`;
   const trecho = (n, codigo, nb, nome) => ({ id: u(n), fase: u(2), codigo, nome: codigo, mis: 'Noturno', eq: 'C172', nb, trecho: nome });
 
-  comProgresso('a Demanda oferece o Noturno uma vez; Usar põe o pedido Noturno com a NOT, e o resultado dela faz os três', async ({ browser }) => {
+  comProgresso('as restrições oferecem o Noturno uma vez; Usar põe o pedido Noturno com a NOT, e o resultado dela faz os três', async ({ browser }) => {
     const { cursos } = gravarCurso({ cursos: cursosIniciais() }, {
       sigla: 'PP', versaoLida: 1, descricao: 'PP: o Noturno em trechos', conteudo: {
         nome: 'Piloto Privado', ativo: true,
@@ -81,7 +162,7 @@ test.describe('O Noturno em trechos no programa do curso', () => {
         ]
       }
     });
-    const estado = cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, { fly: false, p1: 500, p2: -1 }, { curso: 'PP' })] });
+    const estado = cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, { p1: 500, p2: -1 }, { curso: 'PP' })] });
     const servidor = criarSupabaseFalso({ ...documentosAtuais(estado, AMANHA), cursos });
     servidor.resultados.push({ id: 1, aluno: 1000, curso: 'PP', missao: 'TMA-01', resultado: 'aprovado', data: '2026-11-09', voo: null, registrado_em: '2026-11-09T12:00:00.000Z', registrado_por: 'Operador de Teste' });
     const contexto = await browser.newContext({ baseURL: test.info().project.use.baseURL, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
@@ -92,31 +173,22 @@ test.describe('O Noturno em trechos no programa do curso', () => {
     await entrar(page, CONTAS.operador);
 
     await irPara(page, 'alu');
-    await expect(page.locator('#alu tr[data-id="1000"] .progresso')).toHaveText('1/4 · Fase 6 · próxima NOT (com TSL-01 e TSL-02)');
-    await irPara(page, 'dem');
-    await page.locator('#onlyfly').uncheck();
-    const pedido = page.locator('#dem tr[data-id="1000"][data-mid="0"]');
-    await expect(pedido.locator('[data-act="usar-proxima"]')).toHaveText('Próxima: NOT (com TSL-01 e TSL-02) · Usar');
+    await expect.poll(() => textoDoProgresso(page, 1000)).toBe('1/4 · Fase 6 · próxima NOT (com TSL-01 e TSL-02)');
+    await irPara(page, 'proc');
+    const pedido = page.locator('#proc > li.lista-linha[data-proc="1000_0_1"]');
+    // A próxima missão, "Usar a do programa" e "Trocar…", nas restrições do pedido (G1)
+    const restricoes = await abrirRestricoes(page, 1000);
+    await expect(restricoes.locator('.restricao-proxima')).toHaveText('Próxima do programa: NOT (com TSL-01 e TSL-02)');
     // As horas são as do voo (as 4 h do dia, que o pedido recebe), não as da noite no programa (3 h)
-    await expect(pedido.locator('[data-act="usar-proxima"]')).toHaveAttribute('title', /^NOT: .* · Noturno · 4 h · C172$/);
-    // A lista "Outra missão do curso" também oferece o Noturno uma vez, pela noite; nenhum translado vai sozinho
-    await expect(pedido.locator('[data-f="outra-missao"] option'))
-      .toHaveText(['Outra missão…', 'NOT (com TSL-01 e TSL-02) · Noturno · C172 · 4 h', 'TMA-01 · Voo Local · C152 · 1 h (já aprovada)']);
-    await pedido.locator('[data-act="usar-proxima"]').click();
-    await expect(pedido.locator('[data-f="mis"]')).toHaveValue('Noturno');
+    await expect(restricoes.locator('[data-act="usar-proxima"]')).toHaveAttribute('title', /^NOT: .* · Noturno · 4 h · C172$/);
+    // A lista "Trocar…" também oferece o Noturno uma vez, pela noite; nenhum translado vai sozinho
+    await expect(restricoes.locator('[data-f="outra-missao"] option'))
+      .toHaveText(['Trocar…', 'NOT (com TSL-01 e TSL-02) · Noturno · C172 · 4 h', 'TMA-01 · Voo Local · C152 · 1 h (já aprovada)']);
+    await restricoes.locator('[data-act="usar-proxima"]').click();
+    await expect(pedido.locator('.lista-l2')).toContainText('Noturno');
     await expect(pedido.locator('.etapa')).toHaveText('NOT');
-    await expect(pedido.locator('[data-act="usar-proxima"]')).toHaveCount(0);
-    // Uma vez só: com o Noturno no pedido, a missão extra do aluno não recebe um translado (TSL-01 ou TSL-02) nem a
-    // NOT de novo; sem mais nada no programa, ela fica sem a próxima missão (e sai, para a escala ter só o Noturno)
-    await pedido.locator('[data-act="add-mis"]').click();
-    const extra = page.locator('#dem tr.extra-row[data-id="1000"]');
-    await expect(extra).toHaveCount(1);
-    await expect(extra.locator('[data-act="usar-proxima"]')).toHaveCount(0);
-    await expect(extra.locator('[data-f="outra-missao"] option'))
-      .toHaveText(['Outra missão…', 'TMA-01 · Voo Local · C152 · 1 h (já aprovada)', 'NOT (com TSL-01 e TSL-02) · Noturno · C172 · 4 h (já em outro voo do dia)']);
-    await extra.locator('[data-act="del-mis"]').click();
-    await extra.locator('[data-act="del-mis"]').click();
-    await expect(extra).toHaveCount(0);
+    await expect(restricoes.locator('[data-act="usar-proxima"]')).toHaveCount(0);
+    await fecharRestricoes(page);
 
     // Na escala: o Noturno das 17:30, com a missão NOT; o resultado vai para ela
     await abrirEscala(page);
@@ -126,7 +198,7 @@ test.describe('O Noturno em trechos no programa do curso', () => {
     await voo.locator('[data-resultado]').selectOption('aprovado');
     await expect.poll(() => servidor.resultados.map(r => r.missao)).toEqual(['TMA-01', 'NOT']);
     await irPara(page, 'alu');
-    await expect(page.locator('#alu tr[data-id="1000"] .progresso')).toHaveText('4/4 · concluído');
+    await expect.poll(() => textoDoProgresso(page, 1000)).toBe('4/4 · concluído');
     expect(erros).toEqual([]);
     await contexto.close();
   });

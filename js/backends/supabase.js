@@ -2,19 +2,18 @@
 // cadastro (e os documentos antigos: estado, escala, historico e bi) ficam na tabela documentos e são gravados por
 // salvar_documento; dia:AAAA-MM-DD fica na tabela dias e é gravado por salvar_dia. O histórico é a tabela historico.
 // - Gravações do mesmo documento saem em série, sempre com o conteúdo mais recente
-// - Se outra pessoa gravou antes (conflito), o backend para de gravar e avisa por aoConflito (formato: true quando a
-//   recusa é pelo formato dos dados, de uma versão mais nova do app)
+// - Se outra pessoa gravou antes (conflito), o backend avisa por aoConflito (formato: true quando a recusa é pelo formato
+//   dos dados, de uma versão mais nova do app) e para de gravar, a não ser que aoConflito responda 'releitura' (o app lê a
+//   data de novo: a gravação seguinte leva a versão dessa leitura)
 // - Sem conexão ou com o servidor fora do ar, a alteração não se perde: a gravação avisa por aoErro e tenta de novo
 //   sozinha, esperando cada vez mais (e na hora em que a conexão volta); aoGravar avisa quando der certo. Uma recusa
 //   definitiva (sem permissão, dado inválido) avisa por aoErro com definitivo: true e não tenta de novo
 // - Sessão expirada (401): a alteração espera o novo login (aoSessaoExpirada devolve quando a pessoa entrou de novo) e é
 //   gravada depois
-import { MIS } from '../config.js';
+
+import { BUCKET, VALIDADE_DO_LINK_S, LIMPEZA_DEPOIS_DE_H, LIMITE_BYTES, MIME, PRAZO_DO_ARMAZENAMENTO_MS, caminhoDaPlanilha, nomeDaPlanilha } from '../planilha-temporaria.js';
 
 const DOCUMENTO_DIA = /^dia:(\d{4}-\d{2}-\d{2})$/;
-
-// A função que o servidor não tem: o PostgREST não a acha (PGRST202), ou o Postgres (42883)
-const FUNCAO_INEXISTENTE = ['PGRST202', '42883'];
 
 // Sem resposta (status 0), servidor fora do ar (5xx), tempo esgotado (408) ou muitas requisições (429): vale tentar de novo
 const transitorio = status => !status || status === 408 || status === 429 || status >= 500;
@@ -33,10 +32,18 @@ const esperaPadrao = tentativa => new Promise(resolve => {
 const TEMPO_DA_METEOROLOGIA = 25000;
 
 const erroComCodigo = error => Object.assign(new Error(error.message), { code: error.code || String(error.status || '') });
+// O erro do Storage (StorageApiError: o statusCode do corpo, ou o status HTTP), com o código
+const erroDoArmazenamento = error => Object.assign(new Error(error.message || 'Storage indisponível'), { code: String(error.statusCode || error.status || '') });
+// O Storage que não responde: o pedido (que pode seguir pendurado) perde para o prazo, com o código 'prazo'
+const comPrazo = (promessa, ms) => new Promise((resolve, reject) => {
+  const relogio = setTimeout(() => reject(Object.assign(new Error('O Storage não respondeu a tempo.'), { code: 'prazo' })), ms);
+  promessa.then(v => { clearTimeout(relogio); resolve(v); }, e => { clearTimeout(relogio); reject(e); });
+});
 // Com o campo recusado, que o servidor manda na dica (hint)
 const erroComCampo = error => Object.assign(erroComCodigo(error), { campo: error.hint || null });
 
-export function criarBackendSupabase(cliente, { aoConflito = () => {}, aoErro = () => {}, aoGravar = () => {}, aoSessaoExpirada = null, esperar = esperaPadrao } = {}) {
+export function criarBackendSupabase(cliente, { aoConflito = () => {}, aoErro = () => {}, aoGravar = () => {}, aoSessaoExpirada = null, esperar = esperaPadrao, agora = () => Date.now(),
+  prazoDoArmazenamento = PRAZO_DO_ARMAZENAMENTO_MS } = {}) {
   // A sessão expirou (401): espera o novo login, quando o app sabe pedir; senão, conta como recusa definitiva
   const sessaoExpirada = status => status === 401 && aoSessaoExpirada !== null;
   const versoes = {};
@@ -65,10 +72,11 @@ export function criarBackendSupabase(cliente, { aoConflito = () => {}, aoErro = 
           aoGravar(documento);
           continue;
         }
+        // O conflito: a alteração não foi gravada. O app decide (aoConflito): 'releitura' (o cadastro, que ele lê de novo
+        // com a data) deixa o backend gravando depois da leitura; qualquer outra resposta trava tudo, como sempre
         if (error.code === 'PT409') {
           delete pendentes[documento];
-          bloqueado = true;
-          aoConflito(documento, { formato: error.hint === 'formato' });
+          bloqueado = aoConflito(documento, { formato: error.hint === 'formato' }) !== 'releitura';
           return false;
         }
         if (sessaoExpirada(status)) {
@@ -90,6 +98,21 @@ export function criarBackendSupabase(cliente, { aoConflito = () => {}, aoErro = 
     } finally {
       delete emAndamento[documento];
     }
+  }
+
+  // As planilhas temporárias da conta que passaram de LIMPEZA_DEPOIS_DE_H (o link delas já venceu): as mais antigas
+  // primeiro, até 100 por vez. O servidor só mostra e só deixa apagar as da conta, e só o que passou do prazo no relógio
+  // dele. Devolve os nomes apagados
+  async function limparPlanilhasAntigas() {
+    const armazem = cliente.storage.from(BUCKET);
+    const { data: lista, error } = await armazem.list('', { limit: 100, sortBy: { column: 'created_at', order: 'asc' } });
+    if (error) throw erroDoArmazenamento(error);
+    const limite = agora() - LIMPEZA_DEPOIS_DE_H * 3600e3;
+    const antigas = (lista || []).filter(o => o && typeof o.name === 'string' && Date.parse(o.created_at) < limite).map(o => o.name);
+    if (!antigas.length) return [];
+    const { error: recusa } = await armazem.remove(antigas);
+    if (recusa) throw erroDoArmazenamento(recusa);
+    return antigas;
   }
 
   async function conferirSenha(email, senha) {
@@ -121,6 +144,19 @@ export function criarBackendSupabase(cliente, { aoConflito = () => {}, aoErro = 
     // Há alteração esperando para ser gravada (sendo enviada, ou esperando a conexão voltar)?
     temGravacoesPendentes() {
       return registrando > 0 || Object.keys(emAndamento).length > 0 || Object.keys(pendentes).length > 0;
+    },
+
+    // A escala gravada da data mudou em outro computador? A versão de agora (só ela, sem o conteúdo) contra a que a última
+    // leitura deste navegador guardou (0: a data não estava gravada), depois das gravações deste navegador em andamento. A
+    // versão deste navegador que mudou enquanto a resposta vinha (uma gravação ou uma leitura dele): a resposta é de antes
+    // dela, e não diz que mudou (a pergunta seguinte pergunta de novo)
+    async diaMudou(data) {
+      await gravacoesConcluidas();
+      const lida = versoes[`dia:${data}`] ?? 0;
+      const { data: linha, error } = await cliente.from('dias').select('versao').eq('data', data).maybeSingle();
+      if (error) throw new Error(error.message);
+      if ((versoes[`dia:${data}`] ?? 0) !== lida) return false;
+      return (linha ? linha.versao : 0) !== lida;
     },
 
     async listarDias(de, ate) {
@@ -174,7 +210,7 @@ export function criarBackendSupabase(cliente, { aoConflito = () => {}, aoErro = 
     async listarHistorico(data) {
       const { data: entradas, error } = await cliente.from('historico')
         .select('id, data, registrado_em, autor, tipo, descricao, reverter, reverte, importado')
-        .eq('data', data).order('registrado_em', { ascending: false }).limit(200);
+        .eq('data', data).order('registrado_em', { ascending: false }).limit(500);
       if (error) throw new Error(error.message);
       return entradas;
     },
@@ -219,30 +255,49 @@ export function criarBackendSupabase(cliente, { aoConflito = () => {}, aoErro = 
       return data;
     },
 
-    // O servidor recusa o pedido por período e a duração fora de 0,1–5 h. O recurso vai na função de 11 argumentos (a
-    // migração agenda_com_recurso). Só quando o servidor responde que ela não existe, o que não registra nada, o pedido no
-    // recurso padrão da missão vai pela de 10, que o app de antes chama; em outro recurso, ele é recusado (o servidor de
-    // antes o guardaria sem o recurso, e a demanda o poria no padrão). Nenhum outro erro chama a função de novo: o pedido
-    // pode ter sido registrado
-    async registrarSolicitacao({ data, aluno, aluno_nome, missao, janela, horario = null, horas, observacao = null, registrado_por, excecao = false, recurso = null }) {
+    // A função de 17 argumentos (a migração chave_do_registro, aplicada antes deste app): o recurso, a missão do curso
+    // (o id dela, ou null), a confirmação do 7º voo local no horário, a 2ª preferência (outro horário exato, ou null), a
+    // aprovação (só dos operadores), a lista de espera do 7º voo local e a chave do envio (a mesma na nova tentativa: o
+    // servidor devolve o pedido que ela já registrou). O servidor confere tudo (o código do erro e o campo,
+    // a dica dele, são repassados), e nenhum erro chama outra função: o pedido pode ter sido registrado.
+    // Menos o PGRST202, do banco ainda sem a migração (o PostgREST não achou a função, e nada rodou): vai uma vez pela de 16,
+    // sem a chave, e o erro dela leva semChave (a releitura não acha o pedido pela chave)
+    async registrarSolicitacao({ data, aluno, aluno_nome, missao, janela, horario = null, horas, observacao = null, registrado_por, excecao = false, recurso = null, missaoDoCurso = null, confirmarLimite = false, horario2 = null, aprovar = false, esperar = false, chave = null }) {
       const pedido = {
         p_data: data, p_aluno: aluno, p_aluno_nome: aluno_nome, p_missao: missao, p_janela: janela, p_horario: horario, p_horas: horas,
-        p_registrado_por: registrado_por, p_observacao: observacao, p_excecao: excecao
+        p_registrado_por: registrado_por, p_observacao: observacao, p_excecao: excecao, p_recurso: recurso,
+        p_missao_do_curso: missaoDoCurso || null, p_confirmar_limite: Boolean(confirmarLimite),
+        p_horario2: horario2 ?? null, p_aprovar: Boolean(aprovar), p_esperar: Boolean(esperar)
       };
-      let { data: id, error } = await cliente.rpc('registrar_solicitacao', { ...pedido, p_recurso: recurso });
-      if (error && FUNCAO_INEXISTENTE.includes(error.code)) {
-        if (recurso !== null && !(Object.hasOwn(MIS, missao) && recurso === MIS[missao].defEq)) {
-          throw Object.assign(new Error('o servidor ainda não guarda o recurso do pedido'), { code: 'agenda-sem-recurso' });
-        }
-        ({ data: id, error } = await cliente.rpc('registrar_solicitacao', pedido));
-      }
-      if (error) throw Object.assign(new Error(error.message), { code: error.code });
+      let { data: id, error } = await cliente.rpc('registrar_solicitacao', { ...pedido, p_chave: chave || null });
+      const semChave = error?.code === 'PGRST202';
+      if (semChave) ({ data: id, error } = await cliente.rpc('registrar_solicitacao', pedido));
+      if (error) throw Object.assign(erroComCampo(error), { semChave });
       return id;
     },
 
     async cancelarSolicitacao(id, por) {
       const { error } = await cliente.rpc('cancelar_solicitacao', { p_id: id, p_cancelada_por: por });
-      if (error) throw Object.assign(new Error(error.message), { code: error.code });
+      if (error) throw erroComCampo(error);
+    },
+
+    // A aprovação (só os operadores; o servidor guarda a conta): os ids aprovados agora, em ordem
+    async aprovarSolicitacoes(ids) {
+      const { data, error } = await cliente.rpc('aprovar_solicitacoes', { p_ids: ids });
+      if (error) throw erroComCampo(error);
+      return data || [];
+    },
+
+    async retirarAprovacaoDaSolicitacao(id) {
+      const { error } = await cliente.rpc('retirar_aprovacao_da_solicitacao', { p_id: id });
+      if (error) throw erroComCampo(error);
+    },
+
+    // Os pedidos por data: { 'AAAA-MM-DD': { aguardando, aprovadas } }, sem os cancelados (quem não lê a agenda recebe {})
+    async solicitacoesPorDia(de, ate) {
+      const { data, error } = await cliente.rpc('solicitacoes_por_dia', { p_de: de, p_ate: ate });
+      if (error) throw erroComCampo(error);
+      return data || {};
     },
 
     // As horas de voo de cada instrutor antes da data (limites da lei): o servidor soma as escalas guardadas
@@ -252,19 +307,22 @@ export function criarBackendSupabase(cliente, { aoConflito = () => {}, aoErro = 
       return horas || {};
     },
 
-    // Dados pessoais: o servidor decide quem lê e grava (operadores e secretaria) e valida tudo; o campo do erro vem na
-    // dica (hint)
+    // Dados pessoais: o servidor decide quem lê (operadores, administradores e a secretaria) e quem grava (operadores e
+    // administradores) e valida tudo; o campo do erro vem na dica (hint). A lista traz só o que as linhas e a busca
+    // mostram (o CANAC e o nome completo) e a versão: o CPF, o nascimento, o celular e o e-mail de cada um só vêm na
+    // leitura da pessoa escolhida. Como toda consulta, no máximo 1000 linhas de um tipo (o risco anotado no passo A)
     async listarDadosPessoais(tipo) {
       const { data, error } = await cliente.from('dados_pessoais')
-        .select('id_cadastro, cpf, canac, nascimento, celular, email, atualizado_em, atualizado_por').eq('tipo', tipo);
+        .select('id_cadastro, canac, nome_completo, atualizado_em').eq('tipo', tipo);
       if (error) throw erroComCodigo(error);
       return Object.fromEntries(data.map(({ id_cadastro, ...dados }) => [id_cadastro, Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== null))]));
     },
 
-    // Os dados de uma pessoa, lidos ao abrir o painel, com a versão (atualizado_em) que a gravação leva de volta
+    // Os dados de uma pessoa, lidos ao escolhê-la (ou ao abrir o painel), com a versão (atualizado_em) que a gravação leva
+    // de volta
     async lerDadosPessoais(tipo, id) {
       const { data, error } = await cliente.from('dados_pessoais')
-        .select('cpf, canac, nascimento, celular, email, atualizado_em, atualizado_por').eq('tipo', tipo).eq('id_cadastro', id).maybeSingle();
+        .select('nome_completo, cpf, canac, nascimento, celular, email, atualizado_em, atualizado_por').eq('tipo', tipo).eq('id_cadastro', id).maybeSingle();
       if (error) throw erroComCodigo(error);
       return data ? Object.fromEntries(Object.entries(data).filter(([, v]) => v !== null)) : {};
     },
@@ -335,6 +393,29 @@ export function criarBackendSupabase(cliente, { aoConflito = () => {}, aoErro = 
       }
       return data;
     },
+
+    // O Excel aberto numa aba nova: a planilha (os bytes do .xlsx) vai para o bucket privado, com um nome que não troca outra
+    // (upsert false), e volta o link assinado de VALIDADE_DO_LINK_S, que baixa com o nome da planilha ({ url, expiraEm, em
+    // segundos }). O envio ou a assinatura recusados dão erro com o código, e sem resposta em prazoDoArmazenamento, o código
+    // 'prazo' (quem chamou manda o arquivo sem link). limpar: depois do envio, sem esperar, apaga as antigas da conta; o
+    // erro da limpeza fica no console
+    async publicarPlanilha(bytes, data, { limpar = false } = {}) {
+      // O bucket recusaria (413): nem tenta
+      if (bytes.length > LIMITE_BYTES) throw Object.assign(new Error('A planilha passa do limite do servidor.'), { code: '413' });
+      const armazem = cliente.storage.from(BUCKET);
+      const caminho = caminhoDaPlanilha(data, globalThis.crypto.randomUUID());
+      const assinado = await comPrazo((async () => {
+        const enviado = await armazem.upload(caminho, bytes, { contentType: MIME, upsert: false, cacheControl: '0' });
+        if (enviado.error) throw erroDoArmazenamento(enviado.error);
+        const resposta = await armazem.createSignedUrl(caminho, VALIDADE_DO_LINK_S, { download: nomeDaPlanilha(data) });
+        if (resposta.error) throw erroDoArmazenamento(resposta.error);
+        return resposta;
+      })(), prazoDoArmazenamento);
+      if (limpar) limparPlanilhasAntigas().catch(e => console.warn('A limpeza das planilhas antigas não terminou.', e));
+      return { url: assinado.data.signedUrl, expiraEm: Math.floor(agora() / 1000) + VALIDADE_DO_LINK_S };
+    },
+
+    limparPlanilhasAntigas,
 
     async importarHistorico(data, entradas) {
       const { data: importadas, error } = await cliente.rpc('importar_historico', { p_data: data, p_entradas: entradas });

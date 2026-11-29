@@ -1,7 +1,7 @@
 // Backend local: os documentos da escala ficam no localStorage deste navegador (modo sem login).
 // cadastro e dia:AAAA-MM-DD são o formato por data; estado, escala, historico e bi são os documentos antigos, que
 // migrarDocumentosAntigos (storage.js) converte para o formato por data.
-import { prazoDaAgendaPermite, RECURSO_DO_PEDIDO } from '../agenda.js';
+import { prazoDaAgendaPermite, RECURSO_DO_PEDIDO, recusaDoPedido, recusaDaSegundaPreferencia, recusaDaData, recusaDaChave, aprovarAsDeAntesDaAprovacao, aprovarOsImportadosDeNovo, hojeEmSaoPaulo } from '../agenda.js';
 import { gravarDadosPessoais, semQuemSaiu } from '../dados-pessoais.js';
 import { acumularHoras } from '../limites.js';
 import { hojeISO } from '../format.js';
@@ -13,9 +13,27 @@ import { duracaoDigitada } from '../rules.js';
 const CHAVES_LOCAIS = { cadastro: 'acpm4_cadastro', estado: 'acpm3', escala: 'acpm3_res', historico: 'acpm3_audit', bi: 'acpm3_bi' };
 export const CHAVE_LEGADA = 'acpm2';
 const PREFIXO_DIA = 'acpm4_dia_';
+// A chave do dia de uma data (a vigia dos pedidos, D3: a escala gravada por outra aba deste navegador)
+export const chaveLocalDoDia = data => PREFIXO_DIA + data;
+// O dia de cada data e o cadastro como esta aba os leu ou gravou por último (o texto guardado; null: sem nada guardado): a
+// versão deles, como a do servidor. Outra aba deste navegador que grava a data (ou o cadastro) muda o que está guardado:
+// diaMudou compara os dois, e a gravação desta aba, que não leu a mudança, é recusada (gravar). As versões são as do
+// armazenamento de agora (no navegador, um só; nos testes, um novo a cada navegador simulado)
+const versoesPorArmazenamento = new WeakMap();
+const versoesDestaAba = () => {
+  if (!versoesPorArmazenamento.has(localStorage)) versoesPorArmazenamento.set(localStorage, new Map());
+  return versoesPorArmazenamento.get(localStorage);
+};
+const COM_VERSAO = documento => documento === 'cadastro' || DOCUMENTO_DIA.test(documento);
 const CHAVE_HISTORICO = 'acpm4_historico';
-const CHAVE_AGENDA = 'acpm4_agenda';
+export const CHAVE_AGENDA = 'acpm4_agenda';
+// A marca da conversão dos pedidos de antes da aprovação (feita uma vez, na primeira leitura ou gravação da agenda)
+const CHAVE_DA_CONVERSAO = 'acpm4_agenda_aprovacoes';
+// A da regra (a) de novo, do G2 (a migração 20261129100100_importados_ja_aprovados), feita uma vez, depois da do D1
+const CHAVE_DA_CONVERSAO_G = 'acpm4_agenda_aprovacoes_g';
 const CHAVE_DADOS_PESSOAIS = 'acpm4_dados_pessoais';
+// As colunas da lista dos dados pessoais (as mesmas do modo compartilhado, js/backends/supabase.js)
+const COLUNAS_DA_LISTA = ['nome_completo', 'canac', 'atualizado_em'];
 const CHAVE_RESULTADOS = 'acpm4_resultados';
 // O programa dos cursos (as tabelas dos cursos do servidor): { cursos, alteracoes }, com as últimas 200 alterações
 const CHAVE_CURSOS = 'acpm4_cursos';
@@ -65,8 +83,25 @@ const estadoDosCursos = cursos => {
 };
 
 // Erros da agenda com o mesmo código do servidor (PT403: fora do prazo; 23514: dado inválido; P0002: não achado)
-const erroDaAgenda = (code, message) => Object.assign(new Error(message), { code });
+const erroDaAgenda = (code, message, campo = null) => Object.assign(new Error(message), { code, campo });
 const textoObrigatorio = (valor, max) => typeof valor === 'string' && valor.trim().length >= 1 && valor.trim().length <= max;
+
+// A agenda guardada. Na primeira vez depois do passo D1 com pedidos guardados, os de antes da aprovação (sem as colunas
+// dela) são convertidos pela regra do banco (aprovarAsDeAntesDaAprovacao, sobre os dias deste navegador), e a marca fica:
+// a conversão não volta. Na primeira vez depois do G2, a regra (a) de novo (aprovarOsImportadosDeNovo, a migração
+// 20261129100100_importados_ja_aprovados), com a marca dela. Sem pedidos, nada é gravado (nem as marcas)
+function agendaGuardada(agora = new Date()) {
+  let lista = lerJson(CHAVE_AGENDA) || [];
+  if (!lista.length) return lista;
+  const diaDe = data => lerJson(PREFIXO_DIA + data), quando = { hoje: hojeEmSaoPaulo(agora), agora: agora.toISOString() };
+  const conversoes = [[CHAVE_DA_CONVERSAO, aprovarAsDeAntesDaAprovacao], [CHAVE_DA_CONVERSAO_G, aprovarOsImportadosDeNovo]]
+    .filter(([marca]) => !localStorage.getItem(marca));
+  if (!conversoes.length) return lista;
+  for (const [, converter] of conversoes) lista = converter(lista, diaDe, quando);
+  localStorage.setItem(CHAVE_AGENDA, JSON.stringify(lista));
+  for (const [marca] of conversoes) localStorage.setItem(marca, '1');
+  return lista;
+}
 
 // Formato acpm2 (7 janelas) convertido para as 9 janelas atuais
 function converterAcpm2(o) {
@@ -83,31 +118,63 @@ function converterAcpm2(o) {
 }
 
 export const backendLocal = {
-  async ler(documento) {
+  // Como no backend do servidor (js/backends/supabase.js), o app liga os avisos (js/main.js): aoConflito, a gravação
+  // recusada porque outra aba gravou o documento depois da leitura desta (formato: sempre false aqui; outraAba: true, o
+  // aviso diz que foi outra aba deste navegador; a resposta 'releitura' diz que o app lê a data de novo); aoErro, a recusa
+  // do armazenamento deste navegador (definitiva). gravar os chama pelo backend (backendLocal.aoConflito), não por this:
+  // o gravar destacado do objeto também avisa
+  aoConflito: () => 'travar',
+  aoErro: () => {},
+
+  // guardarVersao: false só consulta (a véspera): o dia desta aba continua o da leitura de antes, como no servidor
+  async ler(documento, { guardarVersao = true } = {}) {
     const chave = chaveLocal(documento);
     try {
+      if (guardarVersao && COM_VERSAO(documento)) versoesDestaAba().set(chave, localStorage.getItem(chave));
       const x = JSON.parse(localStorage.getItem(chave));
       if (x || documento !== 'estado') return x;
       return converterAcpm2(JSON.parse(localStorage.getItem(CHAVE_LEGADA)));
     } catch { return null; }
   },
 
+  // Como salvar_dia e salvar_documento no servidor: o dia (ou o cadastro) que outra aba gravou depois da última leitura ou
+  // gravação desta não é gravado por cima (o conflito, que o app trata como o do servidor). O documento que esta aba nunca
+  // leu nem gravou vale como lido sem nada guardado (a versão 0 do servidor): o que outra aba já gravou também é recusado.
+  // O conflito é avisado depois da tarefa de agora, como a resposta do servidor: a entrada "gravando…" do histórico da
+  // alteração recusada já existe, e o aviso a nomeia (js/actions.js, aposConflito)
   async gravar(documento, conteudo) {
     const chave = chaveLocal(documento);
+    const lida = versoesDestaAba().has(chave) ? versoesDestaAba().get(chave) : null;
+    if (COM_VERSAO(documento) && localStorage.getItem(chave) !== lida) {
+      await new Promise(pronto => setTimeout(pronto));
+      backendLocal.aoConflito(documento, { formato: false, outraAba: true });
+      return false;
+    }
     try {
       localStorage.setItem(chave, JSON.stringify(conteudo));
+      if (COM_VERSAO(documento)) versoesDestaAba().set(chave, localStorage.getItem(chave));
       // Como o servidor: quem sai do cadastro leva os dados pessoais junto
       if (documento === 'cadastro') {
         const dados = lerJson(CHAVE_DADOS_PESSOAIS);
         if (dados) localStorage.setItem(CHAVE_DADOS_PESSOAIS, JSON.stringify(semQuemSaiu(dados, conteudo)));
       }
       return true;
-    } catch { return false; }
+    } catch (erro) {
+      backendLocal.aoErro(erro, documento, { definitivo: true });
+      return false;
+    }
   },
 
   // As datas guardadas num formato anterior (a atualização do formato lê só essas); o dia ilegível também
   async diasEmFormatoAntigo(esquema) {
     return datasGuardadas().filter(d => formatoDe(lerJson(PREFIXO_DIA + d)) < esquema);
+  },
+
+  // Sem servidor, só as abas deste navegador gravam as datas dele: a escala mudou quando o dia guardado agora não é o que
+  // esta aba leu ou gravou por último (outra aba gravou a data). A data que esta aba nunca leu nem gravou: nada a comparar
+  async diaMudou(data) {
+    const chave = chaveLocalDoDia(data);
+    return versoesDestaAba().has(chave) && localStorage.getItem(chave) !== versoesDestaAba().get(chave);
   },
 
   async listarDias(de, ate) {
@@ -146,52 +213,115 @@ export const backendLocal = {
   async removerDiasSimulados() {
     for (const d of datasGuardadas()) {
       const dia = lerJson(PREFIXO_DIA + d);
-      if (dia && dia.simulado) localStorage.removeItem(PREFIXO_DIA + d);
+      if (!dia || !dia.simulado) continue;
+      localStorage.removeItem(PREFIXO_DIA + d);
+      if (versoesDestaAba().has(PREFIXO_DIA + d)) versoesDestaAba().set(PREFIXO_DIA + d, null);
     }
   },
 
-  // Agenda de solicitações neste navegador. Sem login, quem usa tem os direitos de operador (inclusive a exceção)
+  // Agenda de solicitações neste navegador. Sem login, quem usa tem os direitos de operador (inclusive a exceção e a
+  // aprovação)
   async listarSolicitacoes(de, ate) {
     const ordem = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-    return (lerJson(CHAVE_AGENDA) || []).filter(s => s.data >= de && s.data <= ate)
+    return agendaGuardada().filter(s => s.data >= de && s.data <= ate)
       .sort((a, b) => ordem(a.data, b.data) || ordem(a.registrado_em, b.registrado_em));
   },
 
-  // O pedido é num horário específico, com a duração de 0,1 a 5 h (o Ground, 01h30): como no servidor
-  async registrarSolicitacao({ data, aluno, aluno_nome, missao, janela, horario = null, horas, observacao = null, registrado_por, excecao = false, recurso = null }, agora = new Date()) {
-    if (janela !== 'horario' || !/^[0-2][0-9]:[0-5][0-9]$/.test(horario || '')) throw erroDaAgenda('22023', 'o pedido é num horário específico');
+  // Como a função de 17 argumentos do servidor: a chave do registro que já registrou um pedido devolve o id dele, ou é
+  // recusada quando ele não é este ou mudou (recusaDaChave; a migração chave_do_registro), antes de tudo; senão, como a de 16
+  // (a migração aprovacao_dos_pedidos), na mesma ordem: o pedido é num horário
+  // específico, com a duração de 0,1 a 5 h (o Ground, 01h30); o recurso, o horário fixo e a missão do curso
+  // (recusaDoPedido, com os cursos deste navegador); a 2ª preferência (recusaDaSegundaPreferencia); a confirmação e a lista
+  // de espera juntas, não; o domingo e a data que já passou (recusaDaData); no máximo LIMITE_DE_VOOS_LOCAIS voos locais no
+  // mesmo horário, a não ser com a confirmação (confirmarLimite), que fica registrada quando o limite foi passado (quem:
+  // quem anotou, já que este navegador não tem conta), ou na lista de espera (esperar), que não registra nada; o prazo e a
+  // exceção da coordenação; e os textos e o formato do recurso. Nasce aprovado (por quem anotou) com aprovar ou pela exceção
+  async registrarSolicitacao({ data, aluno, aluno_nome, missao, janela, horario = null, horas, observacao = null, registrado_por, excecao = false, recurso = null, missaoDoCurso = null, confirmarLimite = false, horario2 = null, aprovar = false, esperar = false, chave = null }, agora = new Date()) {
+    const daChave = chave ? agendaGuardada(agora).find(s => s.chave_do_registro === chave) : null;
+    if (daChave) {
+      const mudou = recusaDaChave(daChave, { data, aluno, missao, missaoDoCurso, recurso, horario, horario2, horas, observacao: (observacao || '').trim().slice(0, 300), registrado_por, aprovar });
+      if (mudou) throw erroDaAgenda(mudou.code, mudou.mensagem, mudou.campo);
+      return daChave.id;
+    }
+    if (janela !== 'horario' || !/^[0-2][0-9]:[0-5][0-9]$/.test(horario || '')) throw erroDaAgenda('22023', 'o pedido é num horário específico', 'horario');
     const h = String(missao).startsWith('Ground') ? GROUND_DURATION_H : duracaoDigitada(horas);
-    if (h === null) throw erroDaAgenda('22023', `a duração vai de 0,1 h a ${DURACAO_MAXIMA_H} h`);
+    if (h === null) throw erroDaAgenda('22023', `a duração vai de 0,1 h a ${DURACAO_MAXIMA_H} h`, 'horas');
+    const recusa = recusaDoPedido({ missao, recurso, horario, horas: h, missaoDoCurso }, cursosGuardados().cursos)
+      || recusaDaSegundaPreferencia({ missao, horario, horario2 })
+      || (confirmarLimite && esperar ? { code: '22023', campo: 'esperar', mensagem: 'o 7º voo local é confirmado ou vai para a lista de espera, não os dois' } : null)
+      || recusaDaData(data, agora);
+    if (recusa) throw erroDaAgenda(recusa.code, recusa.mensagem, recusa.campo);
+    const lista = agendaGuardada(agora);
+    const local = m => MISSOES_LOCAIS.includes(m);
+    const cheio = local(missao) && lista.filter(s => s.data === data && !s.cancelada_em && s.horario === horario && local(s.missao)).length >= LIMITE_DE_VOOS_LOCAIS;
+    if (cheio && !confirmarLimite && !esperar) throw erroDaAgenda('PT422', `já há ${LIMITE_DE_VOOS_LOCAIS} voos locais às ${horario}`, 'locais');
+    const alemDoLimite = cheio && Boolean(confirmarLimite);
     const noPrazo = prazoDaAgendaPermite(data, agora);
-    if (!noPrazo && !excecao) throw erroDaAgenda('PT403', 'prazo encerrado: pedido para o dia seguinte só até as 13:00');
+    if (!noPrazo && !excecao) throw erroDaAgenda('PT403', 'prazo encerrado: pedido para o dia seguinte só até as 13:00', 'prazo');
     if (!textoObrigatorio(registrado_por, 80) || !textoObrigatorio(aluno_nome, 80) || !textoObrigatorio(missao, 60)) {
       throw erroDaAgenda('23514', 'pedido incompleto: confira aluno, missão, horário e quem anotou');
     }
-    const tipo = (recurso || '').trim() || null;
-    if (tipo !== null && !RECURSO_DO_PEDIDO.test(tipo)) throw erroDaAgenda('23514', 'recurso inválido');
-    const lista = lerJson(CHAVE_AGENDA) || [];
-    // No máximo LIMITE_DE_VOOS_LOCAIS voos locais no mesmo horário, como no servidor
-    const local = m => MISSOES_LOCAIS.includes(m);
-    if (local(missao) && lista.filter(s => s.data === data && !s.cancelada_em && s.horario === horario && local(s.missao)).length >= LIMITE_DE_VOOS_LOCAIS) {
-      throw erroDaAgenda('PT422', `já há ${LIMITE_DE_VOOS_LOCAIS} voos locais às ${horario}`);
-    }
+    const tipo = recurso.trim();
+    if (!RECURSO_DO_PEDIDO.test(tipo)) throw erroDaAgenda('23514', 'recurso inválido');
+    const aprovado = Boolean(aprovar) || !noPrazo;
     const id = proximoId(lista);
     lista.push({
-      id, data, aluno, aluno_nome: aluno_nome.trim(), missao, janela, horario, horas: h, recurso: tipo,
+      id, data, aluno, aluno_nome: aluno_nome.trim(), missao, janela, horario, horario2: horario2 ?? null, horas: h, recurso: tipo, missao_do_curso: missaoDoCurso || null,
       observacao: (observacao || '').trim().slice(0, 300) || null, registrado_por: registrado_por.trim(),
-      registrado_em: agora.toISOString(), conta: null, excecao: !noPrazo, cancelada_em: null, cancelada_por: null
+      registrado_em: agora.toISOString(), conta: null, chave_do_registro: chave || null, excecao: !noPrazo,
+      limite_confirmado_por: alemDoLimite ? registrado_por.trim() : null, limite_confirmado_em: alemDoLimite ? agora.toISOString() : null,
+      aprovada_em: aprovado ? agora.toISOString() : null, aprovada_por: aprovado ? registrado_por.trim() : null,
+      aprovacao_retirada_em: null, aprovacao_retirada_por: null,
+      cancelada_em: null, cancelada_por: null
     });
     localStorage.setItem(CHAVE_AGENDA, JSON.stringify(lista));
     return id;
   },
 
+  // Como o servidor: o pedido que aguarda e o aprovado; o aprovado de uma data que já passou, não (PT403, passada)
   async cancelarSolicitacao(id, por, agora = new Date()) {
-    const lista = lerJson(CHAVE_AGENDA) || [];
+    const lista = agendaGuardada(agora);
     const solicitacao = lista.find(s => s.id === id && !s.cancelada_em);
     if (!solicitacao) throw erroDaAgenda('P0002', `pedido ${id} não encontrado ou já cancelado`);
+    if (solicitacao.aprovada_em && solicitacao.data < hojeEmSaoPaulo(agora)) throw erroDaAgenda('PT403', 'o pedido aprovado de uma data que já passou não é cancelado', 'passada');
     if (!textoObrigatorio(por, 80)) throw erroDaAgenda('23514', 'informe quem cancelou');
     Object.assign(solicitacao, { cancelada_em: agora.toISOString(), cancelada_por: por.trim() });
     localStorage.setItem(CHAVE_AGENDA, JSON.stringify(lista));
+  },
+
+  // Aprovar uma lista (de 1 a 200; senão, 22023 ids), como o servidor: os ids aprovados agora, em ordem (o já aprovado, o
+  // cancelado, o de uma data que já passou e o id que não existe ficam fora). Quem aprovou: por (sem ele, "Operador")
+  async aprovarSolicitacoes(ids, { por = null, agora = new Date() } = {}) {
+    if (!Array.isArray(ids) || !ids.length || ids.length > 200) throw erroDaAgenda('22023', 'aprove de 1 a 200 pedidos de cada vez', 'ids');
+    const lista = agendaGuardada(agora);
+    const hoje = hojeEmSaoPaulo(agora);
+    const aprovadas = lista.filter(s => ids.includes(s.id) && !s.cancelada_em && !s.aprovada_em && s.data >= hoje);
+    for (const s of aprovadas) {
+      Object.assign(s, { aprovada_em: agora.toISOString(), aprovada_por: (por || '').trim() || 'Operador', aprovacao_retirada_em: null, aprovacao_retirada_por: null });
+    }
+    if (aprovadas.length) localStorage.setItem(CHAVE_AGENDA, JSON.stringify(lista));
+    return aprovadas.map(s => s.id).sort((a, b) => a - b);
+  },
+
+  // Retirar a aprovação, como o servidor: o pedido volta a aguardar, com o rastro (quem: por, sem ele "Operador"; e quando)
+  async retirarAprovacaoDaSolicitacao(id, { por = null, agora = new Date() } = {}) {
+    const lista = agendaGuardada(agora);
+    const solicitacao = lista.find(s => s.id === id && !s.cancelada_em && s.aprovada_em);
+    if (!solicitacao) throw erroDaAgenda('P0002', `pedido ${id} não encontrado, cancelado ou sem aprovação`);
+    if (solicitacao.data < hojeEmSaoPaulo(agora)) throw erroDaAgenda('PT403', 'a aprovação de uma data que já passou não é retirada', 'passada');
+    Object.assign(solicitacao, { aprovada_em: null, aprovada_por: null, aprovacao_retirada_em: agora.toISOString(), aprovacao_retirada_por: (por || '').trim() || 'Operador' });
+    localStorage.setItem(CHAVE_AGENDA, JSON.stringify(lista));
+  },
+
+  // Os pedidos por data, de de a ate, como o servidor (solicitacoes_por_dia): os que aguardam e os aprovados, sem os
+  // cancelados e sem as datas sem pedidos
+  async solicitacoesPorDia(de, ate) {
+    const contagem = {};
+    for (const s of agendaGuardada().filter(x => !x.cancelada_em && x.data >= de && x.data <= ate)) {
+      contagem[s.data] ??= { aguardando: 0, aprovadas: 0 };
+      contagem[s.data][s.aprovada_em ? 'aprovadas' : 'aguardando']++;
+    }
+    return contagem;
   },
 
   // As horas de voo de cada instrutor antes da data (limites da lei), com a mesma conta do servidor
@@ -201,11 +331,12 @@ export const backendLocal = {
     return acumularHoras(dias, data);
   },
 
-  // Dados pessoais neste navegador (fora do cadastro), com a mesma regra do servidor
+  // Dados pessoais neste navegador (fora do cadastro), com a mesma regra do servidor. A lista traz só o que as linhas e a
+  // busca mostram (o CANAC e o nome completo) e a versão; os outros campos vêm na leitura da pessoa
   async listarDadosPessoais(tipo) {
     return Object.fromEntries(Object.entries(lerJson(CHAVE_DADOS_PESSOAIS) || {})
       .filter(([chave]) => chave.startsWith(`${tipo}:`))
-      .map(([chave, dados]) => [Number(chave.slice(tipo.length + 1)), dados]));
+      .map(([chave, dados]) => [Number(chave.slice(tipo.length + 1)), Object.fromEntries(COLUNAS_DA_LISTA.filter(c => dados[c]).map(c => [c, dados[c]]))]));
   },
 
   async lerDadosPessoais(tipo, id) {
@@ -266,6 +397,11 @@ export const backendLocal = {
     const r = importarProgramas(estadoDosCursos(guardados.cursos), { programas, versaoDoCadastro: 0, autor, agora: agora.toISOString() });
     if (r.alteracoes.length) gravarCursos(r.cursos, [...guardados.alteracoes, ...r.alteracoes]);
     return r.retorno;
+  },
+
+  // O Excel aberto numa aba nova: sem o servidor não há link (a aba recebe o arquivo direto)
+  async publicarPlanilha() {
+    return null;
   },
 
   async importarHistorico(data, entradas) {

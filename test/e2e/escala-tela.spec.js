@@ -1,8 +1,12 @@
 // Tela da Escala: Lista, Por recurso ou Por instrutor; resumo com erros e avisos agrupados; uma linha por voo.
-import { test, expect, abrir, abrirComExemplo, abrirEscala, irPara, lerEscala, alternarDisponivel, alvosPequenos, larguraDaPagina } from './fixtures.js';
+import { test, comPrioridade, expect, abrir, abrirComExemplo, abrirEscala, irPara, lerEscala, estadoDoProcessamento, alternarDisponivel, alvosPequenos, larguraDaPagina, appPronto, AMANHA, prepararContexto, vigiarErros, entrar, atualizarAEscala, abrirAvisosDaEscala, textosDaEscala, itensDaEscala, resumoDaEscala, editorDoVoo, refazer, confirmarAgendamento, aprovar, abrirInstrutor, habilitacaoDoInstrutor } from './fixtures.js';
+import { criarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
+import { IDS } from '../helpers/casos-do-programa.js';
+import { cursosIniciais, gravarCurso } from '../../js/programa.js';
 import { aluno, cenario, instrutor, GROUND_C152 } from '../helpers/montar.js';
 import { GLOSSARIO } from '../../js/glossario.js';
 import { COLUNAS_DO_PAINEL } from '../../js/config-do-painel.js';
+import { abrirRestricoes, fecharRestricoes } from './telas/restricoes.js';
 
 // O painel como era antes do quadro Missões: Partidas e Chegadas alternando, com todas as colunas (Previsto e Observação
 // também), na ordem do padrão
@@ -39,7 +43,9 @@ test.describe('Tela da Escala', () => {
     await expect(page.locator('#out .painel-dia')).toBeHidden();
   });
 
-  test('resumo: os números numa linha; o que não entrou numa caixa vermelha aberta; os avisos agrupados numa caixa fechada', async ({ page }) => {
+  // linha-fix-escala-sem-caixas (Pedro, 28/11): no alto da Escala, só os números; o que não entrou e os avisos ficam no trilho,
+  // um item por alerta, com o nome e o porquê
+  test('resumo: os números numa linha, sem caixas; o que não entrou e os avisos estão no trilho', async ({ page }) => {
     await abrir(page, { estado: cenario({ ins: [instrutor(1, 1)], stu: [
       aluno(1000, { mis: 'Multimotor', eq: 'PA-34' }),
       aluno(1001, {}, { kg: 0 }),
@@ -47,45 +53,38 @@ test.describe('Tela da Escala', () => {
     ] }) });
     await abrirEscala(page);
     await expect(page.locator('#out .st > div')).toHaveText(['3 missões pedidas', '2 escaladas', '2 h de voo e aula']);
-    // As duas caixas abrem recolhidas, só com o título
-    const erros = page.locator('#out details.caixa.erros');
-    await expect(erros).not.toHaveAttribute('open', '');
-    await expect(erros.locator('summary')).toHaveText('1 missão não entrou na escala: Aluno 1000');
-    await erros.locator('summary').click();
-    await expect(erros.locator('.al.err')).toContainText('nenhum instrutor ativo tem a habilitação');
-    const avisos = page.locator('#out details.caixa.avisos');
-    await expect(avisos).not.toHaveAttribute('open', '');
-    await expect(avisos.locator('summary')).toHaveText('2 avisos: 2 alunos sem peso');
-    await expect(avisos.locator('.al.warn')).toHaveCount(2);
-
-    // Trocar de vista ou inverter o eixo redesenha a escala: cada caixa continua como a pessoa deixou
-    for (const troca of ['#s-esc [data-tl="ins"]', '#s-esc [data-tl="eq"]', '#btn-eixo', '#s-esc [data-tl="lista"]', '#s-esc [data-tl="eq"]']) {
+    await expect(page.locator('#out details, #out .al')).toHaveCount(0);
+    const erros = await abrirAvisosDaEscala(page, 'erros');
+    await expect(erros).toHaveCount(1);
+    await expect(erros).toBeVisible();
+    await expect(erros).toHaveAttribute('data-gravidade', 'erro');
+    await expect(textosDaEscala(page, 'erros')).toHaveText([/^Aluno 1000 Rejeitado: .*nenhum instrutor ativo tem a habilitação/]);
+    await expect(textosDaEscala(page, 'avisos')).toHaveText([/^Aluno 1001 /, /^Aluno 1002 /]);
+    await expect(itensDaEscala(page, 'avisos').first()).toHaveAttribute('data-gravidade', 'aviso');
+    // O resumo do grupo com dois itens ou mais, no alto dos avisos (com um só, o item diz tudo)
+    await expect(resumoDaEscala(page, 'avisos')).toHaveText('2 avisos: 2 alunos sem peso');
+    await expect(resumoDaEscala(page, 'erros')).toHaveCount(0);
+    // Trocar de vista ou inverter o eixo redesenha a escala: o trilho continua igual
+    for (const troca of ['#s-esc [data-tl="ins"]', '#btn-eixo', '#s-esc [data-tl="lista"]']) {
       await page.locator(troca).click();
-      await expect(erros).toHaveAttribute('open', '');
-      await expect(avisos).not.toHaveAttribute('open', '');
+      await expect(itensDaEscala(page, 'erros')).toHaveCount(1);
+      await expect(itensDaEscala(page, 'avisos')).toHaveCount(2);
     }
-    await erros.locator('summary').click();
-    await page.locator('#s-esc [data-tl="ins"]').click();
-    await expect(erros).not.toHaveAttribute('open', '');
   });
 
-  // Inverter eixo X:Y: os recursos (ou os instrutores) viram colunas e as horas descem à esquerda; o voo continua o mesmo
-  // botão (abre os detalhes) e o clique no espaço livre agenda no horário da altura dele
-  test('Inverter eixo X:Y: recursos nas colunas, horas nas linhas, os voos e o clique continuam', async ({ page }) => {
+  // O mapa abre transposto: os recursos (ou os instrutores) em colunas e as horas descendo à esquerda. Inverter eixo X:Y
+  // põe as horas nas colunas e um recurso por linha, e outro clique volta; o voo continua o mesmo botão (abre o editor do voo)
+  // e o clique no espaço livre agenda no horário da posição dele, nos dois eixos
+  test('o mapa abre com os recursos nas colunas e as horas nas linhas; Inverter eixo X:Y troca e volta, os voos e o clique continuam', async ({ page }) => {
     const erros = [];
     page.on('pageerror', e => erros.push(e.message));
     page.on('console', m => { if (m.type() === 'error') erros.push(m.text()); });
     await abrirComExemplo(page);
     await abrirEscala(page, { vista: 'eq' });
     const eixo = page.locator('#btn-eixo');
+    await expect(eixo).toHaveText('Inverter eixo X:Y');
     await expect(eixo).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.locator('#out .tl-wrap')).not.toHaveClass(/transposto/);
-    const barra = page.locator('#out .tl-bar').first();
-    const antes = await barra.boundingBox();
-    expect(antes.width).toBeGreaterThan(antes.height);
-
-    await eixo.click();
-    await expect(eixo).toHaveAttribute('aria-pressed', 'true');
+    await expect(eixo).not.toHaveClass(/\bon\b/);
     await expect(page.locator('#out .tl-wrap')).toHaveClass(/\btransposto\b/);
     // As linhas lado a lado (colunas) e as faixas em pé
     const [r1, r2] = await page.locator('#out .tl-row').evaluateAll(rs => rs.slice(0, 2).map(r => r.getBoundingClientRect().toJSON()));
@@ -97,40 +96,142 @@ test.describe('Tela da Escala', () => {
     const marcas = await page.locator('#out .tl-axis span').evaluateAll(ms => ms.slice(0, 3).map(m => m.getBoundingClientRect().top));
     expect(marcas[1]).toBeGreaterThan(marcas[0]);
     expect(marcas[2]).toBeGreaterThan(marcas[1]);
-    // O voo: mais alto que largo, abre e fecha os detalhes como antes
-    const depois = await barra.boundingBox();
-    expect(depois.height).toBeGreaterThan(depois.width / 3);
+    // As marcas na altura das faixas: o eixo começa na borda de dentro de cada faixa e tem a altura dela
+    const alinhamento = await page.locator('#out .tl-wrap').evaluate(w => {
+      const eixoDasHoras = w.querySelector('.tl-axis').getBoundingClientRect();
+      return [...w.querySelectorAll('.tl-track')].map(t => ({
+        topo: t.getBoundingClientRect().top + t.clientTop - eixoDasHoras.top,
+        altura: t.clientHeight - eixoDasHoras.height
+      }));
+    });
+    expect(alinhamento.length).toBeGreaterThan(1);
+    for (const { topo, altura } of alinhamento) {
+      expect(Math.abs(topo)).toBeLessThan(0.5);
+      expect(Math.abs(altura)).toBeLessThan(0.5);
+    }
+    // O voo: mais alto que largo, abre e fecha o editor do voo como antes
+    const barra = page.locator('#out .tl-bar').first();
+    const emPe = await barra.boundingBox();
+    expect(emPe.height).toBeGreaterThan(emPe.width / 3);
     await barra.click();
-    await expect(page.locator('#tl-pop')).toBeVisible();
+    await expect(editorDoVoo(page)).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.locator('#tl-pop')).toBeHidden();
+    await expect(editorDoVoo(page)).toBeHidden();
 
     // O clique no espaço livre de uma coluna agenda no horário da altura dele (contada da borda de dentro da faixa)
     const livre = page.locator('#out .tl-row:not(:has(.tl-bar)) .tl-track:not(.inerte)').first();
-    const ponto = await livre.evaluate((el, m) => {
+    const naAltura = await livre.evaluate((el, m) => {
       const { inicio, fim } = el.closest('.tl-wrap').dataset;
       return { x: el.clientWidth / 2, y: ((m - inicio) / (fim - inicio)) * el.clientHeight };
     }, 625);
-    await livre.click({ position: ponto });
+    await livre.click({ position: naAltura });
+    await expect(page.locator('#dlg-agendar')).toBeVisible();
+    await expect(page.locator('#dlg-agendar')).toHaveAccessibleDescription(/clique perto das 10:25$/);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#dlg-agendar')).toBeHidden();
+
+    // Inverter: as horas nas colunas, um recurso por linha, o botão apertado
+    await eixo.click();
+    await expect(eixo).toHaveAttribute('aria-pressed', 'true');
+    await expect(eixo).toHaveClass(/\bon\b/);
+    await expect(page.locator('#out .tl-wrap')).not.toHaveClass(/transposto/);
+    const [d1, d2] = await page.locator('#out .tl-row').evaluateAll(rs => rs.slice(0, 2).map(r => r.getBoundingClientRect().toJSON()));
+    expect(d2.top).toBeGreaterThan(d1.top);
+    expect(Math.abs(d1.left - d2.left)).toBeLessThan(1);
+    const deitada = await barra.boundingBox();
+    expect(deitada.width).toBeGreaterThan(deitada.height);
+    // As marcas do eixo vão para a direita
+    const marcasDeitadas = await page.locator('#out .tl-axis span').evaluateAll(ms => ms.slice(0, 3).map(m => m.getBoundingClientRect().left));
+    expect(marcasDeitadas[1]).toBeGreaterThan(marcasDeitadas[0]);
+    expect(marcasDeitadas[2]).toBeGreaterThan(marcasDeitadas[1]);
+    // O clique no espaço livre de uma linha agenda no horário da largura dele
+    const naLargura = await livre.evaluate((el, m) => {
+      const { inicio, fim } = el.closest('.tl-wrap').dataset;
+      return { x: ((m - inicio) / (fim - inicio)) * el.clientWidth, y: el.clientHeight / 2 };
+    }, 625);
+    await livre.click({ position: naLargura });
     await expect(page.locator('#dlg-agendar')).toBeVisible();
     await expect(page.locator('#dlg-agendar')).toHaveAccessibleDescription(/clique perto das 10:25$/);
     await page.keyboard.press('Escape');
 
-    // Na Lista o botão some; de volta ao mapa, o eixo continua invertido até outro clique
+    // Na Lista o botão some; de volta ao mapa, as horas continuam nas colunas até outro clique, que volta ao padrão
     await page.locator('#s-esc [data-tl="lista"]').click();
     await expect(eixo).toBeHidden();
     await page.locator('#s-esc [data-tl="ins"]').click();
-    await expect(page.locator('#out .tl-wrap')).toHaveClass(/\btransposto\b/);
-    await eixo.click();
     await expect(page.locator('#out .tl-wrap')).not.toHaveClass(/transposto/);
+    await expect(eixo).toHaveAttribute('aria-pressed', 'true');
+    await eixo.click();
+    await expect(page.locator('#out .tl-wrap')).toHaveClass(/\btransposto\b/);
+    await expect(eixo).toHaveAttribute('aria-pressed', 'false');
+    // Recarregar a página: o mapa abre de novo com os recursos nas colunas
+    await eixo.click();
+    await expect(eixo).toHaveAttribute('aria-pressed', 'true');
+    await page.reload();
+    await appPronto(page);
+    await abrirEscala(page, { vista: 'eq' });
+    await expect(page.locator('#out .tl-wrap')).toHaveClass(/\btransposto\b/);
+    await expect(page.locator('#btn-eixo')).toHaveAttribute('aria-pressed', 'false');
     expect(erros).toEqual([]);
   });
 
-  // O aviso de peso diz de quem é o peso que falta; o resumo conta alunos e instrutores
-  test('resumo dos avisos: alunos e instrutores sem peso', async ({ page }) => {
+  // O aviso de peso diz de quem é o peso que falta: um item no trilho para o aluno, outro para o instrutor; o resumo conta os dois
+  test('os avisos de peso: o do aluno e o do instrutor, cada um no trilho, e o resumo conta alunos e instrutores', async ({ page }) => {
     await abrir(page, { estado: cenario({ ins: [instrutor(1, 1, { kg: 0 })], stu: [aluno(1000, { p1: 390, p2: -1 }), aluno(1001, { p1: 500, p2: -1 }, { kg: 0 })] }) });
     await abrirEscala(page);
-    await expect(page.locator('#out details.caixa.avisos summary')).toHaveText('2 avisos: 1 aluno sem peso · 1 instrutor sem peso');
+    await expect(textosDaEscala(page, 'avisos')).toHaveCount(2);
+    await expect(textosDaEscala(page, 'avisos').filter({ hasText: 'Aluno 1001' })).toHaveCount(1);
+    // O resumo conta alunos e instrutores
+    await expect(resumoDaEscala(page, 'avisos')).toHaveText('2 avisos: 1 aluno sem peso · 1 instrutor sem peso');
+  });
+
+  // O almoço (#104): três pedidos de horário exato (10:10, 11:30 e 12:40) com o único INVA só cabem tirando a hora livre
+  // dele de 11:00 a 14:00; os três entram, o aviso diz quem ficou sem almoço e o que o ocupa (um item do trilho, como os
+  // outros avisos da escala: a caixa dos avisos da Escala saiu, linha-fix-escala-sem-caixas), e o resumo do trilho conta
+  // os INVAs. O INVA sem peso dá mais avisos (um por voo, contado uma vez; o resumo só aparece com dois); a dica do glossário
+  // fica no trecho do resumo, não no item, que é um link (a dica dentro dele seria um controle dentro de outro)
+  test('o almoço: o voo que só cabe sem ele entra, o aviso diz quem ficou sem almoço, e o resumo do trilho conta', async ({ page }) => {
+    const exato = m => ({ p1: m, p2: -1, jan: `h${m}` });
+    await abrir(page, { estado: cenario({ ins: [instrutor(1, 1, { kg: 0 })], stu: [aluno(1000, exato(610)), aluno(1001, exato(690)), aluno(1002, exato(760))] }) });
+    await abrirEscala(page, { vista: 'lista' });
+    await expect(page.locator('#out tbody tr:not(.win)')).toHaveCount(3);
+    await expect(page.locator('#out details.caixa')).toHaveCount(0);
+    const itens = await abrirAvisosDaEscala(page, 'avisos');
+    const almoco = itens.filter({ hasText: 'Sem almoço' });
+    await expect(almoco.locator('.aviso-corpo')).toHaveText(['Instrutor 01 Sem almoço: nenhuma hora livre seguida entre 11:00 e 14:00 (ocupado das 10:10 às 11:10, das 11:30 às 12:30 e das 12:40 às 13:40).']);
+    await expect(almoco.locator('a.aviso-item')).toHaveAttribute('href', '#/esc');
+    await expect(almoco.locator('[data-dica]')).toHaveCount(0);
+    const resumo = resumoDaEscala(page, 'avisos');
+    await expect(resumo).toHaveText('4 avisos: 1 instrutor sem peso · 1 INVA sem almoço');
+    // "1 INVA sem almoço" tem a dica do glossário (no foco, no toque e no mouse)
+    const termo = resumo.locator('[data-dica="almoco"]');
+    await expect(termo).toHaveText('1 INVA sem almoço');
+    await expect(termo).toHaveAccessibleDescription(GLOSSARIO.almoco.texto);
+    await termo.click();
+    await expect(page.locator('#dica')).toHaveText(`Sem almoço ${GLOSSARIO.almoco.texto}`);
+  });
+
+  // F1h (N9): dois alunos priorizam o mesmo INVA no mesmo horário. Com a prioridade desligada (o padrão), todos têm a
+  // mesma: o primeiro no cadastro fica com ele às 08:20; o outro voa com ele às 10:10, e a escala diz (um aviso por voo, a
+  // disputa com os nomes, os horários e a chave que decidiu, sem falar da prioridade); o resumo conta os avisos de
+  // Priorizar com (o voo que ficou com o INVA não é "sem o instrutor")
+  const disputa = () => cenario({ ins: [instrutor(1, 1), instrutor(2, 1)], stu: [aluno(1000, { pr: 3 }, { voaCom: [1] }), aluno(1001, { pr: 4 }, { voaCom: [1] })] });
+  const linhaDaLista = (page, nome) => page.locator('#out tbody tr:not(.win)', { hasText: nome });
+  test('a disputa do “Priorizar com”: o aviso diz quem ficou com o INVA e quando o outro voa; o resumo conta os avisos de Priorizar com', async ({ page }) => {
+    await abrir(page, { estado: disputa() });
+    await abrirEscala(page, { vista: 'lista' });
+    await expect(textosDaEscala(page, 'avisos')).toHaveText(['Aluno 1001 Aluno 1001 e Aluno 1000 priorizam Instrutor 01 às 08:20: ficou com Aluno 1000 (antes no cadastro); Aluno 1001 voa às 10:10.']);
+    await expect(linhaDaLista(page, 'Aluno 1000').locator('.c-hr')).toContainText('08:20');
+    await expect(linhaDaLista(page, 'Aluno 1001').locator('.c-hr')).toContainText('10:10');
+  });
+
+  // Com a prioridade ligada, a maior fica com ele, e o aviso diz "prioridade maior" (a tela mostra a prioridade ao
+  // contrário, 1 a mais alta: o aviso não dá o número)
+  comPrioridade('a disputa do “Priorizar com” com a prioridade ligada: fica com ele a prioridade maior, sem o número', async ({ page }) => {
+    await abrir(page, { estado: disputa() });
+    await abrirEscala(page, { vista: 'lista' });
+    await expect(textosDaEscala(page, 'avisos')).toHaveText(['Aluno 1000 Aluno 1000 e Aluno 1001 priorizam Instrutor 01 às 08:20: ficou com Aluno 1001 (prioridade maior); Aluno 1000 voa às 10:10.']);
+    await expect(linhaDaLista(page, 'Aluno 1001').locator('.c-hr')).toContainText('08:20');
+    await expect(linhaDaLista(page, 'Aluno 1000').locator('.c-hr')).toContainText('10:10');
   });
 
   // O voo agendado na Escala fora das regras que a escala segue sozinha (o operador confirmou ao agendar): a etiqueta
@@ -141,7 +242,8 @@ test.describe('Tela da Escala', () => {
     estado.fixos = { '1000_0_1': { a: 420, b: 480, r: 'PR-VOB', insId: 1, agendado: true }, '1001_0_1': { a: 980, b: 1100, r: 'PR-VOC', insId: 2, agendado: true } };
     await abrir(page, { estado });
     await abrirEscala(page);
-    await expect(page.locator('#out details.caixa.avisos summary')).toHaveText('2 avisos: 2 agendamentos fora da regra');
+    await expect(textosDaEscala(page, 'avisos')).toHaveText([/^Aluno 1000 /, /^Aluno 1001 /]);
+    await expect(resumoDaEscala(page, 'avisos')).toHaveText('2 avisos: 2 agendamentos fora da regra');
     const etiqueta = nome => page.locator('#out tbody tr:not(.win)', { hasText: nome }).locator('.c-hr .tag[data-dica="fora-da-regra"]');
     await expect(etiqueta('Aluno 1000')).toHaveText('fora da regra');
     await expect(etiqueta('Aluno 1002')).toHaveCount(0);
@@ -151,14 +253,25 @@ test.describe('Tela da Escala', () => {
   });
 
   // Fora da escala aprovada, o voo fixo em conflito é de um agendamento, do instrutor escolhido na Escala ou de um status
-  test('o voo fixo em conflito sem a escala aprovada: "voo fixo em conflito", com o conflito do agendado', async ({ page }) => {
+  test('o voo fixo em conflito sem a escala aprovada: o conflito do agendado, sem o resumo do grupo', async ({ page }) => {
     const estado = cenario({ ins: [instrutor(1, 9, { on: false }), instrutor(2, 9)], stu: [aluno(1000, { p1: 390, p2: -1 }), aluno(1001, { p1: 500, p2: -1 })] });
     estado.fixos = { '1000_0_1': { a: 610, b: 670, r: 'PR-VOB', insId: 1, agendado: true } };
     await abrir(page, { estado });
     await abrirEscala(page);
-    const conflitos = page.locator('#out details.caixa.conflitos');
-    await expect(conflitos.locator('summary')).toHaveText('1 voo fixo em conflito');
-    await expect(conflitos.locator('.al.conf')).toHaveText('Aluno 1000 Conflito no voo agendado: o instrutor não está disponível. Sugestões');
+    await expect(textosDaEscala(page, 'conflitos')).toHaveText(['Aluno 1000 Conflito no voo agendado: o instrutor não está disponível.']);
+    await expect(itensDaEscala(page, 'conflitos').locator('[data-reparo]')).toHaveText('Sugestões');
+    // Com um conflito só, o item diz tudo (sem o resumo do grupo)
+    await expect(resumoDaEscala(page, 'conflitos')).toHaveCount(0);
+  });
+
+  test('dois voos fixos em conflito sem a escala aprovada: o resumo "2 voos fixos em conflito" no alto dos avisos', async ({ page }) => {
+    const estado = cenario({ ins: [instrutor(1, 9, { on: false }), instrutor(2, 9)], stu: [aluno(1000, { p1: 390, p2: -1 }), aluno(1001, { p1: 500, p2: -1 })] });
+    estado.fixos = { '1000_0_1': { a: 610, b: 670, r: 'PR-VOB', insId: 1, agendado: true }, '1001_0_1': { a: 730, b: 790, r: 'PR-VOC', insId: 1, agendado: true } };
+    await abrir(page, { estado });
+    await abrirEscala(page);
+    await expect(textosDaEscala(page, 'conflitos')).toHaveCount(2);
+    await expect(resumoDaEscala(page, 'conflitos')).toHaveText('2 voos fixos em conflito');
+    await expect(resumoDaEscala(page, 'conflitos')).toHaveAttribute('data-gravidade', 'erro');
   });
 
   test('uma linha por voo: duração junto do horário, preferência só quando não é a 1ª, peso com o limite e status discreto', async ({ page }) => {
@@ -168,7 +281,7 @@ test.describe('Tela da Escala', () => {
     ] }) });
     await abrirEscala(page);
     await expect(page.locator('#out thead th')).toHaveText(['Horário', 'Aluno', 'Missão', 'Recurso', 'Instrutor', 'Peso', 'Status', '']);
-    await expect(page.locator('#out tr.win').first()).toHaveText('06:30 · 1º tempo 1 decolagem ou aula');
+    await expect(page.locator('#out tr.win').first()).toHaveText('06:30 · 1 decolagem ou aula');
     const primeiro = page.locator('#out tbody tr:not(.win)', { hasText: 'Aluno 1000' });
     await expect(primeiro.locator('td').nth(0)).toHaveText('06:30–07:30 1 h');
     await expect(primeiro.locator('td').nth(5)).toHaveText('140 / 170 kg');
@@ -193,8 +306,8 @@ test.describe('Tela da Escala', () => {
   });
 
   // O agendamento grava no cadastro os pesos digitados, com décimos: a soma (40,1 + 40,7 dá 80.80000000000001 no ponto
-  // flutuante) aparece em décimos e com a vírgula, como no resumo do diálogo, na lista e no popup do mapa
-  test('os pesos com décimos digitados no agendamento: a lista e o popup mostram a soma em décimos, com a vírgula', async ({ page }) => {
+  // flutuante) aparece em décimos e com a vírgula, como no resumo do diálogo, na lista e no editor do voo
+  test('os pesos com décimos digitados no agendamento: a lista e o editor do voo mostram os pesos em décimos, com a vírgula', async ({ page }) => {
     await abrir(page, { estado: cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, { fly: false }), aluno(1001, { p1: 390, p2: -1 })] }) });
     await abrirEscala(page);
     await page.locator('#btn-agendar').click();
@@ -203,14 +316,15 @@ test.describe('Tela da Escala', () => {
     await page.locator('#agd-kg-aluno').fill('40.1');
     await page.locator('#agd-kg-instrutor').fill('40.7');
     await expect(page.locator('#agd-peso-resumo')).toContainText('80,8 kg de 170 kg');
-    await page.locator('#agd-confirmar').click();
-    await expect(page.locator('#dlg-agendar')).toBeHidden();
+    await confirmarAgendamento(page);
     const linha = page.locator('#out tbody tr:not(.win)', { hasText: 'Aluno 1000' });
     await expect(linha.locator('.c-peso')).toHaveText('80,8 / 170 kg');
     await page.locator('#s-esc [data-tl="eq"]').click();
     await page.locator('#out .tl-bar', { hasText: 'Aluno 1000' }).click();
-    const pesoNoPopup = page.locator('#tl-pop .tl-pop-grid > span', { hasText: 'Peso Trip.:' }).locator('xpath=following-sibling::span[1]');
-    await expect(pesoNoPopup).toHaveText('80,8 kg');
+    await expect(editorDoVoo(page).locator('.voo-pesos')).toContainText('Peso do aluno: 40,1 kg');
+    await expect(editorDoVoo(page).locator('.voo-pesos')).toContainText('Peso do INVA: 40,7 kg');
+    // O link do cadastro do INVA diz o nome da tela (C: INVAs)
+    await expect(editorDoVoo(page).locator('.voo-pesos a[href="#/ins"]')).toHaveText('no cadastro (INVAs)');
   });
 
   test('turma de Ground: horário, missão, sala e instrutor uma vez só; cada aluno com o seu status e a sua ação', async ({ page }) => {
@@ -263,21 +377,24 @@ test.describe('Tela da Escala', () => {
     await abrirComExemplo(page);
     await abrirEscala(page);
     const botao = page.locator('#out tr.win').first().locator('button.win-btn');
-    const voos = w => page.locator(`#out tbody tr[data-w="${w}"]:not(.win)`);
+    // Os voos de um grupo, pelo horário de início (J, S1: data-inicio, em minutos)
+    const primeiro = await page.locator('#out tr.win').first().getAttribute('data-inicio');
+    const segundo = await page.locator('#out tr.win').nth(1).getAttribute('data-inicio');
+    const voos = inicio => page.locator(`#out tbody tr[data-inicio="${inicio}"]:not(.win)`);
     await expect(botao).toHaveAttribute('aria-expanded', 'true');
-    expect(await voos(0).count()).toBeGreaterThan(0);
+    expect(await voos(primeiro).count()).toBeGreaterThan(0);
     await botao.click();
     await expect(page.locator('#out tr.win').first().locator('button.win-btn')).toHaveAttribute('aria-expanded', 'false');
-    await expect(voos(0).first()).toBeHidden();
-    expect(await voos(0).evaluateAll(trs => trs.every(tr => tr.hidden))).toBe(true);
-    await expect(voos(1).first()).toBeVisible();
+    await expect(voos(primeiro).first()).toBeHidden();
+    expect(await voos(primeiro).evaluateAll(trs => trs.every(tr => tr.hidden))).toBe(true);
+    await expect(voos(segundo).first()).toBeVisible();
 
     await page.locator('#s-esc [data-tl="eq"]').click();
     await page.locator('#s-esc [data-tl="lista"]').click();
     await expect(page.locator('#out tr.win').first().locator('button.win-btn')).toHaveAttribute('aria-expanded', 'false');
-    await expect(voos(0).first()).toBeHidden();
+    await expect(voos(primeiro).first()).toBeHidden();
     await page.locator('#out tr.win').first().locator('button.win-btn').click();
-    await expect(voos(0).first()).toBeVisible();
+    await expect(voos(primeiro).first()).toBeVisible();
   });
 
   test('cada alteração mostra a hora em que a escala foi refeita', async ({ page }) => {
@@ -295,26 +412,14 @@ test.describe('Tela da Escala', () => {
   });
 });
 
-// O popup do mapa fica fora do painel que rola (dentro dele, seria cortado e, nas primeiras linhas, sumiria sob os
-// filtros e o cabeçalho): abre com um clique (ou Enter) na barra e fecha com Esc ou com um clique fora
-test.describe('Mapa: o popup do voo', () => {
-  const pop = page => page.locator('#tl-pop');
+// O editor do voo (F1g) no lugar do popup do mapa: abre com um clique (ou Enter) na barra, por cima de tudo, e fecha com
+// Esc ou "Cancelar", com o foco de volta na barra
+test.describe('Mapa: a barra abre o editor do voo', () => {
   const abrirMapa = async page => {
     await abrirEscala(page);
     await page.locator('#s-esc [data-tl="eq"]').click();
     await expect(page.locator('#out .mapa')).toBeVisible();
   };
-  // A caixa inteira na tela e por cima de tudo: o ponto no centro e perto de cada canto é do próprio popup
-  const inteiroNaTela = page => page.evaluate(() => {
-    const el = document.getElementById('tl-pop');
-    if (!el || el.hidden) return 'fechado';
-    const r = el.getBoundingClientRect();
-    if (r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth) return `fora da tela: ${JSON.stringify(r)}`;
-    const pontos = [[r.left + 6, r.top + 6], [r.right - 6, r.top + 6], [r.left + 6, r.bottom - 6], [r.right - 6, r.bottom - 6],
-      [(r.left + r.right) / 2, (r.top + r.bottom) / 2]];
-    const cobertos = pontos.filter(([x, y]) => !el.contains(document.elementFromPoint(x, y)));
-    return cobertos.length ? `coberto em ${JSON.stringify(cobertos)}` : 'ok';
-  });
   // Opacidade efetiva (a do elemento vezes a de quem o contém)
   const opacidade = locator => locator.evaluate(el => {
     let total = 1;
@@ -322,62 +427,61 @@ test.describe('Mapa: o popup do voo', () => {
     return total;
   });
 
-  test('o voo da primeira linha abre o popup inteiro, por cima dos filtros e do cabeçalho', async ({ page }) => {
+  test('o voo da primeira linha abre o editor dele, por cima de tudo, com o horário da barra', async ({ page }) => {
     await abrirComExemplo(page);
     await abrirMapa(page);
     const barra = page.locator('#out .tl-row:has(.tl-bar)').first().locator('.tl-bar').first();
-    await expect(barra).toHaveAttribute('aria-expanded', 'false');
+    await expect(barra).toHaveAttribute('aria-haspopup', 'dialog');
     await barra.click();
-    await expect(pop(page)).toBeVisible();
-    await expect(barra).toHaveAttribute('aria-expanded', 'true');
-    expect(await inteiroNaTela(page)).toBe('ok');
-    // É o voo da barra: o mesmo horário
+    await expect(editorDoVoo(page)).toBeVisible();
     const [inicio, fim] = (await barra.locator('.tl-bar-t1').innerText()).split(' · ')[0].split('–');
-    await expect(pop(page).locator('.tl-pop-hd')).toContainText(`${inicio} – ${fim}`);
+    await expect(page.locator('#voo-contexto')).toContainText(`${inicio}–${fim}`);
   });
 
-  test('Esc fecha o popup e devolve o foco à barra; Enter abre de novo; um clique fora fecha', async ({ page }) => {
+  test('Esc fecha o editor e devolve o foco à barra; Enter abre de novo; "Cancelar" fecha', async ({ page }) => {
     await abrirComExemplo(page);
     await abrirMapa(page);
     const barra = page.locator('#out .tl-bar').first();
     await barra.click();
-    await expect(pop(page)).toBeVisible();
+    await expect(editorDoVoo(page)).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(pop(page)).toBeHidden();
+    await expect(editorDoVoo(page)).toBeHidden();
     await expect(barra).toBeFocused();
-    await expect(barra).toHaveAttribute('aria-expanded', 'false');
     await page.keyboard.press('Enter');
-    await expect(pop(page)).toBeVisible();
-    await page.locator('#s-esc h2').click();
-    await expect(pop(page)).toBeHidden();
+    await expect(editorDoVoo(page)).toBeVisible();
+    await page.locator('#voo-cancelar').click();
+    await expect(editorDoVoo(page)).toBeHidden();
+    await expect(barra).toBeFocused();
   });
 
-  test('o popup de um voo cancelado não fica apagado como a barra', async ({ page }) => {
+  test('o editor de um voo cancelado não fica apagado como a barra', async ({ page }) => {
     await abrir(page, { estado: cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, { p1: 0 })], fStatus: { '1000_0_1': 'Cancelado' } }) });
     await abrirMapa(page);
     const barra = page.locator('#out .tl-bar.tl-st-Cancelado');
     await barra.click();
-    await expect(pop(page)).toBeVisible();
+    await expect(editorDoVoo(page)).toBeVisible();
     expect(await opacidade(barra)).toBeLessThan(1);
-    expect(await opacidade(pop(page))).toBe(1);
+    expect(await opacidade(editorDoVoo(page))).toBe(1);
   });
 
-  test('mudar o status no popup atualiza a barra, e o popup continua aberto com o status novo', async ({ page }) => {
+  test('mudar o status no editor e salvar (com a pergunta, fora da escala aprovada) atualiza a barra', async ({ page }) => {
     await abrir(page, { estado: cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, { p1: 0 })] }) });
     await abrirMapa(page);
     await page.locator('#out .tl-bar').click();
-    await pop(page).locator('.st-sel').selectOption('Em Voo');
+    await page.locator('#voo-status').selectOption('Em Voo');
+    await page.locator('#voo-salvar').click();
+    await refazer(page);
     await expect(page.locator('#out .tl-bar')).toHaveClass(/\btl-st-EmVoo\b/);
-    await expect(pop(page)).toBeVisible();
-    await expect(pop(page).locator('.st-sel')).toHaveValue('Em Voo');
   });
 
-  test('no Gestor, o status do popup fica travado e não há "Excluir da escala"', async ({ page }) => {
+  test('no Gestor, o editor mostra os campos como texto, sem "Salvar" e sem tirar da escala', async ({ page }) => {
     await abrirComExemplo(page, { url: './?role=gestor' });
     await abrirMapa(page);
     await page.locator('#out .tl-bar').first().click();
-    await expect(pop(page).locator('.st-sel')).toBeDisabled();
-    await expect(pop(page).locator('[data-act="rm-fly"]')).toBeHidden();
+    await expect(editorDoVoo(page)).toBeVisible();
+    await expect(page.locator('#voo-campos select')).toHaveCount(0);
+    await expect(page.locator('#voo-salvar')).toBeHidden();
+    await expect(editorDoVoo(page).locator('[data-act="rm-fly"]')).toHaveCount(0);
   });
 });
 
@@ -595,27 +699,37 @@ test.describe('Celular', () => {
     }
   });
 
-  // Com o "+" de 44 px, sobram uns 107 px para o nome da linha do mapa: o nome longo quebra em linhas e fica inteiro à
-  // vista (no toque, não há o title para ler o resto)
-  test('no mapa, o nome longo da linha quebra em linhas, inteiro, sem reticências', async ({ page }) => {
+  // O nome longo da linha do mapa quebra em linhas e fica inteiro à vista (no toque, não há o title para ler o resto),
+  // nos dois eixos: no padrão, a coluna tem uns 60 px para o nome; com as horas nas colunas (Inverter eixo X:Y), o "+" de
+  // 44 px deixa uns 107 px para o nome ao lado dele
+  test('no mapa, o nome longo da linha quebra em linhas, inteiro, sem reticências, nos dois eixos', async ({ page }) => {
     const longo = 'Maria Fernanda dos Santos Oliveira';
     await abrir(page, { estado: cenario({ ins: [instrutor(1, 9, { nm: longo }), instrutor(2, 9)], stu: [aluno(1000, { p1: 390, p2: -1 })] }) });
     await abrirEscala(page);
     await page.locator('#s-esc [data-tl="ins"]').click();
     const linha = page.locator('#out .mapa .tl-row', { has: page.locator('.tl-lbl > span', { hasText: longo }) });
-    await expect(linha.locator('.tl-agendar')).toBeVisible();
-    const nome = await linha.locator('.tl-lbl > span').evaluate(span => ({
-      cortado: span.scrollWidth > span.clientWidth || span.scrollHeight > span.clientHeight,
-      linhas: Math.round(span.getBoundingClientRect().height / parseFloat(getComputedStyle(span).lineHeight))
-    }));
-    expect(nome.cortado).toBe(false);
-    expect(nome.linhas).toBeGreaterThan(1);
-    // Com o mouse (na tela larga, o nome continua numa linha só), o title mostra o nome inteiro
-    await expect(linha.locator('.tl-lbl > span')).toHaveAttribute('title', longo);
-    expect(await larguraDaPagina(page)).toBeLessThanOrEqual(390);
+    for (const eixo of ['recursos nas colunas', 'horas nas colunas']) {
+      if (eixo === 'horas nas colunas') {
+        await page.locator('#btn-eixo').click();
+        await expect(page.locator('#out .tl-wrap')).not.toHaveClass(/transposto/);
+      } else {
+        await expect(page.locator('#out .tl-wrap')).toHaveClass(/\btransposto\b/);
+      }
+      await expect(linha.locator('.tl-agendar'), eixo).toBeVisible();
+      const nome = await linha.locator('.tl-lbl > span').evaluate(span => ({
+        cortado: span.scrollWidth > span.clientWidth || span.scrollHeight > span.clientHeight,
+        linhas: Math.round(span.getBoundingClientRect().height / parseFloat(getComputedStyle(span).lineHeight))
+      }));
+      expect(nome.cortado, eixo).toBe(false);
+      expect(nome.linhas, eixo).toBeGreaterThan(1);
+      // Com o mouse (na tela larga, o nome continua numa linha só), o title mostra o nome inteiro
+      await expect(linha.locator('.tl-lbl > span'), eixo).toHaveAttribute('title', longo);
+      expect(await larguraDaPagina(page), eixo).toBeLessThanOrEqual(390);
+    }
   });
 
-  test('a escala vira um cartão por voo, com horário, aluno, missão, avião, instrutor e status à vista', async ({ page }) => {
+  // O instrutor do Aluno 12 é o da escala do exemplo com as prioridades dele: com a prioridade ligada (js/funcionalidades.js)
+  comPrioridade('a escala vira um cartão por voo, com horário, aluno, missão, avião, instrutor e status à vista', async ({ page }) => {
     await abrirComExemplo(page);
     await abrirEscala(page);
     await expect(page.locator('#out thead')).toBeHidden();
@@ -694,6 +808,7 @@ test.describe('Acessibilidade', () => {
     await abrirComExemplo(page);
     await abrirEscala(page);
     await page.locator('#out select[data-f="fstatus"]').first().selectOption('Em Voo');
+    await refazer(page);
     await page.locator('#s-esc [data-tl="eq"]').click();
     const barras = page.locator('#out .tl-bar');
     expect(await barras.count()).toBeGreaterThan(1);
@@ -718,6 +833,8 @@ test.describe('O foco depois de uma ação', () => {
     const fkey = await status.getAttribute('data-fkey');
     await status.focus();
     await status.selectOption('Em Voo');
+    // A pergunta (a escala não está aprovada) fica com o foco; respondida, ele volta para o status
+    await refazer(page);
     await expect(page.locator(`#out select[data-fkey="${fkey}"]`)).toHaveValue('Em Voo');
     expect(await emFoco(page)).toBe(`select[data-f="fstatus"][data-fkey="${fkey}"]`);
   });
@@ -740,32 +857,34 @@ test.describe('O foco depois de uma ação', () => {
     await page.locator('#st-novo').fill(`${String(Math.floor(novo / 60)).padStart(2, '0')}:${String(novo % 60).padStart(2, '0')}`);
     await dialogo.getByRole('button', { name: 'Confirmar' }).click();
     await expect(dialogo).toBeHidden();
+    await refazer(page);
     await expect(page.locator(`#out select[data-fkey="${fkey}"]`)).toHaveValue('Atrasado');
     expect(await emFoco(page)).toBe(`select[data-f="fstatus"][data-fkey="${fkey}"]`);
   });
 
-  test('o popup do mapa: Enter na barra leva o foco para ele, e Tab depois do último controle volta para a barra', async ({ page }) => {
+  test('o editor do voo: Enter na barra leva o foco para o primeiro campo, e o Tab fica dentro dele', async ({ page }) => {
     await abrirComExemplo(page);
     await abrirEscala(page);
     await page.locator('[data-tl="eq"]').click();
     const barra = page.locator('#out .tl-bar').first();
     await barra.focus();
     await page.keyboard.press('Enter');
-    await expect(page.locator('#tl-pop')).toBeVisible();
-    // O primeiro controle do popup é o instrutor (o nome abre a lista para trocar); depois, o status
-    await expect(page.locator('#tl-pop [data-act="trocar-instrutor"]')).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(page.locator('#tl-pop select[data-f="fstatus"]')).toBeFocused();
-    await page.keyboard.press('Shift+Tab');
-    const controles = await page.locator('#tl-pop select, #tl-pop button').count();
-    for (let i = 0; i < controles; i++) await page.keyboard.press('Tab');
-    await expect(page.locator('#tl-pop')).toBeHidden();
+    await expect(editorDoVoo(page)).toBeVisible();
+    expect(await page.evaluate(() => document.activeElement.closest('#dlg-voo') !== null && document.activeElement.matches('select, input, button'))).toBe(true);
+    const controles = await editorDoVoo(page).locator('select:not(:disabled), input:not(:disabled), button:visible, a[href]').count();
+    for (let i = 0; i < controles + 2; i++) {
+      await page.keyboard.press('Tab');
+      expect(await page.evaluate(() => Boolean(document.activeElement.closest('#dlg-voo')))).toBe(true);
+    }
+    await page.keyboard.press('Escape');
     await expect(barra).toBeFocused();
   });
 
   test('o ✕ que tira o voo da escala, com o Enter dado duas vezes ou segurado, tira um voo só; o foco fica na linha que ficou no lugar', async ({ page }) => {
     await abrirComExemplo(page);
     await abrirEscala(page);
+    // Na escala aprovada o ✕ não pergunta (sem o motor, F1g): o Enter repetido chegaria a ele
+    await aprovar(page);
     const xs = page.locator('#out .tabela-escala button[data-act="rm-fly"]');
     const antes = await xs.count();
     await xs.nth(2).focus();
@@ -795,6 +914,7 @@ test.describe('O foco depois de uma ação', () => {
     const fkey = await status.getAttribute('data-fkey');
     await status.focus();
     await status.selectOption('Em Voo');
+    await refazer(page);
     await expect(page.locator(`#out select[data-fkey="${fkey}"]`)).toHaveClass(/\bst-EmVoo\b/);
     expect(await emFoco(page)).toBe(`select[data-f="fstatus"][data-fkey="${fkey}"]`);
     await page.reload();
@@ -826,5 +946,152 @@ test.describe('O foco depois de uma ação', () => {
     });
     expect(await page.evaluate(() => scrollY)).toBe(antes);
     await expect(page.locator('#out select[data-f="fstatus"]').first()).toBeFocused();
+  });
+});
+
+// F1d, "missão do curso": o pedido com a missão do curso leva o que ela exige do INVA (exige, de S.programa, também com
+// o progresso desligado). Sem nenhum INVA ativo com a habilitação, o voo fica fora (regra a); com os programas não lidos,
+// nada é exigido e a Escala diz que as habilitações das missões do curso não foram conferidas
+test.describe('O que a missão do curso exige do INVA, na Escala', () => {
+  const PROGRAMA = gravarCurso({ cursos: cursosIniciais() }, {
+    sigla: 'PP', versaoLida: 1, descricao: 'PP: programa', conteudo: {
+      nome: 'Piloto Privado', ativo: true, fases: [{ id: IDS.f1, nome: 'Fase 1' }],
+      missoes: [{ id: IDS.m1, fase: IDS.f1, codigo: 'NAV-150NM', nome: 'Navegação longa', mis: 'Voo Local', eq: 'C152', nb: 1, exige: ['endosso_solo'] }]
+    }
+  }).cursos;
+  const estado = () => cenario({
+    ins: [instrutor(1, 9), instrutor(2, 1)],
+    stu: [aluno(1000, { etapa: 'NAV-150NM', cursoDaEtapa: 'PP' }, { curso: 'PP' })]
+  });
+
+  test('sem nenhum INVA ativo com a habilitação, o voo fica fora; marcada num INVA, ele voa com esse INVA', async ({ page }) => {
+    const { documentos: { cadastro }, dias } = documentosAtuais(estado(), AMANHA);
+    await page.addInitScript(json => {
+      if (localStorage.getItem('acpm4_cadastro')) return;
+      for (const [chave, valor] of Object.entries(JSON.parse(json))) localStorage.setItem(chave, JSON.stringify(valor));
+    }, JSON.stringify({ acpm4_cadastro: cadastro, [`acpm4_dia_${AMANHA}`]: dias[AMANHA], acpm4_cursos: { cursos: PROGRAMA, alteracoes: [] } }));
+    await page.goto('./');
+    await appPronto(page);
+    await abrirEscala(page, { vista: 'lista' });
+    await expect(textosDaEscala(page, 'erros').filter({ hasText: 'nenhum instrutor ativo tem a habilitação de Voo Local no C152 (Voo Local + C152 + Endosso Solo)' })).toHaveCount(1);
+    expect((await lerEscala(page)).linhas.filter(l => l.includes('Aluno 1000'))).toEqual([]);
+    // Marcada no INVA 01 (nível 9): sem a exigência, o desempate pelas menos habilitações daria o voo ao 02 (nível 1), então
+    // só ela leva o voo ao 01
+    await abrirInstrutor(page, 1);
+    await habilitacaoDoInstrutor(page, 'endosso_solo').check();
+    await abrirEscala(page, { vista: 'lista' });
+    const voos = (await lerEscala(page)).linhas.filter(l => l.includes('Aluno 1000'));
+    expect(voos).toHaveLength(1);
+    expect(voos[0]).toContain('| Instrutor 01 |');
+    await expect(itensDaEscala(page, 'habilitacoes')).toHaveCount(0);
+  });
+
+  // A missão marcada (ou desmarcada) em Cursos muda o que o motor pede: a escala da data aberta é refeita e gravada na hora
+  // (sem entrada no histórico da data: a alteração fica nas versões do curso), também a que já estava gravada. Com a
+  // prioridade ligada (a alteração que grava a data é a prioridade)
+  comPrioridade('marcar e desmarcar em Cursos o que a missão exige do INVA refaz a escala gravada da data aberta', async ({ page }) => {
+    const semExige = gravarCurso({ cursos: cursosIniciais() }, {
+      sigla: 'PP', versaoLida: 1, descricao: 'PP: programa', conteudo: {
+        nome: 'Piloto Privado', ativo: true, fases: [{ id: IDS.f1, nome: 'Fase 1' }],
+        missoes: [{ id: IDS.m1, fase: IDS.f1, codigo: 'NAV-150NM', nome: 'Navegação longa', mis: 'Voo Local', eq: 'C152', nb: 1 }]
+      }
+    }).cursos;
+    const { documentos: { cadastro }, dias } = documentosAtuais(cenario({
+      ins: [instrutor(1, 9), instrutor(2, 9)], stu: [aluno(1000, { etapa: 'NAV-150NM', cursoDaEtapa: 'PP' }, { curso: 'PP' })]
+    }), AMANHA);
+    await page.addInitScript(json => {
+      if (localStorage.getItem('acpm4_cadastro')) return;
+      for (const [chave, valor] of Object.entries(JSON.parse(json))) localStorage.setItem(chave, JSON.stringify(valor));
+    }, JSON.stringify({ acpm4_cadastro: cadastro, [`acpm4_dia_${AMANHA}`]: dias[AMANHA], acpm4_cursos: { cursos: semExige, alteracoes: [] } }));
+    await page.goto('./');
+    await appPronto(page);
+    // A escala gravada (uma alteração das restrições grava a data), com o voo
+    await irPara(page, 'proc');
+    // A prioridade, nas restrições do pedido (G1)
+    await abrirRestricoes(page, 1000);
+    await page.locator('select[aria-label="Prioridade de Aluno 1000"]').selectOption('4');
+    const voosGravados = () => page.evaluate(d => (JSON.parse(localStorage.getItem(`acpm4_dia_${d}`)).resultado || { out: [] }).out.filter(o => o.stuId === 1000).length, AMANHA);
+    await expect.poll(voosGravados).toBe(1);
+    const historico = await page.locator('#audit-log-list li').count();
+    await fecharRestricoes(page);
+    const marca = () => page.locator('#cursos .curso[data-curso="PP"] tr[data-missao]').first().getByRole('checkbox', { name: 'NAV-150NM exige Endosso Solo' });
+    const naEscala = async () => (await lerEscala(page)).linhas.filter(l => l.includes('Aluno 1000'));
+    await irPara(page, 'cur');
+    await page.locator('#cursos .curso[data-curso="PP"] tr[data-missao]').first().locator('details.exige summary').click();
+    await marca().check();
+    await abrirEscala(page, { vista: 'lista' });
+    expect(await naEscala()).toEqual([]);
+    await expect(textosDaEscala(page, 'erros').filter({ hasText: 'nenhum instrutor ativo tem a habilitação de Voo Local no C152 (Voo Local + C152 + Endosso Solo)' })).toHaveCount(1);
+    await expect.poll(voosGravados).toBe(0);
+    await expect(page.locator('#audit-log-list li')).toHaveCount(historico);
+    await page.reload();
+    await appPronto(page);
+    await abrirEscala(page, { vista: 'lista' });
+    expect(await naEscala()).toEqual([]);
+    // Desmarcada, o voo volta
+    await irPara(page, 'cur');
+    await page.locator('#cursos .curso[data-curso="PP"] tr[data-missao]').first().locator('details.exige summary').click();
+    await marca().uncheck();
+    await abrirEscala(page, { vista: 'lista' });
+    expect(await naEscala()).toHaveLength(1);
+    await expect.poll(voosGravados).toBe(1);
+  });
+
+  test('sem os programas dos cursos lidos, a Escala diz que as habilitações das missões do curso não foram conferidas', async ({ browser }) => {
+    const servidor = criarSupabaseFalso({ ...documentosAtuais(estado(), AMANHA), cursos: PROGRAMA });
+    servidor.falhar('/rpc/programa_dos_cursos', 1000);
+    const contexto = await browser.newContext({ baseURL: test.info().project.use.baseURL, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
+    await prepararContexto(contexto);
+    await servidor.instalar(contexto);
+    const page = await contexto.newPage();
+    const erros = vigiarErros(page, { statusEsperados: [503] });
+    await entrar(page, CONTAS.operador);
+    await abrirEscala(page, { vista: 'lista' });
+    await expect(textosDaEscala(page, 'habilitacoes')).toHaveText('As habilitações das missões do curso não foram conferidas Os programas dos cursos não foram lidos: o que a missão do curso exige do INVA não foi conferido em 1 pedido desta data: a escala foi montada sem essa conferência.');
+    // Nada é exigido: o voo entra
+    expect((await lerEscala(page)).linhas.filter(l => l.includes('Aluno 1000'))).toHaveLength(1);
+    expect(erros).toEqual([]);
+    await contexto.close();
+  });
+});
+
+// Q8 (F1d, "limite confirmado"): o 7º voo local do horário confirmado na Agenda ("Registrar mesmo assim") entra na escala
+// com a confirmação e voa no horário dele, sem tomar a vaga dos seis; a Escala avisa nele, com o texto do agendado
+test.describe('O 7º voo local confirmado, na Escala', () => {
+  const pedido = (id, extra = {}) => ({
+    id, data: AMANHA, aluno: 2000 + id, aluno_nome: `Aluno ${2000 + id}`, missao: 'Voo Local', janela: 'horario', horario: '08:20', horas: 1, recurso: 'C152',
+    observacao: null, registrado_por: 'Maria', registrado_em: '2026-11-10T14:00:00.000Z', conta: null, excecao: false, cancelada_em: null, cancelada_por: null,
+    missao_do_curso: null, limite_confirmado_por: null, limite_confirmado_em: null, ...extra
+  });
+
+  test('os sete voam às 08:20, e o confirmado tem o aviso do limite', async ({ page }) => {
+    const estado = cenario({
+      ins: Array.from({ length: 8 }, (_, i) => instrutor(i + 1, 9)),
+      stu: Array.from({ length: 7 }, (_, i) => aluno(2001 + i, { fly: false }))
+    });
+    const agenda = [...Array.from({ length: 6 }, (_, i) => pedido(i + 1)),
+      pedido(7, { limite_confirmado_por: 'Maria', limite_confirmado_em: '2026-11-10T14:05:00.000Z', registrado_em: '2026-11-10T14:05:00.000Z' })];
+    const { documentos: { cadastro }, dias } = documentosAtuais(estado, AMANHA);
+    await page.addInitScript(json => {
+      if (localStorage.getItem('acpm4_cadastro')) return;
+      for (const [chave, valor] of Object.entries(JSON.parse(json))) localStorage.setItem(chave, JSON.stringify(valor));
+    }, JSON.stringify({ acpm4_cadastro: cadastro, [`acpm4_dia_${AMANHA}`]: dias[AMANHA], acpm4_agenda: agenda }));
+    await page.goto('./');
+    await appPronto(page);
+    await irPara(page, 'proc');
+    await atualizarAEscala(page);
+    await expect(estadoDoProcessamento(page)).toHaveText('Escala atualizada: entraram Aluno 2001, Aluno 2002, Aluno 2003 e mais 4 · qua 11/11');
+    await abrirEscala(page, { vista: 'lista' });
+    const linhas = (await lerEscala(page)).linhas.filter(l => /Aluno 20\d\d/.test(l));
+    expect(linhas).toHaveLength(7);
+    expect(linhas.every(l => l.includes('08:20'))).toBe(true);
+    await expect(textosDaEscala(page, 'erros')).toHaveCount(0);
+    await expect(textosDaEscala(page, 'avisos').filter({ hasText: 'voo local' })).toHaveText(['Aluno 2007 Agendado às 08:20 como o 7º voo local do horário: no máximo 6 voos locais saem no mesmo horário.']);
+    // A linha do confirmado tem a marca "fora da regra"; as outras, não
+    await expect(page.locator('#out tr', { hasText: 'Aluno 2007' }).locator('[data-dica="fora-da-regra"]')).toHaveCount(1);
+    await expect(page.locator('#out [data-dica="fora-da-regra"]')).toHaveCount(1);
+    // O dia guarda a confirmação no pedido
+    const dia = await page.evaluate(d => JSON.parse(localStorage.getItem(`acpm4_dia_${d}`)), AMANHA);
+    expect(Object.entries(dia.pedidos).filter(([, p]) => p.limiteConfirmado).map(([id]) => id)).toEqual(['2007']);
   });
 });

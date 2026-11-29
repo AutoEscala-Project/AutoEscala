@@ -1,50 +1,58 @@
-/* A casca do app: a barra do topo, a data, o menu da conta, as abas, o que cada perfil vê, as seções, o link que pula a barra,
-   o login, o modo compartilhado, os avisos do alto e a impressão */
-/* Topo: marca, a data em uso no meio e as ferramentas à direita; as abas logo abaixo */
+/* A casca do app: a barra do topo, o menu da conta, o que cada perfil vê, as telas, o link que pula a barra, o
+   login, o modo compartilhado, os avisos do alto e a impressão (a linha de produção fica em css/linha.css) */
+/* Topo, numa fileira: a marca, a navegação das telas e as ferramentas à direita (a data em uso fica no trilho:
+   linha-fix-escala-sem-caixas). Abaixo de 1240 px, a navegação desce para uma fileira dela, de ponta a ponta */
 header.topo {
   background: var(--hd);
   color: var(--hdT);
-  padding: 8px 20px 0;
+  padding: 0 20px;
+  min-height: 52px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  grid-template-areas: "marca data ferramentas" "abas abas abas";
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "marca nav ferramentas";
   align-items: center;
-  column-gap: 12px;
-  row-gap: 4px;
+  column-gap: 16px;
+}
+/* A navegação das telas (linha-fix-polimento-da-tela): links na altura do topo; o da tela aberta (aria-current: "page", e
+   "true" na Escala, que tem as etapas embaixo) com o dourado e o sublinhado, uma borda de verdade (continua nas cores
+   forçadas). Rola dentro de si quando não cabe, sem rolar a página */
+.topo-nav { grid-area: nav; min-width: 0; align-self: stretch; display: flex; }
+.topo-nav-lista {
+  list-style: none; margin: 0; padding: 0; display: flex; align-items: stretch; gap: 2px; min-width: 0;
+  overflow-x: auto; scrollbar-width: none;
+}
+.topo-nav-lista::-webkit-scrollbar { display: none; }
+/* Na faixa que rola (abaixo de 1240 px), a ponta com mais links escondidos esmaece, para mostrar que há mais
+   (js/views/telas.js: data-mais-antes, data-mais-depois) */
+.topo-nav-lista[data-mais-depois] { mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+.topo-nav-lista[data-mais-antes] { mask-image: linear-gradient(to left, #000 calc(100% - 32px), transparent); }
+.topo-nav-lista[data-mais-antes][data-mais-depois] { mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
+.topo-nav-lista > li { display: flex; flex: none; }
+.topo-nav a {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 3px 10px 0;
+  color: var(--hdT); text-decoration: none; white-space: nowrap; opacity: .86;
+  font: 600 15.5px 'Barlow Semi Condensed', sans-serif; border-bottom: 3px solid transparent;
+}
+.topo-nav a:hover { opacity: 1; background: rgba(255,255,255,.08); }
+.topo-nav a[aria-current] { opacity: 1; color: var(--ye); border-bottom-color: var(--ye); }
+/* Dentro da faixa que rola, o anel do foco fica por dentro do link (fora, seria cortado) */
+header.topo .topo-nav a:focus-visible { outline-offset: -3px; }
+.nav-selo { min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px; font: 700 11px/18px 'Barlow', sans-serif; text-align: center; background: rgba(255,255,255,.18); color: var(--hdT); }
+.nav-selo.atencao { background: var(--ye); color: #12263A; }
+@media (forced-colors: active) {
+  .topo-nav a { border-bottom-color: Canvas; }
+  .topo-nav a[aria-current] { border-bottom-color: Highlight; }
+  .nav-selo { border: 1px solid CanvasText; }
+}
+@media (max-width: 1239px) {
+  body[data-login] header.topo { padding-bottom: 8px; }
+  header.topo { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "marca ferramentas" "nav nav"; min-height: 0; padding-top: 8px; }
+  .topo-nav { margin-inline: -20px; padding-inline: 12px; border-top: 1px solid rgba(255,255,255,.1); margin-top: 8px; }
 }
 /* Marca: a águia do ACPM e "AutoEscala", centralizados na mesma linha */
 .topo-marca { grid-area: marca; margin: 0; min-width: 0; display: flex; align-items: center; gap: 8px; font: 700 21px/1.2 'Barlow Semi Condensed', sans-serif; letter-spacing: .2px; }
 .topo-logo { flex: none; width: auto; height: 24px; }
 .topo-titulo { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.topo-data {
-  grid-area: data; display: flex; align-items: center; gap: 2px;
-  background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.16); border-radius: 8px; padding: 2px;
-}
-.topo-ico { width: 32px; height: 32px; border: 0; background: transparent; color: var(--hdT); border-radius: 6px; cursor: pointer; display: grid; place-items: center; }
-.topo-ico:hover:not(:disabled) { background: rgba(255,255,255,.1); }
-.topo-ico:disabled { opacity: .35; cursor: default; }
-/* Largura fixa (cabe a data mais longa, com o ano e "amanhã"): as setas não mudam de lugar quando a data muda */
-.topo-data-campo {
-  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 256px;
-  padding: 4px 10px; border-radius: 6px; font: 600 15.5px 'Barlow Semi Condensed', sans-serif; white-space: nowrap; cursor: pointer;
-}
-#dt-rotulo { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.dt-semana-curta { display: none; }
-@media (max-width: 400px) {
-  .dt-semana { display: none; }
-  .dt-semana-curta { display: inline; }
-  /* Com o ano e o "amanhã" (na virada do ano), a data quebra a linha em vez de ser cortada */
-  .topo-data-campo { white-space: normal; }
-  #dt-rotulo { overflow: visible; text-overflow: clip; text-align: center; }
-}
-.topo-data-campo:hover { background: rgba(255,255,255,.1); }
-/* O campo da data é transparente por cima do rótulo: o foco aparece no rótulo. :focus-within, porque o botão do
-   calendário dentro do campo recebe o foco sem que o campo tenha :focus ou :focus-visible */
-.topo-data-campo:focus-within { outline: 2px solid #fff; outline-offset: 2px; background: rgba(255,255,255,.1); }
-.topo-data-rel { font: 700 12px 'Barlow', sans-serif; background: var(--ye); color: #12263A; border-radius: 10px; padding: 1px 8px; }
-/* O campo de data cobre o rótulo: um clique abre o calendário do navegador */
-#dt { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; padding: 0; border: 0; cursor: pointer; }
-#dt:disabled { cursor: default; }
 .hd-tools { grid-area: ferramentas; display: flex; gap: 4px; align-items: center; justify-content: flex-end; }
 .hd-btn, .hd-sel {
   background: transparent;
@@ -61,6 +69,7 @@ header.topo {
 .hd-sel { border-color: rgba(255,255,255,.2); }
 .hd-sel option { background: var(--hd); color: var(--hdT); }
 .hd-btn:hover:not(:disabled) { background: rgba(255,255,255,.1); }
+a.hd-btn { text-decoration: none; }
 .hd-btn:disabled, .hd-sel:disabled { opacity: 0.65; cursor: not-allowed; }
 .badge-cnt {
   background: rgba(255,255,255,.18);
@@ -80,7 +89,7 @@ header.topo {
 .hd-conta:hover { background: rgba(255,255,255,.14); }
 .hd-avatar { width: 26px; height: 26px; border-radius: 50%; background: var(--ye); color: #12263A; display: grid; place-items: center; font: 700 12px 'Barlow', sans-serif; }
 .hd-usuario { display: flex; flex-direction: column; line-height: 1.1; text-align: left; max-width: 140px; }
-/* Um nome longo termina em reticências: sem o limite, as ferramentas cresceriam por cima da data ou da marca */
+/* Um nome longo termina em reticências: sem o limite, as ferramentas cresceriam por cima da marca */
 .hd-usuario > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hd-usuario small { font: 500 11.5px 'Barlow', sans-serif; opacity: .75; }
 .hd-usuario .hd-sep { display: none; }
@@ -102,48 +111,16 @@ header.topo {
 #btn-theme[aria-checked="true"] .tema-trilho { background: var(--ac); }
 #btn-theme[aria-checked="true"] .tema-botao { left: 16px; }
 #btn-theme[aria-checked="false"] .ico:first-child, #btn-theme[aria-checked="true"] .ico:last-child { color: var(--ink); }
-/* Abas: sem número, na ordem de uso; a ativa sublinhada em amarelo; selos de atenção */
-nav#nav { grid-area: abas; display: flex; align-items: center; gap: 2px; margin: 0 -8px; overflow-x: auto; scrollbar-width: none; }
-nav#nav::-webkit-scrollbar { display: none; }
-nav#nav button {
-  background: transparent; color: #C9D6E2; border: 0; border-bottom: 3px solid transparent; border-radius: 0;
-  padding: 9px 12px 8px; font: 600 15px 'Barlow Semi Condensed', sans-serif; cursor: pointer; white-space: nowrap;
-  display: inline-flex; gap: 6px; align-items: center; transition: color .15s;
-}
-nav#nav button:hover:not(.on) { color: #fff; }
-nav#nav button.on { color: #fff; border-bottom-color: var(--ye); }
-/* As abas rolam de lado (overflow): o anel desenhado fora da aba seria cortado em cima e embaixo; fica por dentro */
-nav#nav button:focus-visible { outline-offset: -4px; }
-.aba-sep { width: 1px; height: 18px; background: rgba(255,255,255,.15); margin: 0 6px; flex: none; }
-.aba-selo { min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px; font: 700 11px/18px 'Barlow', sans-serif; background: rgba(255,255,255,.18); color: #fff; text-align: center; }
-.aba-selo.aviso { background: var(--ye); color: #12263A; }
-.aba-selo.erro { background: #C62828; color: #fff; }
-/* A Secretaria trabalha na agenda: só a Agenda e as abas que ela consulta (Escala, Instrutores, Alunos e Cursos); sem a
-   Demanda, também sem o link para ela, em Alunos */
-body[data-perfil="secretaria"] #nav button:not([data-t="age"]):not([data-t="esc"]):not([data-t="ins"]):not([data-t="alu"]):not([data-t="cur"]),
-body[data-perfil="secretaria"] .ir-para-demanda,
-body[data-perfil="secretaria"] .aba-sep,
+/* A Secretaria trabalha na agenda: as telas que ela vê são as da linha (js/telas.js); sem o Histórico e o Compartilhar */
 body[data-perfil="secretaria"] #btn-open-log,
 body[data-perfil="secretaria"] #btn-share-link { display: none !important; }
-/* Com a data no meio, as ferramentas precisam de cerca de 1290 px; sem caber, elas cobririam a data. Abaixo disso, a data
-   vem logo depois da marca; abaixo de 1030 px, a marca e a data ficam na primeira linha e as ferramentas na segunda, na
-   ordem do Tab (marca, data, ferramentas) */
-@media (max-width: 1289px) {
-  header.topo { grid-template-columns: minmax(0, 1fr) auto auto; }
-}
-@media (max-width: 1029px) {
-  header.topo { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "marca data" "ferramentas ferramentas" "abas abas"; }
-}
-/* No celular não cabem a marca e a data na mesma linha: a data ocupa a segunda linha inteira (o tamanho fixo mantém as
-   setas no lugar quando a data muda), e as ferramentas, só com os ícones, ficam ao lado da marca. Aqui o Tab passa pela
-   data antes das ferramentas, que estão acima dela */
+/* No celular, as ferramentas ficam só com os ícones, ao lado da marca */
 @media (max-width: 640px) {
-  header.topo { grid-template-areas: "marca ferramentas" "data data" "abas abas"; padding: 8px 12px 0; }
+  header.topo { padding: 8px 12px 0; }
+  .topo-nav { margin-inline: -12px; padding-inline: 4px; }
   .hd-sel { max-width: 110px; }
   .topo-marca { font-size: 18px; }
   .topo-logo { height: 20px; }
-  /* A data ocupa a linha dela: a largura fixa da tela grande faria a página rolar de lado a 320 px */
-  .topo-data-campo { width: auto; flex: 1; min-width: 0; }
   .hd-usuario, .hd-seta { display: none; }
   /* Só o ícone aparece; a palavra continua no nome do botão, para o leitor de tela */
   .hd-txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -154,29 +131,71 @@ body[data-perfil="secretaria"] #btn-share-link { display: none !important; }
    conta, claro, fica dentro da barra e mantém o azul */
 header.topo :focus-visible { outline-color: #fff; }
 header.topo .menu-itens :focus-visible { outline-color: var(--ac); }
-section { display: none; }
-section.on { display: block; }
+/* A moldura: os avisos do app e a linha em toda a largura; embaixo, a tela e, ao lado dela (a partir de 1024 px), o trilho.
+   O teto (1612 px) deixa a tela com 1248 px ao lado de um trilho de 320 px; recolhido, o trilho é uma faixa de 76 px (--lado:
+   a largura dele ao lado). Abaixo de 1024 px, o trilho fica entre a linha e a tela, de ponta a ponta. Só a tela aberta
+   aparece (js/views/telas.js) */
+:root { --teto: 1612px; --trilho: clamp(280px, 22vw, 320px); --trilho-recolhido: 76px; --vao: 12px; --lado: var(--trilho); }
+body[data-trilho="recolhido"] { --lado: var(--trilho-recolhido); }
+.casca {
+  max-width: var(--teto); margin: 0 auto; padding: 16px 16px 60px;
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "avisos" "linha" "trilho" "tela";
+  column-gap: var(--vao); align-items: start;
+}
+.avisos-do-app { grid-area: avisos; min-width: 0; }
+#linha { grid-area: linha; min-width: 0; }
+#trilho { grid-area: trilho; min-width: 0; }
+main#conteudo { grid-area: tela; min-width: 0; }
+@media (max-width: 1023px) { #trilho { margin-inline: -16px; } }
+@media (min-width: 1024px) {
+  body:not([data-login]) .casca { grid-template-columns: minmax(0, 1fr) var(--lado); grid-template-areas: "avisos avisos" "linha linha" "tela trilho"; }
+  /* Recolher e abrir o calendário muda a largura da coluna dele aos poucos (linha-fix-polimento-da-tela); com o movimento
+     reduzido, na hora */
+  body[data-trilho-animando] .casca { transition: grid-template-columns .22s ease-out; }
+  #trilho { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; }
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: reduce) {
+  body[data-trilho-animando] .casca { transition: none; }
+}
+/* As telas de lista e detalhe (F2), a partir de 800 × 600 px: a página tem a altura da janela, e os painéis e o trilho rolam
+   cada um por conta própria. Abaixo de 1024 px, com o calendário aberto em cima da tela, a página rola, e a tela fica com
+   a altura da janela embaixo dele (com a página presa, o calendário tiraria metade da altura dos painéis); recolhido numa
+   linha, a página volta a ter a altura da janela */
+@media screen and (min-width: 800px) and (min-height: 600px) {
+  body[data-forma="lista-detalhe"]:not([data-trilho="aberto"]) { height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+  body[data-forma="lista-detalhe"]:not([data-trilho="aberto"]) .casca { flex: 1; min-height: 0; width: 100%; padding-bottom: 16px; grid-template-rows: auto auto auto minmax(0, 1fr); }
+  body[data-forma="lista-detalhe"] #linha { max-height: 40dvh; overflow-y: auto; }
+  body[data-forma="lista-detalhe"]:not([data-trilho="aberto"]) main#conteudo, body[data-forma="lista-detalhe"]:not([data-trilho="aberto"]) main#conteudo > section.on { min-height: 0; height: 100%; }
+  body[data-forma="lista-detalhe"][data-trilho="aberto"] main#conteudo > section.on { height: calc(100dvh - 32px); }
+}
+@media screen and (min-width: 1024px) and (min-height: 600px) {
+  body[data-forma="lista-detalhe"][data-trilho] { height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+  body[data-forma="lista-detalhe"][data-trilho] .casca { flex: 1; min-height: 0; width: 100%; padding-bottom: 16px; grid-template-rows: auto auto minmax(0, 1fr); }
+  body[data-forma="lista-detalhe"][data-trilho] main#conteudo, body[data-forma="lista-detalhe"][data-trilho] main#conteudo > section.on { min-height: 0; height: 100%; }
+  body[data-forma="lista-detalhe"] #trilho { position: static; align-self: stretch; max-height: none; min-height: 0; overflow-y: auto; }
+}
+main#conteudo:focus { outline: none; }
+main#conteudo > section { display: none; }
+main#conteudo > section.on { display: block; }
 /* Perfil Gestor: só consulta */
 body[data-role="gestor"] .edit-only { display: none !important; }
-/* Dados pessoais: só operadores, administradores e a secretaria (que no resto entra como consulta) */
-body[data-role="gestor"]:not([data-perfil="secretaria"]) .so-dados { display: none !important; }
 body[data-role="gestor"] main label.alvo { cursor: default !important; }
-body[data-role="gestor"]:not([data-backend="supabase"]) #dt,
 body[data-role="gestor"] .st-sel,
-body[data-role="gestor"] main input:not(.flt-ctrl):not(.agenda-campo):not(.conta-campo):not(#onlyfly):not(#bi-dt):not(#dt),
+body[data-role="gestor"] main input:not(.flt-ctrl):not(.agenda-campo):not(.conta-campo):not(.dado-campo):not(#bi-dt),
 body[data-role="gestor"] main select:not(.flt-ctrl):not(.agenda-campo):not(.conta-campo) {
   opacity: 0.82;
 }
-/* O link para pular a barra do topo e as abas: aparece só com o foco do teclado. O <main> não recebe o foco (um
-   tabindex nele faria um clique num texto levar o próximo Tab ao topo): o link leva o próximo Tab para dentro dele */
+/* O link para pular a barra do topo e as abas: aparece só com o foco do teclado. O <main> recebe o foco só por ele, até o
+   foco sair (js/views/telas.js; um tabindex fixo faria um clique num texto levar o próximo Tab ao topo) */
 .pular { position: absolute; left: 8px; top: -64px; z-index: 100; padding: 10px 14px; border-radius: 6px; background: var(--ac); color: var(--acT); font-weight: 600; text-decoration: none; }
 .pular:focus { top: 8px; }
 /* Login (modo compartilhado, Supabase) */
 #s-login { display: none; max-width: 420px; margin: 32px auto; }
 body[data-login] #s-login { display: block; }
-body[data-login] main > section:not(#s-login),
-body[data-login] #nav,
-body[data-login] .topo-data,
+body[data-login] main#conteudo > section:not(#s-login),
+body[data-login] #linha,
+body[data-login] #trilho,
+body[data-login] .topo-nav,
 body[data-login] .hd-tools > :not(.menu-conta) { display: none !important; }
 body[data-backend="supabase"] #role-sel { display: none; }
 .login label { display: block; margin-bottom: 12px; font-weight: 600; }
@@ -194,15 +213,15 @@ body[data-backend="supabase"] #btn-bi-clr { display: none !important; }
 }
 .aviso-link.ok { border-color: var(--ok); }
 @media print {
-  header, .bar, nav, section:not(#s-esc), #toast-box { display: none !important; }
-  section#s-esc { display: block; }
+  header.topo, #linha, #trilho, .avisos-do-app, .gaveta, dialog, .bar, main#conteudo > section:not(#s-esc), #toast-box { display: none !important; }
+  main#conteudo > section#s-esc { display: block; }
+  .casca { display: block; max-width: none; }
   /* Os botões que agendam não vão para o papel */
-  .tl-agendar, .win-agendar, .tl-pop-btn[data-act="agendar"] { display: none !important; }
+  .tl-agendar, .win-agendar { display: none !important; }
 }
 /* Alvos de toque no celular: botões, campos e interruptores com pelo menos 44 px */
 @media (max-width: 640px) {
   /* Com largura mínima, o item não encolhe mais que o próprio texto (flex-shrink: 0) */
-  .topo-ico, .hd-btn, .hd-conta { min-width: 44px; min-height: 44px; justify-content: center; flex-shrink: 0; }
-  .hd-sel, .topo-data-campo { min-height: 44px; }
-  nav#nav button { min-width: 44px; min-height: 44px; justify-content: center; flex: none; }
+  .hd-btn, .hd-conta { min-width: 44px; min-height: 44px; justify-content: center; flex-shrink: 0; }
+  .hd-sel { min-height: 44px; }
 }

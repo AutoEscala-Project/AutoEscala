@@ -1,165 +1,540 @@
-// A Agenda: o calendário e registrar e cancelar pedidos (importar os pedidos da data para a Demanda:
-// js/eventos/importacao.js)
+// Pedidos: a lista e o detalhe (o componente de lista e detalhe, com os modelos de js/views/agenda.js), registrar (cada
+// pedido para a data dele, "Data do pedido"; "Registrar e aprovar", "Registrar sem aprovar", a Exceção da Coordenação e,
+// no 7º voo local, "Registrar mesmo assim" e "Registrar na lista de espera"), aprovar (na linha, no detalhe, "Aprovar
+// todos"), retirar a aprovação, cancelar e "Registrar de novo…". Depois de cada ação, a conciliação dos pedidos dela com a
+// escala da data aberta (G2, depoisDeMudarPedidos: o aprovado entra, o cancelado e o sem aprovação saem), na hora, só com as
+// cinco condições (motivoSemEntrada); senão, "Atualizar a escala", no Processamento, a faz. A vigia dos pedidos (D3,
+// js/solicitacoes-da-data.js) fica ligada desde a abertura, com o aviso das novidades
+import { vagaDeVooLocal, HORARIOS_FIXOS, pedidoVoaNoDia, resultadoIncerto, mesmoPedido, chaveDoEnvio, recusaDaChave } from '../agenda.js';
+import { DURACAO_MAXIMA_H, LIMITE_DE_VOOS_LOCAIS } from '../config.js';
 import { carregarData } from '../actions.js';
-import { vagaDeVooLocal, ehDomingo } from '../agenda.js';
-import { DURACAO_MAXIMA_H, LIMITE_DE_VOOS_LOCAIS, MIS } from '../config.js';
-import { $, showToast } from '../dom.js';
-import { dataIsoValida } from '../format.js';
+import { $, showToast, anunciar } from '../dom.js';
 import { duracaoDigitada, ERRO_DA_DURACAO } from '../rules.js';
-import { S, DATA } from '../state.js';
+import { novoId } from '../programa.js';
+import { S, DATA, isGestor } from '../state.js';
 import { ApiClient } from '../storage.js';
 import { confirmado } from './confirmacao.js';
 import { aoAcionar } from './registro.js';
-import { carregarMes, mudarMes, escolherDia, diaDaAgenda, lembrarRegistradoPor, podeEditarAgenda, rAgenda, rHorariosDoPedido, atualizarRecursoEHorario, esvaziarPedidoRegistrado, escolherNaAgenda, escolherMissaoNaAgenda, emLista, pedidosDoAluno, descreverPedido, missaoDoPedido, pedidosCarregados } from '../views/agenda.js';
-import { lerPedidosDaData } from '../views/selos.js';
+import { depoisDeMudarPedidos } from '../conciliacao.js';
+import { situacaoEmPedidos, responderNoProcessamento, chaveDoPedidoNoProcessamento } from '../views/processamento.js';
+import {
+  abrirAgenda, rAgenda, podeEditarAgenda, aprovaPedidos, lembrarRegistradoPor, lembradoRegistradoPor, descreverPedido, missaoDoPedido, pedidoDaLista, dataCurta, dataDoFormulario,
+  escolherDataDoPedido, pedidosDoFormulario, lerPedidosDaAgenda, marcarInvalidos, focarNoPrimeiroInvalido, apagarErroDaAgenda, desarmarConfirmacaoDaAgenda,
+  nomearRegistrar, botaoArmado, missaoEscolhida, rHorariosDoPedido, atualizarRecursoEHorario, esvaziarPedidoRegistrado, escolherNaAgenda, escolherMissaoNaAgenda, emLista,
+  modeloDosPedidos, detalheDoPedido, aprovaveisNaBusca, marcarRecente, mudouADataDaLista, preencherComOPedido, avisarDasNovidades, porQueOVooDoPedidoFica, comoOVooFica,
+  lerAguardandoNasOutrasDatas, pedidoJaDecolou
+} from '../views/agenda.js';
+import { MOTIVO_DO_PEDIDO_QUE_DECOLOU } from '../processamento.js';
+import { lerSolicitacoesDaData, vigiarSolicitacoesDaData } from '../solicitacoes-da-data.js';
+import { lerContagemDosDias } from '../views/trilho.js';
 import { registrarDesenho } from '../redesenho.js';
+import { criarMestreDetalhe } from '../views/mestre-detalhe.js';
+import { registrarTela } from '../views/telas.js';
 
-// O desenho da Agenda (js/redesenho.js), pelo papel: os pedidos. Ele não faz nada até a Agenda ser aberta
-registrarDesenho('pedidos', rAgenda, { em: ['dados'], ordem: 95 });
-// Cada alteração refaz a escala: os horários do cadastro podem ter mudado com a Agenda aberta
-registrarDesenho('horarios-do-pedido', rHorariosDoPedido, { em: ['escala'], ordem: 96 });
-
-// Agenda: o calendário é livre para navegar (inclusive para o Gestor)
-document.addEventListener('click', e => {
-  const cal = e.target.closest('[data-cal]');
-  if (!cal) return;
-  if (cal.dataset.cal === 'mes') { mudarMes(+cal.dataset.delta); return; }
-  escolherDia(cal.dataset.dia);
-  // O dia escolhido na agenda abre no app inteiro (as outras abas ficam nessa data); o domingo não tem escala
-  if (cal.dataset.dia !== DATA && dataIsoValida(cal.dataset.dia) && !ehDomingo(cal.dataset.dia)) {
-    carregarData(cal.dataset.dia).catch(() => showToast('Não foi possível abrir essa data. Verifique a conexão e tente de novo.'));
-  }
+// A lista e o detalhe. Com nada escolhido, o detalhe mostra o formulário do pedido novo (o bloco fixo #agenda-novo-pedido);
+// para quem só consulta, o vazio do componente que fica nele (index.html, o mesmo de js/detalhe.js)
+const tela = criarMestreDetalhe({
+  id: 'age',
+  rotulo: 'Pedidos',
+  nomes: ['pedido', 'pedidos'],
+  semItens: 'Nenhum pedido para esta data.',
+  vazio: { elemento: 'agenda-novo-pedido' },
+  modelo: modeloDosPedidos,
+  detalhe: detalheDoPedido,
+  edita: () => !isGestor()
 });
 
-// Os campos do pedido com erro (aria-invalid): o leitor de tela diz qual campo e lê o motivo (#ag-erro é a descrição deles)
-const marcarInvalidos = (...ids) => ['#ag-aluno', '#ag-missao', '#ag-recurso', '#ag-horario', '#ag-horas', '#ag-por'].forEach(id => $(id).setAttribute('aria-invalid', String(ids.includes(id))));
+// O desenho de Pedidos (js/redesenho.js), pelo papel: a barra, os avisos, o formulário e a lista. Ele não faz nada até
+// Pedidos ser aberta. Outra data aberta: o pedido escolhido era da de antes. O foco que estava no detalhe e se perdeu (o
+// botão que saiu: o pedido que a vigia trouxe aprovado ou cancelado em outro computador) fica no detalhe, como depois de
+// uma ação daqui
+function desenharPedidos(momento) {
+  const a = document.activeElement;
+  const noDetalhe = a instanceof Element && Boolean(a.closest('#det-age'));
+  rAgenda();
+  if (mudouADataDaLista() && tela.selecionado() !== null) tela.escolher(null, { origem: 'endereco' });
+  tela.desenhar(momento);
+  if (noDetalhe) focarDepoisDaAcao('detalhe');
+}
+registrarDesenho('pedidos', desenharPedidos, { em: ['dados', 'releitura', 'perfil', 'pedidos'], ordem: 95, comMomento: true });
+// Cada alteração refaz a escala: os horários do cadastro podem ter mudado com Pedidos aberta; onde cada pedido está na
+// escala também
+registrarDesenho('horarios-do-pedido', () => { rHorariosDoPedido(); rAgenda(); tela.desenhar(); }, { em: ['escala'], ordem: 96 });
+// Aberta, Pedidos lê de novo os pedidos da data aberta, os da data do pedido e os de cada dia do calendário. O endereço
+// (#/age/<id>) escolhe o pedido
+registrarTela('age', {
+  aoMostrar: (item, opcoes) => {
+    abrirAgenda();
+    lerSolicitacoesDaData();
+    lerContagemDosDias();
+    lerAguardandoNasOutrasDatas();
+    rAgenda();
+    const feito = tela.aoMostrar(item, opcoes);
+    // A lista de volta, com nada escolhido: o pedido registrado com ela escondida (o celular) fica à vista, com o foco
+    const linha = feito.item === null || feito.item === undefined ? aVistaNaVoltaDaLista() : null;
+    return linha ? { ...feito, lugar: linha, focou: true } : feito;
+  }
+});
+// A vigia: a cada minuto com a página à vista, na volta à página e da conexão, e quando outra aba deste navegador muda a
+// agenda, os pedidos da data aberta são lidos de novo (só depois da primeira leitura deles: a abertura do app, o login)
+vigiarSolicitacoesDaData(avisarDasNovidades);
+// A busca também muda "Aprovar todos": ele aprova os que ela mostra
+document.addEventListener('input', e => { if (e.target instanceof Element && e.target.matches('[data-flt="age"]')) rAgenda(); });
 
-// Agenda: registrar um pedido (pela exceção da coordenação, fora do prazo) e cancelar (com confirmação)
-// Até o servidor responder, outro clique (ou Enter) não registra o mesmo pedido de novo
-let registrando = false;
-async function registrarPedido(excecao) {
-  if (!podeEditarAgenda() || registrando) return;
-  $('#ag-erro').textContent = '';
-  marcarInvalidos();
+// ——— A escala depois das ações ———
+
+// O motivo, para o aviso, de a escala não ter mudado na hora (G2: "Atualizar a escala", no Processamento, faz a conciliação)
+const MOTIVOS = {
+  'outra-data': 'Outra data foi aberta enquanto isso: na data dele, “Atualizar a escala”, no Processamento, atualiza a escala.',
+  'nao-lida': 'A escala desta data ainda não abriu: “Atualizar a escala”, no Processamento, atualiza a escala.',
+  'nao-gravada': 'A escala desta data ainda não foi gravada: “Atualizar a escala”, no Processamento, a começa.',
+  dados: 'Os resultados ou os programas dos cursos não foram lidos: “Atualizar a escala”, no Processamento, atualiza a escala depois de lidos.',
+  mudou: 'A escala desta data mudou em outro computador: “Atualizar” e depois “Atualizar a escala”, no Processamento.',
+  conexao: 'Não foi possível conferir a escala desta data: “Atualizar a escala”, no Processamento, atualiza a escala.',
+  perfil: 'Um Operador atualiza a escala (no Processamento).'
+};
+
+const voaNoDia = id => pedidoVoaNoDia(S, id);
+// Onde o pedido ficou, para o aviso ("na escala 10:10", "em espera às 08:20 · 1º"): a situação de Pedidos, em minúscula
+const ondeFicou = id => situacaoEmPedidos(id).replace(/^./, c => c.toLowerCase());
+// Os pedidos (ids) aprovados, por onde ficaram ("2 na escala, 1 em espera às 08:20 · 1º")
+function ondeFicaram(ids) {
+  const contas = new Map();
+  for (const id of ids) { const onde = ondeFicou(id) || 'fora da escala'; contas.set(onde.replace(/ \d\d:\d\d$/, ''), (contas.get(onde.replace(/ \d\d:\d\d$/, '')) || 0) + 1); }
+  return [...contas].map(([onde, n]) => `${n} ${onde}`).join(', ');
+}
+
+// A escala depois de aprovar (ids, na data aberta): a conciliação deles (depoisDeMudarPedidos). Responde { entrou, notas }
+// (entrou: algum deles voa no dia) ou { motivo }
+async function aEscalaDepois(ids, data) {
+  const r = await depoisDeMudarPedidos({ ids, data });
+  if (r.motivo) return { motivo: r.motivo };
+  return ids.some(voaNoDia) ? { entrou: true, notas: r.notas } : { entrou: false, notas: r.notas };
+}
+
+// ——— Registrar ———
+
+// Registrar um pedido (o botão: 'registrar', o envio; 'sem-aprovar'; 'excecao', fora do prazo; 'esperar', a lista de
+// espera do 7º voo local armado). Um de cada vez: o segundo clique (ou Enter), enquanto o primeiro espera a leitura ou a
+// gravação, registraria o mesmo pedido de novo
+async function registrarPedido(botao, qual) {
+  const form = $('#form-agenda');
+  if (!podeEditarAgenda() || form.hasAttribute('aria-busy')) return;
+  const nome = botao.textContent;
+  form.setAttribute('aria-busy', 'true');
+  botao.textContent = 'Registrando…';
+  let depois;
+  try {
+    depois = await conferirERegistrar(qual);
+  } finally {
+    form.removeAttribute('aria-busy');
+    botao.textContent = nome;
+    nomearRegistrar();
+  }
+  // O botão que saiu com o registro ("Registrar na lista de espera", desarmado): o foco fica no formulário, no envio
+  if (botao.hidden && [botao, document.body, null].includes(document.activeElement)) $('#form-agenda [type="submit"]').focus();
+  await depois?.();
+}
+
+// O envio sem o registro confirmado: a assinatura do pedido e a chave dele (chaveDoEnvio). Registrado, ou recusado porque o
+// pedido da chave mudou, o clique seguinte é outro envio
+let envio = null;
+
+// Confere o pedido do formulário e o registra. Registrado, devolve o que falta fazer: ler os pedidos de novo, a entrada na
+// escala (o aprovado da data aberta) e o aviso
+async function conferirERegistrar(qual) {
+  const espera = qual === 'esperar';
+  // A lista de espera é do pedido armado: ela registra com o botão que a confirmação armou
+  const base = espera ? botaoArmado() : qual;
+  const excecao = base === 'excecao';
+  apagarErroDaAgenda();
   const aluno = S.stu.find(s => s.id === +$('#ag-aluno').value);
   const por = $('#ag-por').value.trim();
   // A lista dos horários como está agora no cadastro: o horário que saiu dela não é registrado
   const horarioNaTela = $('#ag-horario').value;
   atualizarRecursoEHorario();
-  const missao = $('#ag-missao').value, recurso = $('#ag-recurso').value, horario = $('#ag-horario').value;
-  // O recurso espera a missão, e o horário, os três: só falta o que já pode ser escolhido
+  const { tipo: missao, doCurso } = missaoEscolhida(), recurso = $('#ag-recurso').value, horario = $('#ag-horario').value, horario2 = $('#ag-horario2').value || null;
+  // A missão espera o aluno, o recurso espera a missão, e o horário, os três: só falta o que já pode ser escolhido
   const faltam = [
-    !aluno && ['#ag-aluno', 'o aluno'], !missao && ['#ag-missao', 'a missão'], missao && !recurso && ['#ag-recurso', 'o recurso'],
+    !aluno && ['#ag-aluno', 'o aluno'], aluno && !missao && ['#ag-missao', 'a missão'], missao && !recurso && ['#ag-recurso', 'o recurso'],
     aluno && missao && recurso && !horario && ['#ag-horario', 'o horário']
   ].filter(Boolean);
+  const recusar = (texto, ...campos) => { $('#ag-erro').textContent = texto; marcarInvalidos(...campos); focarNoPrimeiroInvalido(); return null; };
   if (faltam.length || !por) {
-    $('#ag-erro').textContent = [
+    return recusar([
       faltam.length ? `Escolha ${emLista(faltam.map(([, nome]) => nome))}.` : '', por ? '' : 'Informe quem anotou o pedido (“Registrado por”).'
-    ].filter(Boolean).join(' ');
-    marcarInvalidos(...faltam.map(([campo]) => campo), ...(por ? [] : ['#ag-por']));
-    return;
+    ].filter(Boolean).join(' '), ...faltam.map(([campo]) => campo), ...(por ? [] : ['#ag-por']));
   }
-  if (horario !== horarioNaTela) {
-    $('#ag-erro').textContent = 'Os horários deste recurso mudaram no cadastro: confira o horário e registre de novo.';
-    marcarInvalidos('#ag-horario');
-    return;
-  }
+  if (horario !== horarioNaTela) return recusar('Os horários deste recurso mudaram no cadastro: confira o horário e registre de novo.', '#ag-horario');
   // A duração: de 0,1 h a 5 h, em décimos (o Ground tem 01h30)
   const horas = duracaoDigitada($('#ag-horas').value);
-  if (horas === null) {
-    $('#ag-erro').textContent = ERRO_DA_DURACAO;
-    marcarInvalidos('#ag-horas');
-    return;
-  }
-  const dia = diaDaAgenda(), confirmacao = chaveDaConfirmacao();
-  // No máximo 6 voos locais no mesmo horário: o horário está indisponível, com o próximo
+  if (horas === null) return recusar(ERRO_DA_DURACAO, '#ag-horas');
+  const dia = dataDoFormulario(), chave = chaveDaConfirmacao(base);
   const pedido = { data: dia, horario, missao, recurso };
-  const vaga = vagaDeVooLocal(pedidosCarregados(), pedido, S.horarios);
-  if (!vaga.ok) { $('#ag-erro').textContent = semVagaDeVooLocal(pedido, vaga.proximo); marcarInvalidos('#ag-horario'); return; }
-  // O aluno que já tem voo marcado na data: pode ser um reagendamento feito por outra pessoa; o segundo clique confirma
-  const marcados = pedidosDoAluno(aluno.id, dia);
-  if (marcados.length && $('#form-agenda').dataset.confirmado !== confirmacao) {
-    $('#form-agenda').dataset.confirmado = confirmacao;
-    $('#form-agenda [type="submit"]').textContent = 'Registrar mesmo assim';
-    avisoDoVooMarcado = `${aluno.nm} já tem voo marcado em ${dia.slice(8, 10)}/${dia.slice(5, 7)}: ${marcados.map(descreverPedido).join('; ')}. É um reagendamento ou mais um voo? Para registrar mais este, clique em “Registrar mesmo assim”.`;
-    $('#ag-erro').textContent = avisoDoVooMarcado;
-    return;
-  }
-  registrando = true;
+  const observacao = $('#ag-obs').value;
+  // As causas que pedem a confirmação (sem os pedidos da data lidos, as duas conferências não são feitas, e quem diz do 7º
+  // voo local é o servidor): o 7º voo local no horário (o próximo com vaga) e o voo já marcado do aluno na data (pode ser
+  // um reagendamento feito por outra pessoa). A confirmação armada para este pedido vale para as causas que ela mostrou;
+  // uma que ela não mostrou pede de novo. A lista de espera responde pelo 7º voo local
+  // O pedido que a chave deste envio já registrou (a resposta se perdeu, e a lista já o mostra) não é mais um voo nem ocupa a
+  // vaga dele mesmo: a nova tentativa vai com a chave, e o servidor devolve o que registrou
+  envio = chaveDoEnvio(envio, { ...pedido, aluno: aluno.id, missaoDoCurso: doCurso ? doCurso.id : null, horario2, horas, observacao, registrado_por: por, conta: ApiClient.autorAtual || null }, novoId);
+  const { chave: chaveDoRegistro } = envio;
+  const pedidos = (await pedidosDoFormulario(dia) || []).filter(p => p.chave_do_registro !== chaveDoRegistro);
+  const vaga = vagaDeVooLocal(pedidos, pedido, S.horarios);
+  const marcados = pedidos.filter(p => p.aluno === aluno.id && p.data === dia && !p.cancelada_em);
+  // O mesmo pedido já na data (o aluno, a missão, o recurso e as preferências, D5): o aviso diz que é igual
+  const igual = { ...pedido, aluno: aluno.id, horario2, missaoDoCurso: doCurso ? doCurso.id : null, registrado_por: por };
+  const iguais = marcados.filter(p => mesmoPedido(p, igual));
+  const causas = [...(marcados.length ? ['marcado'] : []), ...(vaga.ok ? [] : ['locais'])];
+  const confirmadas = $('#form-agenda').dataset.confirmado === chave ? causasConfirmadas : [];
+  const contexto = { aluno, dia, marcados, iguais, pedido, locais: vaga.locais, proximo: vaga.proximo };
+  if (espera && !confirmadas.includes('locais')) return null;
+  if (causas.some(c => !confirmadas.includes(c))) return armarConfirmacao(chave, causas, contexto);
+  const aprovar = base !== 'sem-aprovar' && aprovaPedidos();
+  let id, semResposta = false;
+  const recusarRepetido = () => {
+    envio = null;
+    lerPedidosDaAgenda(dia);
+    return recusar('Este pedido já foi registrado e mudou depois (ou foi cancelado): confira a lista de pedidos antes de registrar de novo.');
+  };
   try {
-    await ApiClient.registrarSolicitacao({
-      data: dia, aluno: aluno.id, aluno_nome: aluno.nm, missao, recurso, janela: 'horario',
-      horario, horas, observacao: $('#ag-obs').value, registrado_por: por, excecao
+    id = await ApiClient.registrarSolicitacao({
+      ...pedido, aluno: aluno.id, aluno_nome: aluno.nm, janela: 'horario', horas, observacao, registrado_por: por, excecao,
+      missaoDoCurso: doCurso ? doCurso.id : null, confirmarLimite: !espera && confirmadas.includes('locais'), horario2, aprovar, esperar: espera,
+      chave: chaveDoRegistro
     });
   } catch (err) {
-    if (err.code === 'agenda-sem-recurso') marcarInvalidos('#ag-recurso');
-    $('#ag-erro').textContent = {
-      // O app novo com o servidor de antes (a migração agenda_com_recurso): o recurso se perderia, e nada foi registrado
-      'agenda-sem-recurso': `O servidor precisa ser atualizado para guardar o recurso do pedido: até lá, ${missao} só pode ser pedida no ${MIS[missao].defEq}. Nada foi registrado. Avise a administração do app.`,
-      PT403: 'Prazo encerrado para esta data: os pedidos vão até as 13:00 do dia anterior (a segunda, até sábado às 10:00).',
-      42501: 'Esta conta não pode registrar este pedido (a Exceção da Coordenação é só para operadores).',
-      23514: 'Pedido incompleto: confira aluno, missão, recurso, horário e quem anotou.',
-      22023: `Pedido inválido: o horário é obrigatório, e a duração vai de 0,1 h a ${DURACAO_MAXIMA_H} h.`,
-      // Outra pessoa agendou o 6º local no mesmo horário enquanto isso: o servidor recusou
-      PT422: semVagaDeVooLocal(pedido, vagaDeVooLocal([...pedidosCarregados(), ...Array.from({ length: LIMITE_DE_VOOS_LOCAIS }, () => ({ ...pedido, janela: 'horario', cancelada_em: null }))], pedido, S.horarios).proximo)
-    }[err.code] || 'Não foi possível registrar o pedido. Verifique a conexão e tente de novo.';
-    return;
-  } finally {
-    registrando = false;
+    // Outra pessoa registrou o 6º local no mesmo horário enquanto isso (ou os pedidos da data não foram lidos): o servidor
+    // recusou, e o formulário pede a confirmação dele, com as causas já mostradas (quantos já há: os 6 que o servidor contou),
+    // com os dois botões
+    if (err.code === 'PT422') {
+      const cheio = [...pedidos, ...Array.from({ length: LIMITE_DE_VOOS_LOCAIS }, () => ({ ...pedido, janela: 'horario', cancelada_em: null }))];
+      return armarConfirmacao(chave, [...new Set([...confirmadas, 'locais'])],
+        { ...contexto, locais: Math.max(LIMITE_DE_VOOS_LOCAIS, vaga.locais || 0), proximo: vagaDeVooLocal(cheio, pedido, S.horarios).proximo });
+    }
+    if (err.code === 'PT409' && err.campo === 'chave') return recusarRepetido();
+    if (!resultadoIncerto(err)) return recusar(...recusaDoServidor(err, missao));
+    // Sem resposta (D5): o servidor pode ter gravado o pedido. Os pedidos da data, lidos de novo: o da chave deste envio é o
+    // registrado. Sem ele, o registro não chegou (ou ainda vai chegar): a nova tentativa leva a mesma chave, e nunca há dois.
+    // A leitura que também falha não diz, nem a do registro que foi sem a chave (o banco ainda sem ela): o aviso pede para
+    // conferir a lista, lida de novo, antes de registrar de novo
+    const semSaber = () => {
+      lerPedidosDaAgenda(dia);
+      return recusar('Sem resposta do servidor: não se sabe se o pedido foi registrado. Verifique a conexão e confira a lista de pedidos antes de registrar de novo.');
+    };
+    if (err.semChave) return semSaber();
+    let achado;
+    try {
+      achado = (await ApiClient.agenda(dia, dia)).find(p => p.chave_do_registro === chaveDoRegistro);
+    } catch {
+      return semSaber();
+    }
+    if (!achado) {
+      lerPedidosDaAgenda(dia);
+      return recusar(...recusaDoServidor(err, missao));
+    }
+    if (recusaDaChave(achado, { ...igual, horas, observacao, aprovar })) return recusarRepetido();
+    id = achado.id;
+    semResposta = true;
   }
+  const locais = Math.max(LIMITE_DE_VOOS_LOCAIS, vaga.locais || 0);
+  const registrado = { id, dia, aluno, descricao: `${missaoDoPedido({ missao, recurso, missao_do_curso: doCurso ? doCurso.id : null })} às ${horario}`, aprovado: aprovar || excecao, excecao, espera, locais, horario, semResposta };
+  envio = null;
   lembrarRegistradoPor(por);
   desarmarConfirmacaoDaAgenda();
   esvaziarPedidoRegistrado();
-  showToast(excecao ? 'Pedido registrado pela Exceção da Coordenação.' : 'Pedido registrado.', 'ok');
-  await carregarMes();
-  lerPedidosDaData();
-}
-// O horário sem vaga de voo local: o motivo e o próximo horário possível
-function semVagaDeVooLocal({ horario, missao }, proximo) {
-  const depois = missao === 'Voo Solo' ? 'O Voo Solo sai sempre às 06:30.' : proximo ? `Próximo horário possível: ${proximo}.` : 'Nenhum horário mais tarde tem vaga.';
-  return `Horário indisponível: já há ${LIMITE_DE_VOOS_LOCAIS} voos locais (Voo Local, Voo Solo e TGL) às ${horario}, o máximo no mesmo horário (determinação da diretoria). ${depois}`;
+  return () => depoisDeRegistrar(registrado);
 }
 
-// O aviso do voo já marcado arma o botão para um aluno numa data: trocar um dos dois desfaz a confirmação
-let avisoDoVooMarcado = '';
-const chaveDaConfirmacao = () => `${+$('#ag-aluno').value}|${diaDaAgenda()}`;
-function desarmarConfirmacaoDaAgenda() {
-  delete $('#form-agenda').dataset.confirmado;
-  $('#form-agenda [type="submit"]').textContent = 'Registrar pedido';
+// Depois do registro: os pedidos são lidos de novo (os da data dele e os de cada dia do calendário); o aprovado da data
+// aberta entra na escala (as cinco condições); e o aviso, a linha de estado do formulário e a linha do pedido à vista (N6)
+async function depoisDeRegistrar({ id, dia, aluno, descricao, aprovado, excecao, espera, locais, horario, semResposta = false }) {
+  if (dia === DATA) marcarRecente(id);
+  await Promise.all([lerPedidosDaAgenda(dia, [id]), lerContagemDosDias(), lerAguardandoNasOutrasDatas()]);
+  const entrada = aprovado && dia === DATA ? await aEscalaDepois([id], dia) : null;
+  // A lista é a da data aberta: o pedido de outra data diz para qual ele foi
+  const para = dia === DATA ? '' : ` para ${dataCurta(dia)}`;
+  const base = excecao ? `Pedido registrado e aprovado${para} pela Exceção da Coordenação` : `Pedido registrado e aprovado${para}`;
+  const aviso = espera ? `Pedido registrado${para} na lista de espera das ${horario}: já há ${locais} voos locais.`
+    : !aprovado ? `Pedido registrado${para}: aguardando aprovação.`
+      : !entrada ? `${base}.` : !entrada.motivo ? `${base}: ${aluno.nm} ${ondeFicou(id) || 'fora da escala'}${entrada.notas}.` : `${base}. ${MOTIVOS[entrada.motivo] || ''}`.trim();
+  showToast(semResposta ? `${aviso} A resposta do servidor não chegou, mas o pedido foi registrado (conferido na lista de pedidos).` : aviso, 'ok');
+  // A lista de espera diz também a aprovação: o da secretaria (e o "sem aprovar") ainda espera um operador
+  const situacao = [espera ? 'na lista de espera' : '', !aprovado ? 'aguardando aprovação' : !entrada || entrada.motivo ? 'aprovado' : `aprovado, ${ondeFicou(id) || 'fora da escala'}`];
+  $('#agenda-status').textContent = `Último pedido: ${aluno.nm} · ${descricao}${para} · ${situacao.filter(Boolean).join(', ')}.`;
+  if (dia === DATA) trazerAVista(id);
 }
-$('#form-agenda').onsubmit = e => { e.preventDefault(); registrarPedido(false); };
-$('#ag-excecao').onclick = () => registrarPedido(true);
-// Uma escolha nova: o erro era do pedido de antes. Com o botão ainda armado, o aviso do voo já marcado fica (ou volta, no
-// lugar do erro que o substituiu)
+
+// A linha do pedido que acabou de entrar na lista, à vista (sem tirar o foco do formulário). Numa vista só (o celular), o
+// formulário está no lugar da lista: a linha fica à vista, com o foco, quando a lista volta (aoMostrar)
+let aVistaNaVolta = null;
+const linhaDoPedido = id => document.getElementById(`lin-age-${id}`);
+function trazerAVista(id) {
+  const linha = linhaDoPedido(id);
+  aVistaNaVolta = null;
+  if (linha && linha.getClientRects().length) linha.scrollIntoView({ block: 'nearest' });
+  else aVistaNaVolta = id;
+}
+function aVistaNaVoltaDaLista() {
+  const id = aVistaNaVolta;
+  const linha = id !== null && linhaDoPedido(id);
+  if (!linha || !linha.getClientRects().length) return null;
+  aVistaNaVolta = null;
+  const li = linha.closest('li') || linha;
+  const botao = li.querySelector('.lista-botao');
+  if (botao) botao.focus({ preventScroll: true });
+  // Depois da rolagem que a volta restaura (a da entrada do histórico, js/views/telas.js) e do redesenho da lista, que pode
+  // trocar a linha por outra igual
+  requestAnimationFrame(() => { const agora = linhaDoPedido(id); if (agora) (agora.closest('li') || agora).scrollIntoView({ block: 'nearest' }); });
+  return li;
+}
+
+// O texto e o campo da recusa do servidor (o código e a dica dele)
+function recusaDoServidor(err, missao) {
+  const fixo = HORARIOS_FIXOS[missao];
+  if (err.code === '22023' && err.campo === 'recurso') return ['O servidor não aceitou este recurso para a missão: escolha o recurso de novo.', '#ag-recurso'];
+  if (err.code === '22023' && err.campo === 'horario' && fixo) return [`${missao} sai sempre às ${fixo}: escolha o horário de novo.`, '#ag-horario'];
+  if (err.code === '22023' && err.campo === 'horario2') return ['A 2ª preferência é outro horário, diferente da 1ª (o Noturno e o Voo Solo têm um só): escolha de novo.', '#ag-horario2'];
+  if (err.code === '22023' && err.campo === 'missao') {
+    return ['Esta missão do curso saiu do programa ou mudou de tipo em Cursos: escolha a missão de novo.', '#ag-missao'];
+  }
+  if (err.code === 'PT403' && err.campo === 'domingo') return ['O aeroclube não opera aos domingos: escolha outra data.', '#ag-data'];
+  if (err.code === 'PT403' && err.campo === 'passada') return ['Esta data já passou: escolha outra data.', '#ag-data'];
+  if (err.code === '42501' && err.campo === 'aprovar') return ['Esta conta não aprova pedidos: use “Registrar pedido”.'];
+  return [{
+    PT403: 'Prazo encerrado para esta data: os pedidos vão até as 13:00 do dia anterior (a segunda, até sábado às 10:00).',
+    42501: 'Esta conta não pode registrar este pedido (a Exceção da Coordenação é só para operadores).',
+    23514: 'Pedido incompleto: confira aluno, missão, recurso, horário e quem anotou.',
+    22023: `Pedido inválido: o horário é obrigatório, e a duração vai de 0,1 h a ${DURACAO_MAXIMA_H} h.`
+  }[err.code] || 'Não foi possível registrar o pedido. Verifique a conexão e tente de novo.'];
+}
+
+// A confirmação: o aviso de cada causa, e o botão em uso (o envio, "Registrar sem aprovar" ou a Exceção da Coordenação
+// depois do prazo) passa a "Registrar mesmo assim", armado para este pedido (o aluno, a data, a missão, o recurso, o horário
+// e o botão) e para estas causas. Com o 7º voo local, também "Registrar na lista de espera" (U3)
+let causasConfirmadas = [];
+let avisoDaConfirmacao = '';
+const chaveDaConfirmacao = botao => [+$('#ag-aluno').value, dataDoFormulario(), $('#ag-missao').value, $('#ag-recurso').value, $('#ag-horario').value, botao].join('|');
+function armarConfirmacao(chave, causas, { aluno, dia, marcados, iguais = [], pedido, locais: quantos, proximo }) {
+  const naData = `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
+  // O mesmo pedido já na data (D5: um registro repetido, ou o que outra pessoa já fez): o aviso diz que é igual e quem anotou
+  const marcado = !causas.includes('marcado') ? ''
+    : iguais.length ? `${aluno.nm} já tem este mesmo pedido em ${naData}: ${iguais.map(p => `${descreverPedido(p)}, registrado por ${p.registrado_por}`).join('; ')}. É mais um voo igual?`
+      : `${aluno.nm} já tem voo marcado em ${naData}: ${marcados.map(descreverPedido).join('; ')}. É um reagendamento ou mais um voo?`;
+  const locais = causas.includes('locais') ? semVagaDeVooLocal(pedido, quantos, proximo) : '';
+  const espera = `para ele esperar uma vaga às ${pedido.horario}, em “Registrar na lista de espera”.`;
+  const fim = !locais ? 'Para registrar mais este, clique em “Registrar mesmo assim”.'
+    : !marcado ? `Para registrar este como o ${quantos + 1}º, clique em “Registrar mesmo assim”; ${espera}` : `Para registrar mesmo assim, clique em “Registrar mesmo assim”; ${espera}`;
+  causasConfirmadas = causas;
+  avisoDaConfirmacao = [marcado, locais, fim].filter(Boolean).join(' ');
+  const form = $('#form-agenda');
+  form.dataset.confirmado = chave;
+  if (locais) form.dataset.espera = '1';
+  else delete form.dataset.espera;
+  $('#ag-erro').textContent = avisoDaConfirmacao;
+  marcarInvalidos();
+  return null;
+}
+// O horário cheio de voos locais: o motivo (quantos já há: 6, ou mais com o 7º confirmado) e o próximo horário com vaga
+function semVagaDeVooLocal({ horario, missao }, quantos, proximo) {
+  const depois = missao === 'Voo Solo' ? 'O Voo Solo sai sempre às 06:30.' : proximo ? `Próximo horário com vaga: ${proximo}.` : 'Nenhum horário mais tarde tem vaga.';
+  return `Horário cheio: já há ${quantos} voos locais (Voo Local, Voo Solo e TGL) às ${horario}, o máximo no mesmo horário (determinação da diretoria). ${depois}`;
+}
+
+// O segundo clique de um duplo clique (detail 2 ou mais) não faz nada: o primeiro arma a confirmação, e o segundo a daria
+// sem o aviso ter sido lido (e o pedido ficaria com a confirmação do 7º voo local). Confirma um clique depois do aviso
+const segundoClique = e => e.detail > 1;
+$('#form-agenda [type="submit"]').addEventListener('click', e => { if (segundoClique(e)) e.preventDefault(); });
+$('#form-agenda').onsubmit = e => { e.preventDefault(); registrarPedido($('#form-agenda [type="submit"]'), 'registrar'); };
+$('#ag-registrar').onclick = e => { if (!segundoClique(e)) registrarPedido($('#ag-registrar'), 'sem-aprovar'); };
+$('#ag-excecao').onclick = e => { if (!segundoClique(e)) registrarPedido($('#ag-excecao'), 'excecao'); };
+$('#ag-esperar').onclick = e => { if (!segundoClique(e)) registrarPedido($('#ag-esperar'), 'esperar'); };
+// Uma escolha nova: o erro era do pedido de antes. A confirmação armada vale para o pedido como estava: trocar o aluno, a
+// missão, o recurso ou o horário a desfaz (trocar a data também: escolherDataDoPedido). Com ela ainda armada (a escolha que
+// não mudou nada, ou a 2ª preferência), o aviso fica, ou volta no lugar do erro que o substituiu
 const aoEscolher = escolher => () => {
   escolher();
-  const armado = $('#form-agenda').dataset.confirmado === chaveDaConfirmacao();
+  const form = $('#form-agenda');
+  const armado = Boolean(form.dataset.confirmado) && form.dataset.confirmado === chaveDaConfirmacao(botaoArmado());
   if (!armado) desarmarConfirmacaoDaAgenda();
-  const texto = armado ? avisoDoVooMarcado : '';
+  const texto = armado ? avisoDaConfirmacao : '';
   if ($('#ag-erro').textContent !== texto) $('#ag-erro').textContent = texto;
   marcarInvalidos();
 };
+$('#ag-data').onchange = e => escolherDataDoPedido(e.target.value);
 $('#ag-aluno').onchange = aoEscolher(escolherNaAgenda);
 $('#ag-missao').onchange = aoEscolher(escolherMissaoNaAgenda);
 $('#ag-recurso').onchange = aoEscolher(escolherNaAgenda);
 $('#ag-horario').onchange = aoEscolher(escolherNaAgenda);
+$('#ag-horario2').onchange = aoEscolher(escolherNaAgenda);
+
+// "+ Novo pedido": nada escolhido, o formulário (numa vista só, no lugar da lista), com o foco no Aluno
+function novoPedido() {
+  tela.escolher(null, { abrir: true });
+  $('#ag-aluno').focus();
+}
+$('#agenda-novo').onclick = novoPedido;
+// "Registrar de novo…" (no detalhe; sem data-act: também da secretaria, que só consulta a escala): o formulário com os
+// campos do pedido
+document.addEventListener('click', e => {
+  const b = e.target instanceof Element && e.target.closest('#det-age-repetir');
+  if (!b || !podeEditarAgenda()) return;
+  const pedido = pedidoDaLista(+b.dataset.id);
+  if (!pedido) return;
+  novoPedido();
+  // Outro pedido, mesmo igual ao de um envio sem resposta: outra chave
+  envio = null;
+  preencherComOPedido(pedido);
+  anunciar(`O formulário tem o pedido de ${pedido.aluno_nome}: confira e registre.`);
+});
+
+// ——— Aprovar, retirar a aprovação e cancelar ———
+
+// Quem aprova, retira a aprovação ou cancela (no modo compartilhado, o servidor guarda a conta): o nome lembrado do
+// último pedido, senão o da conta
+const quemAge = () => $('#ag-por').value.trim() || lembradoRegistradoPor() || ApiClient.autorAtual || '';
+// Um botão de cada vez por pedido e ação: o clique seguinte, enquanto o servidor responde, não faz nada. O botão não é
+// desligado (disabled): desligado, ele perde o foco, e o redesenho não teria onde devolvê-lo (o componente de lista põe o
+// foco na linha quando a ação dela sai). O foco que ainda assim se perdeu (o botão que saiu sem lugar equivalente) fica
+// na tela: na linha do pedido, no detalhe ou na lista
+const ocupado = new Set();
+const focoPerdido = () => { const a = document.activeElement; return !a || a === document.body || !a.getClientRects().length; };
+const aVista = el => Boolean(el) && el.getClientRects().length > 0;
+function focarDepoisDaAcao(onde, id) {
+  if (!focoPerdido()) return;
+  const linha = onde === 'linha' && document.querySelector(`#age .lista-botao[data-item="${CSS.escape(String(id))}"]`);
+  // No detalhe: a primeira ação do rodapé que ficou (a que tomou o lugar da que saiu), senão o título
+  const doDetalhe = onde === 'detalhe' && ([...document.querySelectorAll('#det-age .det-rodape button')].find(aVista) || document.getElementById('det-age-titulo'));
+  const destino = [linha, doDetalhe, document.querySelector('#age .lista-botao')].find(aVista);
+  if (destino) destino.focus();
+}
+const chaveDoBotao = b => `${b.dataset.act}:${b.dataset.id || ''}`;
+// O botão ainda à espera do servidor: o clique seguinte nem arma a confirmação
+const emEspera = b => ocupado.has(chaveDoBotao(b));
+async function comBotaoOcupado(b, fazer) {
+  const chave = chaveDoBotao(b);
+  if (ocupado.has(chave)) return;
+  ocupado.add(chave);
+  const onde = b.closest('#det-age') ? 'detalhe' : b.closest('#age') ? 'linha' : 'barra';
+  b.setAttribute('aria-disabled', 'true');
+  b.setAttribute('aria-busy', 'true');
+  try {
+    await fazer();
+  } finally {
+    ocupado.delete(chave);
+    b.removeAttribute('aria-disabled');
+    b.removeAttribute('aria-busy');
+    focarDepoisDaAcao(onde, b.dataset.id);
+  }
+}
+
+// Aprova os pedidos (ids) e, os da data aberta, põe na escala (as cinco condições). um: o "Aprovar" de um pedido
+async function aprovar(b, ids, { um }) {
+  if (!aprovaPedidos() || !ids.length) return;
+  // De onde veio: o botão sai da página com o redesenho
+  const doProcessamento = Boolean(b.closest('#s-proc'));
+  await comBotaoOcupado(b, async () => {
+    const data = DATA;
+    let aprovados;
+    try {
+      aprovados = await ApiClient.aprovarSolicitacoes(ids, { por: quemAge() || null });
+    } catch (err) {
+      showToast(err.code === '42501' ? 'Esta conta não aprova pedidos.' : 'Não foi possível aprovar. Verifique a conexão e tente de novo.');
+      await lerSolicitacoesDaData({ deste: ids });
+      return;
+    }
+    // Os aprovados aqui não são novidade (o aviso daqui diz); os que outro computador aprovou ou cancelou antes, também não:
+    // este aviso já os conta ("já estavam aprovados ou foram cancelados")
+    await lerSolicitacoesDaData({ deste: ids });
+    if (data !== DATA) return;
+    const fora = ids.length - aprovados.length;
+    const deFora = fora ? ` (${fora === 1 ? '1 já estava aprovado ou foi cancelado' : `${fora} já estavam aprovados ou foram cancelados`} em outro computador)` : '';
+    if (!aprovados.length) { showToast(`Nenhum pedido aprovado${deFora}.`); return; }
+    const entrada = await aEscalaDepois(aprovados, data);
+    const n = aprovados.length;
+    const quem = um ? 'Pedido aprovado' : `${n} ${n === 1 ? 'pedido aprovado' : 'pedidos aprovados'}`;
+    const nome = um ? (pedidoDaLista(aprovados[0]) || {}).aluno_nome || '' : '';
+    const motivo = entrada.motivo ? (MOTIVOS[entrada.motivo] || '').replace('data dele', n === 1 ? 'data dele' : 'data deles') : '';
+    const onde = um ? ondeFicou(aprovados[0]) || 'fora da escala' : ondeFicaram(aprovados);
+    const texto = !entrada.motivo ? `${quem}${deFora}: ${nome ? `${nome} ` : ''}${onde}${entrada.notas}` : `${quem}${deFora}. ${motivo}`;
+    // Do detalhe do Processamento (G2), a resposta do N6: a linha de estado e o toast, o foco na linha do pedido
+    if (um && doProcessamento) { responderNoProcessamento({ chave: chaveDoPedidoNoProcessamento(aprovados[0]), texto: texto.replace(/\.$/, '') }); return; }
+    showToast(!entrada.motivo ? `${texto} · ${dataCurta(data)}.` : texto, 'ok');
+  });
+}
+aoAcionar('aprovar-pedido', b => aprovar(b, [+b.dataset.id], { um: true }));
+aoAcionar('aprovar-todos', b => aprovar(b, aprovaveisNaBusca().ids, { um: false }));
+
+// O que a ação fez com o voo do pedido que saiu (cancelado ou com a aprovação retirada), depois da conciliação dele
+// (depoisDeMudarPedidos): saiu; ficou (em voo, pousado, com o status Cancelado, com resultado; o atrasado ou que já decolou,
+// até o status ser conferido), com o porquê; ou sai com "Atualizar a escala" (as condições não deixaram), com o motivo
+async function oVooDepois(pedido, data) {
+  if (!pedido || !voaNoDia(pedido.id)) return '';
+  const porque = porQueOVooDoPedidoFica(pedido);
+  if (porque) return ` O voo ${comoOVooFica(porque)}.`;
+  const r = await depoisDeMudarPedidos({ ids: [pedido.id], data });
+  if (r.motivo) return ` O voo continua na escala até “Atualizar a escala”, no Processamento. ${MOTIVOS[r.motivo] || ''}`.trimEnd();
+  return voaNoDia(pedido.id) ? '' : ` ${pedido.aluno_nome} saiu da escala.`;
+}
+
+// O pedido cujo voo já decolou (B1) não é cancelado nem tem a aprovação retirada: o botão está desligado, e o clique que
+// chegasse mesmo assim (o detalhe desenhado antes do status) só diz por quê
+function voouJa(pedido) {
+  if (!pedidoJaDecolou(pedido)) return false;
+  showToast(MOTIVO_DO_PEDIDO_QUE_DECOLOU);
+  return true;
+}
+
+async function retirarAprovacao(b) {
+  const pedido = pedidoDaLista(+b.dataset.id);
+  if (emEspera(b) || !aprovaPedidos() || voouJa(pedido) || !confirmado(b, 'Confirmar retirada')) return;
+  await comBotaoOcupado(b, async () => {
+    const data = DATA;
+    try {
+      await ApiClient.retirarAprovacaoDaSolicitacao(+b.dataset.id, { por: quemAge() || null });
+    } catch (err) {
+      showToast(err.code === 'PT403' ? 'A aprovação de uma data que já passou não é retirada.' : err.code === 'P0002'
+        ? 'O pedido já estava sem aprovação ou foi cancelado em outro computador.' : 'Não foi possível retirar a aprovação. Verifique a conexão e tente de novo.');
+      await lerSolicitacoesDaData({ deste: [+b.dataset.id] });
+      return;
+    }
+    await lerSolicitacoesDaData({ deste: [+b.dataset.id] });
+    const voo = data === DATA ? await oVooDepois(pedido, data) : '';
+    showToast(`Aprovação retirada: o pedido volta a aguardar.${voo}`, 'ok');
+  });
+}
+aoAcionar('retirar-aprovacao', retirarAprovacao);
 
 async function cancelarPedido(b) {
-  const pedido = pedidosCarregados().find(p => p.id === +b.dataset.id);
-  if (!podeEditarAgenda() || !confirmado(b, `Confirmar cancelamento${pedido ? `: ${missaoDoPedido(pedido)}` : ''}`)) return;
-  const por = $('#ag-por').value.trim();
+  const pedido = pedidoDaLista(+b.dataset.id);
+  if (emEspera(b) || !podeEditarAgenda() || voouJa(pedido) || !confirmado(b, 'Confirmar cancelamento')) return;
+  const por = quemAge() || (ApiClient.perfil ? '' : 'Operador');
   if (!por) {
-    $('#ag-erro').textContent = 'Informe seu nome em “Registrado por” para cancelar o pedido.';
-    marcarInvalidos('#ag-por');
+    showToast('Informe seu nome em “Registrado por” (no formulário do pedido novo) para cancelar o pedido.');
     return;
   }
-  try {
-    await ApiClient.cancelarSolicitacao(+b.dataset.id, por);
-    showToast('Pedido cancelado.', 'ok');
-  } catch {
-    $('#ag-erro').textContent = 'Não foi possível cancelar o pedido. Verifique a conexão e tente de novo.';
-  }
-  await carregarMes();
-  lerPedidosDaData();
+  await comBotaoOcupado(b, async () => {
+    const data = DATA;
+    try {
+      await ApiClient.cancelarSolicitacao(+b.dataset.id, por);
+    } catch (err) {
+      showToast(err.code === 'PT403' ? 'O pedido aprovado de uma data que já passou não é cancelado.' : err.code === 'P0002'
+        ? 'O pedido já tinha sido cancelado em outro computador.' : 'Não foi possível cancelar o pedido. Verifique a conexão e tente de novo.');
+      await Promise.all([lerSolicitacoesDaData({ deste: [+b.dataset.id] }), lerContagemDosDias(), lerAguardandoNasOutrasDatas()]);
+      return;
+    }
+    await Promise.all([lerSolicitacoesDaData({ deste: [+b.dataset.id] }), lerContagemDosDias(), lerAguardandoNasOutrasDatas()]);
+    const voo = data === DATA ? await oVooDepois(pedido, data) : '';
+    showToast(`Pedido cancelado.${voo}`, 'ok');
+  });
 }
 aoAcionar('cancelar-pedido', cancelarPedido, { confereAPermissao: true });
+
+// "Atualizar" (a escala desta data mudou em outro computador) e "Tentar de novo" (a leitura dos pedidos que falhou). A data
+// com pedidos aguardando aprovação (o aviso das outras datas, [data-abrir-data]) abre pelo trilho (js/eventos/trilho.js)
+document.addEventListener('click', e => {
+  if (!(e.target instanceof Element)) return;
+  if (e.target.closest('#agenda-atualizar-data')) carregarData(DATA);
+  else if (e.target.closest('#agenda-tentar')) lerSolicitacoesDaData();
+});

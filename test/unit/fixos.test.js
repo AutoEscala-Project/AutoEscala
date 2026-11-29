@@ -4,12 +4,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { runAllocationEngine } from '../../js/engine.js';
-import { normalizarFixos, pinoDoVoo, fixosAoMudarStatus, fixosAoReabrir, fixosAoAprovar, semAgendados, limparDemanda, motivoDoFixo, pinoDeVoltaNaTurma } from '../../js/fixos.js';
+import { recomecarPelosPedidos } from '../../js/processamento.js';
+import { normalizarFixos, pinoDoVoo, fixosAoMudarStatus, fixosAoReabrir, fixosAoAprovar, semAgendados, motivoDoFixo, pinoDeVoltaNaTurma, pinosDoNoturno, pinosDoNoturnoQueValem } from '../../js/fixos.js';
 import { escolherInstrutor, reverterEscolha } from '../../js/instrutor-escolhido.js';
 import { comRepousoDoNoturno } from '../../js/noturno.js';
 import { normalizarEscalaGravada } from '../../js/escala-gravada.js';
 import { CODIGOS_DO_AGENDADO } from '../../js/conflitos.js';
-import { blank } from '../../js/rules.js';
 import { gerarCenario } from '../helpers/cenarios.js';
 import { aluno, cenario, instrutor, apenas, missaoExtra, GROUND_C152 } from '../helpers/montar.js';
 
@@ -129,11 +129,14 @@ describe('Voos fixos conferidos de novo', () => {
       { conflito: ['o aluno não voa com este instrutor'], codigos: ['bloqueio'] });
   });
 
-  it('o período fechado nesta data e fora da disponibilidade do aluno', () => {
+  it('o horário fechado nesta data e fora da disponibilidade do aluno', () => {
     const fechado = fixado();
     fechado.win = fechado.win.map((v, w) => (w === 0 ? false : v));
-    assert.deepEqual(conflitoDe(fechado), { conflito: ['o horário está fechado nesta data'], codigos: ['horario-fechado'] });
-    assert.deepEqual(conflitoDe(fixado({ jan: 'tarde' })),
+    // O intervalo fechado que pega o início vem junto (Pedro, 27/11: diz qual ponta do horário conflita)
+    assert.deepEqual(conflitoDe(fechado), { conflito: ['o horário está fechado nesta data (00:00–08:20)'], codigos: ['horario-fechado'] });
+    const fechadoNaData = { ...fixado(), fechamentos: [{ de: 360, ate: 420, categorias: ['C152'] }] };
+    assert.deepEqual(conflitoDe(fechadoNaData), { conflito: ['o horário está fechado nesta data (06:00–07:00)'], codigos: ['horario-fechado'] });
+    assert.deepEqual(conflitoDe(fixado({ jan: 'h760' })),
       { conflito: ['o horário está fora da disponibilidade do aluno'], codigos: ['disponibilidade'] });
   });
 
@@ -359,8 +362,8 @@ describe('O cadeado do voo', () => {
 
 // O voo agendado na Escala: o pino com a marca agendado. Ele fica fixo no ciclo inteiro do cadeado (o status, a
 // reabertura e a aprovação, que guarda até o agendado que está fora da escala) e sai quando a Demanda solta o pedido
-// dele (semAgendados: a missão extra tirada, outra missão no pedido; limparDemanda: a demanda limpa, que deixa como está
-// o voo em andamento ou que já pousou)
+// dele (semAgendados: a missão extra tirada, outra missão no pedido; "Recomeçar pelos pedidos", em recomecarPelosPedidos,
+// que deixa como está o voo em andamento ou que já pousou)
 describe('O voo agendado na Escala', () => {
   const VOO = { fKey: '1000_0_1', a: 390, b: 450, r: 'PR-VOB', insId: 1 };
   const PINO = { a: 390, b: 450, r: 'PR-VOB', insId: 1 };
@@ -599,7 +602,7 @@ describe('O voo agendado e a volta do noturno de ontem', () => {
     assert.deepEqual(runAllocationEngine({ ...estado, fixos: { ...estado.fixos, '1000_0_2': PINO_DA_VOLTA } }), res);
   });
 
-  it('o status, a reabertura e a Demanda (semAgendados e a demanda limpa) tratam a volta como antes', () => {
+  it('o status, a reabertura e os pedidos (semAgendados e "Recomeçar pelos pedidos", G2) tratam a volta como antes', () => {
     const estado = diaSeguinte();
     const res = runAllocationEngine(estado);
     const linha = daVolta(res.out);
@@ -607,19 +610,20 @@ describe('O voo agendado e a volta do noturno de ontem', () => {
     const emVoo = fixosAoMudarStatus({}, linha, 'Em Voo', { aprovada: false });
     assert.deepEqual(emVoo, { '1000_0_2': PINO_DA_VOLTA });
     assert.deepEqual(fixosAoMudarStatus(emVoo, linha, 'Confirmado', { aprovada: false }), {});
-    // O pedido do aluno mudado não tira o pino da volta; a demanda limpa também não (a volta não é um pedido do dia)
+    // O pedido do aluno mudado não tira o pino da volta; recomeçar pelos pedidos também não (a volta não é um pedido do dia)
     const aprovados = fixosAoAprovar({}, res.out);
     assert.deepEqual(semAgendados(aprovados, ['1000_0_1', '1000_0_2']), aprovados);
+    const recomecar = estado => recomecarPelosPedidos(estado, [], { aprovada: () => true });
     const limpa = { ...diaSeguinte(), fixos: emVoo, fStatus: { '1000_0_2': 'Em Voo' } };
-    assert.deepEqual(limparDemanda(limpa), { ficam: 0, reaberta: false });
+    assert.equal(recomecar(limpa).reaberta, false);
     assert.deepEqual([limpa.fixos, limpa.fStatus], [emVoo, { '1000_0_2': 'Em Voo' }]);
-    // Reabrir (também a demanda limpa, que reabre a escala aprovada): a volta sai com os outros fixos pela aprovação,
-    // menos com um status que fixa
+    // Reabrir (também "Recomeçar pelos pedidos", que reabre a escala aprovada): a volta sai com os outros fixos pela
+    // aprovação, menos com um status que fixa
     assert.equal(Object.hasOwn(fixosAoReabrir(aprovados, {}), '1000_0_2'), false);
     assert.deepEqual(fixosAoReabrir(aprovados, { '1000_0_2': 'Pousou' }), { '1000_0_2': PINO_DA_VOLTA });
     for (const [fStatus, fixos] of [[{}, {}], [{ '1000_0_2': 'Pousou' }, { '1000_0_2': PINO_DA_VOLTA }]]) {
       const reaberta = { ...diaSeguinte(), fixos: aprovados, fStatus, aprovacao: { em: '2026-11-10T21:05:00.000Z', por: '' } };
-      limparDemanda(reaberta);
+      recomecar(reaberta);
       assert.deepEqual(reaberta.fixos, fixos, JSON.stringify(fStatus));
     }
     assert.equal(motivoDoFixo('1000_0_2', { fStatus: {}, aprovacao: null, voo: linha, fixos: aprovados }), 'Voo fixo');
@@ -708,12 +712,12 @@ describe('Voos agendados no motor', () => {
     }
   });
 
-  it('fora dos horários de decolagem: o do avião, o Noturno às 17:30, o Voo Solo às 06:30 e o Ground nas janelas do dia', () => {
+  it('fora dos horários de decolagem: o do avião, o Noturno às 17:30, o Voo Solo às 06:30 e o Ground fora dos horários da Sala Ground', () => {
     const casos = [
       [{}, agendado(420, 480, 'PR-VOB', 1), 'Agendado às 07:00, fora dos horários de decolagem do C152.'],
       [{ mis: 'Noturno', eq: 'C172', nb: 4, p1: 1050 }, agendado(1020, 1260, 'PR-HAR', 1), 'Agendado às 17:00: o Noturno sai às 17:30.'],
       [{ mis: 'Voo Solo' }, agendado(500, 560, 'PR-VOB', 1), 'Agendado às 08:20: o Voo Solo sai às 06:30.'],
-      [GROUND_C152, agendado(420, 510, 'SALA-GROUND', 1), 'Agendado às 07:00, fora dos horários das aulas de Ground.'],
+      [GROUND_C152, agendado(420, 510, 'SALA-GROUND', 1), 'Agendado às 07:00, fora dos horários de decolagem da Sala Ground.'],
       [{ mis: 'Simulador', eq: 'Sim. Mono' }, agendado(420, 480, 'SIM-MONO-A', 1), 'Agendado às 07:00, fora dos horários de decolagem do Sim. Mono.']
     ];
     for (const [pedido, pinoAgendado, m] of casos) {
@@ -884,142 +888,108 @@ describe('Voos agendados no motor', () => {
   });
 });
 
-// "Limpar demanda": cada pedido fica em branco e o voo dele fica solto (sem o voo fixo, o status e o detalhe), seja qual
-// for o motivo do cadeado; o voo em andamento ou que já pousou fica como está; a escala aprovada é reaberta
-describe('Limpar demanda', () => {
-  const PINO = { a: 390, b: 450, r: 'PR-VOB', insId: 1 };
-  const APROVACAO = { em: '2026-11-10T21:05:00.000Z', por: 'Operador 01' };
-  // O aluno com o pedido em branco (e sem as missões extras)
-  const emBranco = s => ({ id: s.id, nm: s.nm, kg: s.kg, bl: s.bl, extra: [], ...blank() });
+// O Noturno no mesmo avião (2026-11-27): o pino do Noturno ({ a, b, r, insId, noturno: true }) prende a ida e a noite no
+// avião e com o INVA da escala gravada; a volta do dia seguinte sai dela (test/unit/noturno.test.js, o dia seguinte)
+describe('O pino do Noturno', () => {
+  const NOTURNO = { mis: 'Noturno', eq: 'C172', p1: 1050, p2: -1 };
+  const dia = (extra = {}) => cenario({ ins: [instrutor(1, 9), instrutor(2, 9)], stu: [aluno(1000, NOTURNO), aluno(1001, { mis: 'Voo Local', eq: 'C172', p1: 500, p2: -1 })], ...extra });
+  const noturnoDe = out => out.find(o => o.stuId === 1000 && !o.trecho);
 
-  it('o pedido fica em branco e o voo solto: saem o voo fixo (da aprovação, do instrutor escolhido ou do status), o status e o detalhe', () => {
-    const estado = {
-      ...cenario({
-        stu: [
-          aluno(1000, { p1: 390, p2: -1, jan: 'manha', etapa: 'PP-01', cursoDaEtapa: 'PP', solicitacao: 7, insId: 1 }, { extra: [missaoExtra(1, { p1: 610, p2: -1 })] }),
-          aluno(1001, { p1: 500, p2: -1 }),
-          aluno(1002, { fly: false, p1: 610, p2: -1 })
-        ]
-      }),
-      fixos: { '1000_0_1': { ...PINO, escolhido: true }, '1000_1_1': { ...PINO, a: 610, b: 670 }, '1001_0_1': { ...PINO, a: 500, b: 560 }, '1002_0_1': { ...PINO, a: 610, b: 670, insId: 2 } },
-      fStatus: { '1000_0_1': 'Confirmado', '1000_1_1': 'Pendente', '1001_0_1': 'Cancelado', '1002_0_1': 'Cancelado' },
-      fObs: { '1001_0_1': { motivo: 'Meteorologia' }, '1002_0_1': { motivo: 'Outro', texto: 'Pista interditada' } },
-      aprovacao: APROVACAO
-    };
-    const alunos = estado.stu.map(s => ({ ...s }));
-    assert.deepEqual(limparDemanda(estado), { ficam: 0, reaberta: true });
-    assert.deepEqual(estado.stu, alunos.map(emBranco));
-    assert.deepEqual([estado.fixos, estado.fStatus, estado.fObs, estado.aprovacao], [{}, {}, {}, null]);
+  it('normalizarFixos guarda só noturno: true', () => {
+    assert.deepEqual(normalizarFixos({ '1000_0_1': { a: 1050, b: 1290, r: 'PR-HAR', insId: 1, noturno: true }, '1001_0_1': { a: 500, b: 560, r: 'PR-HAR', insId: 1, noturno: 'sim' } }),
+      { '1000_0_1': { a: 1050, b: 1290, r: 'PR-HAR', insId: 1, noturno: true }, '1001_0_1': { a: 500, b: 560, r: 'PR-HAR', insId: 1 } });
   });
 
-  it('o voo em andamento ou que já pousou (Atrasado, Em Voo, Pousou) fica como está: o pedido, a missão extra, o voo fixo, o status e o detalhe', () => {
-    const estado = {
-      ...cenario({
-        stu: [
-          aluno(1000, { p1: 390, p2: -1, jan: 'manha', insId: 1 }, { extra: [missaoExtra(1, { p1: 610, p2: -1 }), missaoExtra(2, { p1: 760, p2: -1, etapa: 'PP-02' })] }),
-          aluno(1001, { p1: 500, p2: -1, solicitacao: 9 }),
-          aluno(1002, { p1: 610, p2: -1 })
-        ]
-      }),
-      fixos: { '1000_0_1': { ...PINO, escolhido: true }, '1000_1_1': { ...PINO, a: 610, b: 670 }, '1000_2_1': { ...PINO, a: 760, b: 820 }, '1001_0_1': { ...PINO, a: 500, b: 560 }, '1002_0_1': { ...PINO, a: 610, b: 670, insId: 2 } },
-      fStatus: { '1000_0_1': 'Em Voo', '1000_1_1': 'Cancelado', '1000_2_1': 'Pousou', '1001_0_1': 'Atrasado', '1002_0_1': 'Confirmado' },
-      fObs: { '1000_1_1': { motivo: 'Meteorologia' }, '1001_0_1': { novoInicio: 530 } }
-    };
-    const antes = structuredClone(estado);
-    assert.deepEqual(limparDemanda(estado), { ficam: 3, reaberta: false });
-    // O Aluno 1000 fica com o pedido e a missão extra que pousou; a missão extra cancelada sai. O 1001 fica inteiro
-    assert.deepEqual(estado.stu, [{ ...antes.stu[0], extra: [antes.stu[0].extra[1]] }, antes.stu[1], emBranco(antes.stu[2])]);
-    const sem = (dados, ...chaves) => Object.fromEntries(Object.entries(dados).filter(([fKey]) => !chaves.includes(fKey)));
-    assert.deepEqual(estado.fixos, sem(antes.fixos, '1000_1_1', '1002_0_1'));
-    assert.deepEqual(estado.fStatus, sem(antes.fStatus, '1000_1_1', '1002_0_1'));
-    assert.deepEqual(estado.fObs, { '1001_0_1': { novoInicio: 530 } });
+  it('cada Noturno da escala ganha o pino dele (o fixo por outro motivo ganha a marca); sem o cancelado, a volta e o pedido que não voa um Noturno', () => {
+    const estado = dia({ ins: [1, 2, 3, 4].map(id => instrutor(id, 9)) });
+    estado.stu.push(aluno(1002, NOTURNO), aluno(1003, NOTURNO));
+    const out = runAllocationEngine(estado).out;
+    const de = id => out.find(o => o.stuId === id && !o.trecho);
+    estado.fStatus = { [de(1003).fKey]: 'Cancelado' };
+    estado.fixos = { [de(1002).fKey]: { ...pinoDoVoo(de(1002)), escolhido: true } };
+    const volta = { ...de(1000), fKey: '1000_0_2', trecho: 'volta', a: 450, b: 510 };
+    const fixos = pinosDoNoturno(estado, { out: [...out, volta] });
+    assert.deepEqual(fixos, {
+      '1002_0_1': { ...pinoDoVoo(de(1002)), escolhido: true, noturno: true },
+      '1000_0_1': { ...pinoDoVoo(de(1000)), noturno: true }
+    });
+    // O pedido que deixou de voar (ou passou para outra missão) não ganha pino
+    estado.stu[0].fly = false;
+    assert.deepEqual(Object.keys(pinosDoNoturno(estado, { out })), ['1002_0_1']);
+    // Sem escala, só a limpeza
+    assert.deepEqual(pinosDoNoturno({ ...estado, fixos: {} }, null), {});
   });
 
-  it('na turma de Ground, o aluno em aula fica na turma, com a sala e o instrutor; os colegas ainda Confirmado são limpos', () => {
-    // A turma de três alunos, na escala aprovada: só o 1001 está em aula (cada aluno da turma tem o seu status)
-    const base = cenario({ ins: [instrutor(1, 9), instrutor(2, 9)], stu: [1000, 1001, 1002].map(id => aluno(id, { ...GROUND_C152, p1: 390, p2: -1 })) });
-    const antes = runAllocationEngine(base);
-    assert.equal(new Set(antes.out.map(o => o.classKey)).size, 1, 'uma turma só');
-    const estado = { ...structuredClone(base), fixos: fixarTudo(antes.out), fStatus: { '1000_0_1': 'Confirmado', '1001_0_1': 'Em Voo' }, aprovacao: APROVACAO };
-    assert.deepEqual(limparDemanda(estado), { ficam: 1, reaberta: true });
-    assert.deepEqual([estado.fixos, estado.fStatus], [{ '1001_0_1': pino(doAluno(antes.out, 1001)) }, { '1001_0_1': 'Em Voo' }]);
-    assert.deepEqual(estado.stu.map(s => [s.id, s.fly, s.mis]), [[1000, false, 'Voo Local'], [1001, true, 'Ground C152'], [1002, false, 'Voo Local']]);
-    // O aluno em aula continua no mesmo lugar, e o colega que volta a pedir o mesmo Ground entra na turma dele
-    Object.assign(estado.stu[0], GROUND_C152, { fly: true, p1: 390, p2: -1 });
-    const { out } = runAllocationEngine(estado);
-    assert.deepEqual(out.map(o => [o.stuId, pino(o), o.fixo, o.status]).sort(), [
-      [1000, pino(doAluno(antes.out, 1000)), undefined, 'Confirmado'],
-      [1001, pino(doAluno(antes.out, 1001)), true, 'Em Voo']
-    ]);
+  it('o pino do Noturno solto: o pedido que não voa mais um Noturno solta o Noturno (o fixo por outro motivo fica, sem a marca)', () => {
+    const estado = dia();
+    const o = noturnoDe(runAllocationEngine(estado).out);
+    estado.fixos = { [o.fKey]: { ...pinoDoVoo(o), noturno: true } };
+    assert.equal(pinosDoNoturnoQueValem(estado), estado.fixos, 'sem nada a soltar, os mesmos voos fixos');
+    estado.stu[0].mis = 'Voo Local';
+    assert.deepEqual(pinosDoNoturnoQueValem(estado), {});
+    assert.deepEqual(pinosDoNoturnoQueValem({ ...estado, fStatus: { [o.fKey]: 'Pousou' } }), { [o.fKey]: pinoDoVoo(o) });
+    assert.deepEqual(pinosDoNoturnoQueValem({ ...estado, aprovacao: { em: '2026-11-27T10:00:00Z', por: 'Op' } }), { [o.fKey]: pinoDoVoo(o) });
+    assert.deepEqual(pinosDoNoturnoQueValem({ ...estado, fixos: { [o.fKey]: { ...pinoDoVoo(o), escolhido: true, noturno: true } } }), { [o.fKey]: { ...pinoDoVoo(o), escolhido: true } });
+    // O motor não prende o pedido que não é mais um Noturno
+    const voo = runAllocationEngine(estado).out.find(v => v.stuId === 1000);
+    assert.deepEqual([voo.mis, voo.fixo], ['Voo Local', undefined]);
   });
 
-  it('a escala aprovada é reaberta, como em Reabrir: só o voo em andamento continua fixo', () => {
-    // O voo fixo que o dia ainda guarda de uma missão extra tirada antes (1000_4_1) não é um pedido: sai como em Reabrir
-    const estado = {
-      ...cenario({ stu: [aluno(1000, { p1: 390, p2: -1 }), aluno(1001, { p1: 500, p2: -1 })] }),
-      fixos: { '1000_0_1': PINO, '1001_0_1': { ...PINO, a: 500, b: 560 }, '1000_4_1': { ...PINO, a: 760, b: 820 } },
-      fStatus: { '1000_0_1': 'Pousou' },
-      aprovacao: APROVACAO
-    };
-    assert.deepEqual(limparDemanda(estado), { ficam: 1, reaberta: true });
-    assert.deepEqual([estado.fixos, estado.fStatus, estado.aprovacao], [{ '1000_0_1': PINO }, { '1000_0_1': 'Pousou' }, null]);
-  });
-
-  it('a volta do noturno de ontem não é um pedido do dia: o status e o detalhe dela ficam', () => {
-    const estado = { ...cenario({ stu: [aluno(1000)] }), fStatus: { '1000_0_2': 'Atrasado', '1000_0_1': 'Confirmado' }, fObs: { '1000_0_2': { novoInicio: 480 } } };
-    assert.deepEqual(limparDemanda(estado), { ficam: 0, reaberta: false });
-    assert.deepEqual([estado.fStatus, estado.fObs], [{ '1000_0_2': 'Atrasado' }, { '1000_0_2': { novoInicio: 480 } }]);
-  });
-
-  it('o Voa religado depois da limpeza: o pedido é escalado de novo, solto, sem o status de antes; o voo que pousou continua onde estava', () => {
-    const base = cenario({ ins: [instrutor(1, 9), instrutor(2, 9)], stu: [aluno(1000, { p1: 390, p2: -1, insId: 2 }), aluno(1001, { p1: 390, p2: -1 }), aluno(1002, { p1: 610, p2: -1 })] });
-    const antes = runAllocationEngine(base);
-    const estado = {
-      ...structuredClone(base),
-      fixos: { ...fixarTudo(antes.out), '1000_0_1': { ...pino(doAluno(antes.out, 1000)), escolhido: true } },
-      fStatus: { '1001_0_1': 'Cancelado', '1002_0_1': 'Pousou' }, fObs: { '1001_0_1': { motivo: 'Meteorologia' } }, aprovacao: APROVACAO
-    };
-    limparDemanda(estado);
-    estado.stu.forEach(s => { s.fly = true; });
-    const { out } = runAllocationEngine(estado);
-    // O pedido em branco sai na 1ª preferência dele (08:20), sem o cadeado, sem o instrutor escolhido e Confirmado
-    for (const id of [1000, 1001]) {
-      const o = doAluno(out, id);
-      assert.deepEqual([o.a, o.fixo, o.insEscolhido, o.status], [500, undefined, undefined, 'Confirmado'], `Aluno ${id}`);
+  it('o horário do Noturno fechado nesta data solta o Noturno: o motor o deixa fora, como o Noturno sem pino (o fixo por outro motivo fica, sem a marca)', () => {
+    const estado = dia();
+    const o = noturnoDe(runAllocationEngine(estado).out);
+    estado.fixos = { [o.fKey]: { ...pinoDoVoo(o), noturno: true } };
+    // Fechado só para outra categoria, ou antes das 17:30: o pino vale
+    for (const fechamentos of [[{ de: 1050, ate: 1440, categorias: ['C152'] }], [{ de: 720, ate: 1050 }]]) {
+      assert.equal(pinosDoNoturnoQueValem({ ...estado, fechamentos }), estado.fixos);
     }
-    const pousou = doAluno(out, 1002);
-    assert.deepEqual([pino(pousou), pousou.fixo, pousou.status], [pino(doAluno(antes.out, 1002)), true, 'Pousou']);
+    const fechado = { ...estado, fechamentos: [{ de: 1050, ate: 1440 }] };
+    assert.deepEqual(pinosDoNoturnoQueValem(fechado), {});
+    assert.deepEqual(pinosDoNoturnoQueValem({ ...fechado, fStatus: { [o.fKey]: 'Pousou' } }), { [o.fKey]: pinoDoVoo(o) });
+    assert.deepEqual(pinosDoNoturnoQueValem({ ...fechado, fixos: { [o.fKey]: { ...pinoDoVoo(o), escolhido: true, noturno: true } } }), { [o.fKey]: { ...pinoDoVoo(o), escolhido: true } });
+    assert.equal(runAllocationEngine({ ...fechado, fixos: pinosDoNoturnoQueValem(fechado) }).out.find(v => v.stuId === 1000), undefined);
   });
 
-  it('o voo agendado na Escala: o do pedido limpo sai com o pedido; o que já pousou continua agendado, também na escala reaberta', () => {
-    // O Aluno 1000 agendado às 10:10 com o Instrutor 02 (o pedido prefere as 06:30 e guarda o instrutor do agendamento);
-    // o 1001 agendado às 08:20, que já pousou, e a missão extra dele agendada às 12:40, cancelada
-    const POUSOU = { a: 500, b: 560, r: 'PR-VOC', insId: 1, agendado: true };
-    const estado = {
-      ...cenario({
-        ins: [instrutor(1, 9), instrutor(2, 9)],
-        stu: [
-          aluno(1000, { p1: 390, p2: -1, etapa: 'PP-01', cursoDaEtapa: 'PP', insId: 2 }),
-          aluno(1001, { p1: 500, p2: -1, insId: 1 }, { extra: [missaoExtra(1, { p1: 760, p2: -1 })] })
-        ]
-      }),
-      fixos: { '1000_0_1': { a: 610, b: 670, r: 'PR-VOB', insId: 2, agendado: true }, '1001_0_1': POUSOU, '1001_1_1': { ...POUSOU, a: 760, b: 820 } },
-      fStatus: { '1001_0_1': 'Pousou', '1001_1_1': 'Cancelado' },
-      fObs: { '1001_1_1': { motivo: 'Meteorologia' } },
-      aprovacao: APROVACAO
-    };
-    const pedido1001 = { ...estado.stu[1], extra: [] };
-    assert.deepEqual(limparDemanda(estado), { ficam: 1, reaberta: true });
-    assert.deepEqual([estado.fixos, estado.fStatus, estado.fObs, estado.aprovacao], [{ '1001_0_1': POUSOU }, { '1001_0_1': 'Pousou' }, {}, null]);
-    assert.deepEqual(estado.stu[1], pedido1001);
-    assert.deepEqual(['etapa', 'cursoDaEtapa', 'insId'].filter(campo => Object.hasOwn(estado.stu[0], campo)), []);
-    // O Voa religado: o pedido em branco sai na 1ª preferência dele (08:20), solto, sem a marca e sem o instrutor do
-    // agendamento; o que pousou continua no lugar, agendado
-    estado.stu[0].fly = true;
-    const { out } = runAllocationEngine(estado);
-    const solto = doAluno(out, 1000), pousou = doAluno(out, 1001);
-    assert.deepEqual([solto.a, solto.fixo, solto.agendado, solto.insEscolhido, solto.status], [500, undefined, undefined, undefined, 'Confirmado']);
-    assert.deepEqual([pino(pousou), pousou.fixo, pousou.agendado, pousou.status], [pino(POUSOU), true, true, 'Pousou']);
-    assert.equal(motivoDoFixo('1001_0_1', { fStatus: estado.fStatus, aprovacao: estado.aprovacao, voo: pousou, fixos: estado.fixos }), 'Voo fixo: Pousou');
+  it('o status, a reabertura e a aprovação não soltam o Noturno; o "Automático" do instrutor tira só a escolha', () => {
+    const estado = dia();
+    const o = noturnoDe(runAllocationEngine(estado).out);
+    const p = { ...pinoDoVoo(o), noturno: true };
+    const fixos = { [o.fKey]: p };
+    for (const status of ['Pendente', 'Confirmado']) assert.deepEqual(fixosAoMudarStatus(fixos, o, status, { aprovada: false }), fixos, status);
+    assert.deepEqual(fixosAoReabrir(fixos, {}), fixos);
+    assert.deepEqual(fixosAoAprovar(fixos, [o])[o.fKey], p);
+    // O INVA escolhido na Escala e depois "Automático": o Noturno continua fixo, com o INVA de agora
+    const comEscolha = { ...estado, fixos };
+    escolherInstrutor(comEscolha, { out: [o] }, { stuId: 1000 }, 2, { noLugar: true });
+    assert.deepEqual(comEscolha.fixos[o.fKey], { ...p, insId: 2, escolhido: true });
+    escolherInstrutor(comEscolha, { out: [{ ...o, insId: 2 }] }, { stuId: 1000 }, null, { noLugar: true });
+    assert.deepEqual(comEscolha.fixos[o.fKey], { ...p, insId: 2 });
+    assert.equal(motivoDoFixo(o.fKey, { fStatus: {}, aprovacao: null, voo: o, fixos }), 'Voo fixo: Noturno, no mesmo avião da volta');
+  });
+
+  // A revisão: "Usar a do programa" / "Trocar…" nas restrições (fixosSemOAgendadoQueMudou, js/restricoes.js) trocam a missão do curso
+  // de um Noturno posto à mão no editor (o pino agendado com a marca do Noturno): o avião e o INVA não mudam
+  it('semAgendados tira só a marca do agendamento do Noturno; o pedido que deixa de ser Noturno solta o voo', () => {
+    const estado = dia();
+    const o = noturnoDe(runAllocationEngine(estado).out);
+    const agendado = { ...pinoDoVoo(o), r: o.r === 'PP-ABP' ? 'PP-AJS' : 'PP-ABP', insId: 2, agendado: true };
+    const p = { ...agendado, noturno: true };
+    assert.deepEqual(semAgendados({ [o.fKey]: p }, [o.fKey]), { [o.fKey]: { ...pinoDoVoo(o), r: agendado.r, insId: 2, noturno: true } });
+    // Sem a marca do Noturno, como antes: o agendado sai inteiro
+    assert.deepEqual(semAgendados({ [o.fKey]: agendado }, [o.fKey]), {});
+    // O Noturno continua Noturno (só a missão do curso mudou): o motor o deixa no avião e com o INVA do editor
+    const usar = { ...estado, fixos: pinosDoNoturnoQueValem({ ...estado, fixos: semAgendados({ [o.fKey]: p }, [o.fKey]) }) };
+    assert.deepEqual([noturnoDe(runAllocationEngine(usar).out).r, noturnoDe(runAllocationEngine(usar).out).insId], [agendado.r, 2]);
+    // Com outra missão no pedido, o pino do Noturno sai junto (fixosSemOAgendadoQueMudou: "deixa de ser fixo")
+    const outra = { ...estado, stu: estado.stu.map(s => (s.id === 1000 ? { ...s, mis: 'Voo Local' } : s)) };
+    assert.deepEqual(pinosDoNoturnoQueValem({ ...outra, fixos: semAgendados({ [o.fKey]: p }, [o.fKey]) }), {});
+  });
+
+  it('o Noturno fixo que ficou impossível continua no avião, em conflito: "Conflito no Noturno"', () => {
+    const estado = dia();
+    const o = noturnoDe(runAllocationEngine(estado).out);
+    const { out, al } = runAllocationEngine({ ...estado, fixos: { [o.fKey]: { ...pinoDoVoo(o), noturno: true } }, av: { ...estado.av, [o.r]: false } });
+    assert.deepEqual([noturnoDe(out).r, noturnoDe(out).insId, noturnoDe(out).conflito], [o.r, o.insId, ['o avião está indisponível']]);
+    assert.deepEqual(al.filter(a => a.t === 'conf').map(a => a.m), ['Conflito no Noturno: o avião está indisponível.']);
   });
 });

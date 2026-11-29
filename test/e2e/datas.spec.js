@@ -1,6 +1,6 @@
-// Escala por data no modo local: cada data guarda a sua escala, a nova data começa com a demanda vazia,
+// Escala por data no modo local: cada data guarda a sua escala, a nova data começa sem voos,
 // histórico e BI por data, e os dados antigos deste navegador são convertidos na primeira abertura.
-import { test, expect, abrir, abrirSintetico, abrirComExemplo, irPara, abrirEscala, lerEscala, AMANHA, abrirHistorico, alternarDisponivel, botaoDaAba, caixaDisponivel, caixaVoa, campoDaData, escreverData, exportar, mudarData } from './fixtures.js';
+import { test, expect, abrir, abrirSintetico, abrirComExemplo, irPara, abrirEscala, lerEscala, AMANHA, abrirHistorico, alternarDisponivel, caixaDisponivel, voarPeloPedido, dataAberta, exportar, mudarData, linhasDosAlunos } from './fixtures.js';
 import { estadoSintetico } from '../helpers/estado.js';
 import { aluno } from '../helpers/montar.js';
 import { runAllocationEngine } from '../../js/engine.js';
@@ -12,20 +12,19 @@ import { comNomesAntigos } from '../helpers/formato.js';
 const DEPOIS = '2026-11-12';
 
 test.describe('Escala por data', () => {
-  // A demanda é zerada a cada dia; a agenda é o centro dos agendamentos
-  test('cada data tem a sua escala; a nova data começa com a demanda vazia', async ({ page }) => {
+  // Cada data começa sem voos; a agenda é o centro dos agendamentos
+  test('cada data tem a sua escala; a nova data começa sem voos', async ({ page }) => {
     await abrirComExemplo(page);
     await abrirEscala(page);
     const escalaDia11 = await lerEscala(page);
 
-    // A nova data começa sem ninguém voando: a demanda vem da agenda ("Importar da agenda")
+    // A nova data começa sem ninguém voando: os voos vêm dos pedidos (Pedidos, e "Atualizar a escala" no Processamento)
     await mudarData(page, DEPOIS);
     await expect(page.locator('#out')).toContainText('Nenhum voo nesta data.');
-    await irPara(page, 'dem');
-    await expect(page.locator('#cnt')).toContainText('0 missão(ões) marcada(s)');
+    await irPara(page, 'proc');
+    await expect(page.locator('#proc-cnt')).toHaveText('0 na escala · 0 fora · 0 aguardando aprovação');
 
-    await page.locator('#onlyfly').uncheck();
-    await caixaVoa(page.locator('#dem tr[data-k="d"][data-mid="0"]').first()).check();
+    await voarPeloPedido(page, { aluno: 'Aluno 02', horario: '08:20' });
     await abrirEscala(page);
     const escalaDia12 = await lerEscala(page);
     expect(escalaDia12.linhas.length).toBeGreaterThan(0);
@@ -39,7 +38,9 @@ test.describe('Escala por data', () => {
     expect(await lerEscala(page)).toEqual(escalaDia12);
   });
 
-  test('sem espaço neste navegador: o aviso diz que a alteração não foi salva', async ({ page }) => {
+  // C13: a gravação recusada pelo armazenamento deste navegador não fica na tela: a data é lida de novo (o PR-BTB volta a
+  // estar disponível), e o aviso diz que a alteração não foi salva
+  test('sem espaço neste navegador: o aviso diz que a alteração não foi salva, e a tela volta ao que está gravado', async ({ page }) => {
     await abrirSintetico(page);
     await page.evaluate(() => {
       const gravar = Storage.prototype.setItem;
@@ -49,11 +50,12 @@ test.describe('Escala por data', () => {
       };
     });
     await irPara(page, 'rec');
-    await alternarDisponivel(page, 'PR-BTB', false);
+    // (um clique só: a tela volta ao que está gravado, e a caixa, a marcada)
+    await expect(caixaDisponivel(page, 'PR-BTB')).toBeChecked();
+    await caixaDisponivel(page, 'PR-BTB').click();
     await expect(page.locator('#aviso-sync-texto')).toHaveText(
-      'Não foi possível salvar neste navegador (o espaço de armazenamento pode ter acabado): a última alteração não foi salva. Exporte o CSV para não perder a escala.');
-    await abrirHistorico(page);
-    await expect(page.locator('#audit-log-list .audit-item').filter({ hasText: 'PR-BTB' }).locator('.audit-estado')).toHaveText('não gravada');
+      'Algo deu errado ao salvar neste navegador (o espaço de armazenamento pode ter acabado): a alteração não foi salva. Tente de novo mais tarde.');
+    await expect(caixaDisponivel(page, 'PR-BTB')).toBeChecked();
   });
 
   test('o histórico é separado por data', async ({ page }) => {
@@ -85,22 +87,10 @@ test.describe('Escala por data', () => {
 
   test('o link com ?data= abre aquela data; uma data que não existe abre amanhã, com o aviso', async ({ page }) => {
     await abrir(page, { url: `./?data=${DEPOIS}` });
-    await expect(campoDaData(page)).toHaveValue(DEPOIS);
+    await expect(dataAberta(page)).toHaveAttribute('data-data', DEPOIS);
     await page.goto('./?data=2026-02-30');
-    await expect(campoDaData(page)).toHaveValue(AMANHA);
+    await expect(dataAberta(page)).toHaveAttribute('data-data', AMANHA);
     await expect(page.locator('#toast-box')).toContainText('A data do link não existe (2026-02-30). A escala aberta é a de amanhã.');
-  });
-
-  test('com o campo de data vazio, a tela volta para a data aberta e as alterações continuam indo para ela', async ({ page }) => {
-    await abrirSintetico(page);
-    await botaoDaAba(page, 'esc').click();
-    await escreverData(page, '');
-    await expect(campoDaData(page)).toHaveValue(AMANHA);
-    await irPara(page, 'rec');
-    await alternarDisponivel(page, 'PR-BTB', false);
-    await page.reload();
-    await irPara(page, 'rec');
-    await expect(caixaDisponivel(page, 'PR-BTB')).not.toBeChecked();
   });
 
   test('o BI soma as escalas guardadas de cada data', async ({ page }) => {
@@ -109,14 +99,12 @@ test.describe('Escala por data', () => {
     await abrirComExemplo(page);
     await abrirEscala(page);
     await exportarCsv();
-    // A data nova começa com a demanda vazia: um aluno (um voo de 1 h) entra à mão
+    // A data nova começa sem voos: um aluno (um voo de 1 h) entra pelo pedido (o Aluno 01 volta de BH até as 10:10)
     await mudarData(page, DEPOIS);
-    await irPara(page, 'dem');
-    await page.locator('#onlyfly').uncheck();
-    await caixaVoa(page.locator('#dem tr[data-k="d"][data-mid="0"]').first()).check();
+    await voarPeloPedido(page, { aluno: 'Aluno 02', horario: '08:20' });
     await abrirEscala(page);
     await exportarCsv();
-    await irPara(page, 'bi');
+    await irPara(page, 'analise');
     // O exemplo tem dois noturnos (4 h cada no dia) e, na data seguinte, as duas voltas de BH (1 h cada) e o voo de 1 h
     await expect(page.locator('#bi-content .st > div').nth(1)).toContainText('31 h');
     await expect(page.locator('#bi-content .st > div').nth(2)).toContainText('2 dias registrados');
@@ -158,7 +146,7 @@ test.describe('Escala por data', () => {
     await abrir(page);
 
     await irPara(page, 'alu');
-    await expect(page.locator('#alu .cd')).toHaveCount(2);
+    await expect(linhasDosAlunos(page)).toHaveCount(2);
     await irPara(page, 'esc');
     await expect(page.locator('#out table tbody tr')).not.toHaveCount(0);
     await expect(page.locator('#audit-log-list')).toContainText('Aluno cadastrado: Aluno 1000');

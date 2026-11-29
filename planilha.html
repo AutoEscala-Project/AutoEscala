@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Política de segurança de conteúdo: só os módulos do app (nenhuma biblioteca de fora) e os servidores do Supabase do
+     app (js/config-supabase.js), de onde vem o link assinado da planilha (test/unit/csp.test.js). O arquivo que não tem
+     link chega por postMessage, nunca por um blob:. Sem estilo embutido: as células são estilizadas pelo CSSOM, que a
+     política não governa -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; style-src-elem 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'self' https://iszaomkinojwxymyglmh.supabase.co https://llylkdgfuagzdaualvqa.supabase.co https://acpm-teste.supabase.invalid; object-src 'none'; base-uri 'self'; form-action 'self'">
+<!-- O endereço desta página tem o link da planilha: ele não vai para nenhum outro site -->
+<meta name="referrer" content="no-referrer">
+<title>Planilha da escala - AutoEscala - ACPM</title>
+<meta name="application-name" content="AutoEscala - ACPM">
+<meta name="description" content="A planilha da escala do Aeroclube de Pará de Minas no modelo do CAVOK, para conferir e baixar.">
+<link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/visualizador.css">
+</head>
+<!-- A aba da planilha (js/visualizador.js): o Excel da escala que Aprovar › Excel abriu, para conferir e baixar -->
+<body class="tela-planilha">
+<main>
+  <header class="planilha-topo">
+    <div>
+      <h1 id="titulo">Planilha da escala</h1>
+      <p class="planilha-aba" id="aba" hidden></p>
+    </div>
+    <div class="planilha-acoes">
+      <button type="button" class="btn" id="baixar" hidden>Baixar</button>
+      <button type="button" class="btn sec" id="copiar" hidden>Copiar link</button>
+    </div>
+  </header>
+  <p class="planilha-estado" id="estado" role="status">Montando a planilha…</p>
+  <p class="planilha-erro" id="erro" role="alert" hidden></p>
+  <p class="planilha-validade" id="validade" hidden></p>
+  <div class="planilha-rolagem" id="rolagem" tabindex="0" role="region" aria-labelledby="aba" hidden></div>
+  <p class="planilha-rodape">Visualização para conferência: o arquivo baixado é o que vai para o CAVOK.</p>
+</main>
+<script type="module" src="js/visualizador.js"></script>
+</body>
+</html>

@@ -3,12 +3,14 @@
 // documentos e escalas por data com versão (salvar_documento e salvar_dia respondem 409 / PT409 em conflito e
 // 403 sem perfil de operador), histórico que só cresce (registrar_historico e importar_historico) e o programa dos
 // cursos nas tabelas (programa_dos_cursos, salvar_curso e importar_cursos, com as regras da gravação de js/programa.js,
-// as mesmas do modo local). Este arquivo é o roteador; a agenda e os dados pessoais ficam em test/e2e/falso/.
+// as mesmas do modo local). Este arquivo é o roteador; a agenda, os dados pessoais e o Storage (o bucket das planilhas
+// temporárias) ficam em test/e2e/falso/.
 import { createHash } from 'node:crypto';
 import { separar } from '../../js/dias.js';
 import { migrarCadastro, migrarDia } from '../../js/migracoes.js';
 import { criarAgenda, FUNCOES_DA_AGENDA } from './falso/agenda.js';
-import { criarDadosPessoais, veDadosPessoais } from './falso/dados-pessoais.js';
+import { criarDadosPessoais, veDadosPessoais, soAsColunas } from './falso/dados-pessoais.js';
+import { criarArmazenamento } from './falso/armazenamento.js';
 import { quadroDoDia } from '../../js/quadro.js';
 import { acumularHoras } from '../../js/limites.js';
 import { situacaoPorMissao, validarRegistro } from '../../js/resultados.js';
@@ -141,19 +143,21 @@ function painelDoCadastro(cadastro) {
 // sem ele, os cursos com que o banco começa (PP, PC e INVA, vazios)
 // meteorologia: o que a função meteorologia entrega; null: a função não foi publicada (404 do Supabase)
 // painelDoDiaAntigo: o painel_do_dia de antes da migração 20261120150000 (sem a configuração do painel)
-// agendaSemRecurso: a agenda de antes da migração 20261125230000 (registrar_solicitacao sem o recurso)
 // validadeDaSessao: quantos segundos a sessão vale, no relógio da página (o Auth manda só o expires_in, e o supabase-js
 // conta do relógio dele); sem ela, a sessão vale até bem depois do relógio fixo das páginas
-export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: historicoInicial = [], cursos: cursosGuardados = cursosIniciais(), agora = new Date(RELOGIO_DAS_PAGINAS), nomes = {}, meteorologia: meteorologiaInicial = METEOROLOGIA_DE_TESTE, painelDoDiaAntigo = false, agendaSemRecurso = false, validadeDaSessao = null } = {}) {
+export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: historicoInicial = [], cursos: cursosGuardados = cursosIniciais(), agora = new Date(RELOGIO_DAS_PAGINAS), nomes = {}, meteorologia: meteorologiaInicial = METEOROLOGIA_DE_TESTE, painelDoDiaAntigo = false, validadeDaSessao = null } = {}) {
   const banco = new Map(Object.entries(documentos).map(([chave, conteudo]) => [chave, { conteudo, versao: 1 }]));
   const tabelaDias = new Map(Object.entries(dias).map(([data, conteudo]) => [data, { conteudo, versao: 1 }]));
   // As entradas do histórico já gravadas (no formato da tabela historico)
   const historico = historicoInicial.map(h => ({ ...h }));
-  // A agenda (as solicitações) e os dados pessoais: test/e2e/falso/
-  const agenda = criarAgenda({ agora, semRecurso: agendaSemRecurso });
+  // A agenda (as solicitações; a missão do curso do pedido é conferida nos cursos de agora) e os dados pessoais:
+  // test/e2e/falso/
+  const agenda = criarAgenda({ agora, cursos: () => cursos });
   const { solicitacoes } = agenda;
   const pessoais = criarDadosPessoais({ agora, historico, cadastro: () => banco.get('cadastro') });
   const { dadosPessoais } = pessoais;
+  // O Storage: o bucket das planilhas temporárias (o Excel aberto numa aba nova), no relógio do servidor
+  const armazenamento = criarArmazenamento({ agora });
   // Resultados das missões dos cursos: só acréscimo
   const resultados = [];
   // O programa dos cursos (cursos, fases e missões), com o padrão das colunas no que faltar (ordem 0, ativo, versão 1;
@@ -253,9 +257,14 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
     const recusaDosCursos = e => responder({ PT409: 409, 23505: 409, P0002: 404 }[e.code] || 400, { code: e.code, message: e.message, hint: e.campo ?? null });
     if (desconectado) return route.abort('internetdisconnected');
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    for (const [caminho, espera] of seguradas) if (url.pathname.endsWith(caminho)) await espera;
+    // O caminho terminado em "/" vale para tudo o que começa com ele; com o método, só os pedidos dele
+    for (const [chave, espera] of seguradas) {
+      const [metodo, caminho] = chave.includes(' ') ? chave.split(' ') : [null, chave];
+      if ((!metodo || metodo === req.method()) && (caminho.endsWith('/') ? url.pathname.startsWith(caminho) : url.pathname.endsWith(caminho))) await espera;
+    }
+    // O caminho terminado em "/" vale para tudo o que começa com ele (ex.: '/storage/v1/object/')
     for (const [caminho, n] of falhas) {
-      if (!url.pathname.endsWith(caminho) || n <= 0) continue;
+      if (!(caminho.endsWith('/') ? url.pathname.startsWith(caminho) : url.pathname.endsWith(caminho)) || n <= 0) continue;
       falhas.set(caminho, n - 1);
       return route.fulfill({ status: 503, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'Service Unavailable' }) });
     }
@@ -270,6 +279,14 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
     const veDados = veDadosPessoais(conta);
     // Os perfis da escala leem os documentos, os dias, o histórico e a agenda (a TV, perfil "painel", não)
     const leEscala = conta && ['operador', 'administrador', 'gestor', 'secretaria'].includes(conta.perfil);
+
+    // O Storage (test/e2e/falso/armazenamento.js): a resposta JSON, ou os bytes do link assinado
+    if (url.pathname.startsWith('/storage/v1/object/')) {
+      const resposta = armazenamento.atender(req, url, conta || null);
+      if (!resposta) return responder(404, { statusCode: '404', error: 'not_found', message: `rota não simulada: ${req.method()} ${url.pathname}` });
+      if (Array.isArray(resposta)) return responder(...resposta);
+      return route.fulfill({ status: 200, headers: { ...cors, ...resposta.cabecalhos }, body: resposta.bytes });
+    }
 
     if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password') {
       const { email, password } = req.postDataJSON();
@@ -330,7 +347,7 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
       if (url.pathname === '/rest/v1/resultados_de_missao') return responder(200, leEscala ? consultar(resultados, url) : []);
       if (url.pathname === '/rest/v1/dados_pessoais') {
         if (!veDados) return responder(200, []);
-        return responder(200, consultar(pessoais.linhas(), url).map(({ tipo, ...linha }) => linha));
+        return responder(200, soAsColunas(consultar(pessoais.linhas(), url), url));
       }
     }
 
@@ -469,6 +486,33 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
     return responder(404, { message: `rota não simulada: ${req.method()} ${url.pathname}` });
   };
 
+  // O registro das chamadas às funções (POST /rest/v1/rpc/…), na ordem em que chegam: { funcao, data (o p_data), perfil,
+  // status (o da resposta; 'perdida': o servidor atendeu e a resposta não chegou; 'abortada': sem conexão) }. As respostas
+  // perdidas (perderRespostas): o servidor faz o que a chamada pede, e a conexão cai antes da resposta
+  const requisicoes = [];
+  const respostasPerdidas = new Map();
+  const atenderComRegistro = route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() !== 'POST' || !url.pathname.startsWith('/rest/v1/rpc/')) return atender(route);
+    let args;
+    try { args = req.postDataJSON() || {}; } catch { args = {}; }
+    const conta = sessoes.get((req.headers().authorization || '').replace(/^Bearer /, ''));
+    const funcao = url.pathname.slice('/rest/v1/rpc/'.length);
+    const registro = { funcao, data: args.p_data ?? null, perfil: conta ? conta.perfil : null, status: null };
+    requisicoes.push(registro);
+    const perder = (respostasPerdidas.get(funcao) || 0) > 0;
+    if (perder) respostasPerdidas.set(funcao, respostasPerdidas.get(funcao) - 1);
+    return atender({
+      request: () => req,
+      fulfill: resposta => {
+        registro.status = perder ? 'perdida' : resposta.status;
+        return perder ? route.abort('connectionreset') : route.fulfill(resposta);
+      },
+      abort: erro => { registro.status = 'abortada'; return route.abort(erro); }
+    });
+  };
+
   return {
     banco,
     dias: tabelaDias,
@@ -480,10 +524,22 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
     get cursos() { return cursos; },
     contasCriadas,
     trocasDeEmail,
+    // As planilhas temporárias (nome → { bytes, criadaEm, dono }), as chamadas ao Storage, uma planilha enviada há tantas
+    // horas e o relógio do servidor que anda (o link assinado vence)
+    planilhas: armazenamento.planilhas,
+    chamadasAoArmazenamento: armazenamento.chamadas,
+    semearPlanilha: armazenamento.semearPlanilha,
+    avancarRelogio: armazenamento.avancarRelogio,
     senhaDe,
     gravacoes,
     saidas,
-    instalar: context => context.route(`${URL_TESTE}/**`, atender),
+    requisicoes,
+    // O relógio do servidor (o prazo da agenda, as datas que já passaram) muda para o instante dado, como o da página
+    // (page.clock.setFixedTime) nos testes que andam o dia
+    acertarRelogio(instante) { agora.setTime(new Date(instante).getTime()); },
+    // As próximas n chamadas à função (ex.: 'registrar_solicitacao') são atendidas, e a resposta não chega ao navegador
+    perderRespostas(funcao, n = 1) { respostasPerdidas.set(funcao, n); },
+    instalar: context => context.route(`${URL_TESTE}/**`, atenderComRegistro),
     // Os dois links da última troca de e-mail abertos: o e-mail novo passa a valer e o Auth devolve o fragmento
     // com a sessão que acompanha a volta ao site (fluxo implícito do supabase-js)
     confirmarTrocaDeEmail() {
@@ -500,10 +556,12 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
     // As próximas n requisições a um caminho recebem 503 (servidor fora do ar)
     falhar(caminho, n = 1) { falhas.set(caminho, n); },
     // Segura as requisições a um caminho (ex.: '/rpc/registrar_resultado') até chamar a função devolvida
-    segurar(caminho) {
+    // metodo: só os pedidos dele (ex.: 'GET'); o caminho terminado em "/" segura tudo o que começa com ele
+    segurar(caminho, { metodo = null } = {}) {
       let liberar;
-      seguradas.set(caminho, new Promise(resolve => { liberar = resolve; }));
-      return () => { seguradas.delete(caminho); liberar(); };
+      const chave = metodo ? `${metodo} ${caminho}` : caminho;
+      seguradas.set(chave, new Promise(resolve => { liberar = resolve; }));
+      return () => { seguradas.delete(chave); liberar(); };
     },
     // A função meteorologia: as chamadas (o método e o perfil de quem chamou) e o que ela passa a entregar (null: sem a
     // função publicada)

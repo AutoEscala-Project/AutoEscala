@@ -1,11 +1,8 @@
-// Configurações e constantes operacionais do CIAC/ACPM: janelas de instrução, frota, missões, limites de peso
-// e turnos.
+// Configurações e constantes operacionais do CIAC/ACPM: frota, missões, limites de peso e turnos. Os horários do dia
+// (o Noturno, o Voo Solo, os horários padrão e os nove inícios dos tempos de antes) estão em js/horarios.js.
 
-export const WIN = ['06:30','08:20','10:10','11:30','12:40','13:40','14:30','16:20','17:30'];
 // O fim do dia, em minutos desde a meia-noite (os horários da escala vão de 0 a 1440)
 export const MINUTOS_DO_DIA = 24 * 60;
-export const NI = 8, DAY = [0,1,2,3,4,5,6,7];
-export const T = WIN.map(w => w.split(':')[0] * 60 + +w.split(':')[1]);
 
 // A frota com que o cadastro começa (js/frota.js); a escala usa a do cadastro, que o operador edita na aba Recursos
 export const EQ = {
@@ -48,8 +45,9 @@ export const MATRICULA = /^[A-Z0-9][A-Z0-9-]{1,14}$/;
  *     checador com as três marcas do cheque (o curso, o motor e as regras)
  */
 // Cada missão: o equipamento padrão (defEq) e os permitidos (eq); regras: 'IFR' quando o voo é IFR (sem o campo, VFR);
-// porCurso: o que muda com o curso do aluno (as regras e as habilitações a mais do instrutor); duracaoPadrao: as horas
-// com que o pedido começa (sem o campo, 1 h). As exigências do voo saem daqui (js/frota.js e js/habilitacoes.js)
+// porCurso: as regras que mudam com o curso do aluno (as habilitações a mais do instrutor ficam no registro,
+// js/habilitacoes.js); duracaoPadrao: as horas com que o pedido começa (sem o campo, 1 h). As regras do voo saem daqui
+// (js/frota.js)
 export const MIS = {
   'Ground C152':      { defEq: GROUND_EQ_TYPE, eq: [GROUND_EQ_TYPE], isGround: true, gatesEq: 'C152' },
   'Ground C172':      { defEq: GROUND_EQ_TYPE, eq: [GROUND_EQ_TYPE], isGround: true, gatesEq: 'C172' },
@@ -65,7 +63,7 @@ export const MIS = {
   'IFR':              { defEq: 'C172',         eq: ['C172', 'PA-34'], regras: 'IFR' },
   // O noturno do PP é VFR; o do PC é IFR: o avião homologado IFR e o instrutor com a habilitação IFR. A missão tem dois
   // dias (NOTURNO, abaixo): 4 h no dia (o translado e o noturno em BH) e a volta no dia seguinte
-  'Noturno':          { defEq: 'C172',         eq: ['C172'], porCurso: { PC: { regras: 'IFR', habilitacoes: ['ifr'] } }, duracaoFixaH: 4 },
+  'Noturno':          { defEq: 'C172',         eq: ['C172'], porCurso: { PC: { regras: 'IFR' } }, duracaoFixaH: 4 },
   'Multimotor':       { defEq: 'PA-34',        eq: ['PA-34'] },
   'Cheque PP':          { defEq: 'C152',  eq: ['C152', 'C172'] },
   'Cheque PC MNTE VFR': { defEq: 'C152',  eq: ['C152', 'C172'] },
@@ -116,14 +114,6 @@ export const PESOS_DA_COMPACTACAO = {
 };
 // Até onde a busca vai (contagens, não tempo: a mesma escala dá sempre o mesmo resultado)
 export const LIMITES_DA_COMPACTACAO = { movimentos: 200, verificacoes: 20000, avaliacoes: 200000 };
-
-export const PRE = {
-  'Dia inteiro': [0,1,2,3,4,5,6,7],
-  'Manhã': [0,1,2,3],
-  'Tarde': [4,5,6,7],
-  'Noturno': [8],
-  'Dia + noturno': [0,1,2,3,4,5,6,7,8]
-};
 
 // Status do voo, na ordem do dia; Atrasado leva o novo horário e Cancelado, o motivo (js/status.js)
 // "Pousou": o fim do voo; no Ground e no simulador aparece como "Concluída" (js/status.js)

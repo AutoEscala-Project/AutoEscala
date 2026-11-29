@@ -1,11 +1,12 @@
-// Aba Escala: resumo do dia, a lista dos voos (ou o mapa por recurso ou por instrutor) e o histórico da data.
-import { FLIGHT_STATUSES, GROUND_REG, GROUND_EQ_TYPE, NOTURNO, T } from '../config.js';
-import { CODIGOS_DE_AVISO, CODIGOS_DO_AGENDADO } from '../conflitos.js';
+// Aba Escala: o resumo do dia (os números; os alertas ficam no trilho), a lista dos voos (ou o mapa por recurso ou por instrutor) e o histórico da data.
+import { FLIGHT_STATUSES, GROUND_REG, GROUND_EQ_TYPE, NOTURNO } from '../config.js';
+import { CODIGOS_DO_AGENDADO } from '../conflitos.js';
 import { textoDoCombustivel } from '../combustivel.js';
-import { hm, WLB, fmtH, esc, rotuloDaData, hojeISO, duracaoHm, DURACAO_DO_GROUND, pesoBr, chaveDeBusca } from '../format.js';
+import { hm, rotuloDoInicio, fmtH, esc, rotuloDaData, hojeISO, duracaoHm, DURACAO_DO_GROUND, pesoBr, chaveDeBusca } from '../format.js';
 import { isGroundMission } from '../rules.js';
 import { categoriaDoTipo, nomeDoRecurso } from '../categorias.js';
-import { textoDoDetalhe, classeDoStatus, rotuloDoStatus, STATUS_COM_DETALHE } from '../status.js';
+import { salaDisponivel } from '../frota.js';
+import { textoDoDetalhe, classeDoStatus, rotuloDoStatus, STATUS_COM_DETALHE, intervaloEfetivo } from '../status.js';
 import { validarReversao } from '../reversoes.js';
 import { linhasDoQuadro, quadroDoDia } from '../quadro.js';
 import { painelDaEscala } from './painel-aeroporto.js';
@@ -17,12 +18,14 @@ import { OPCOES_DE_BURACOS, OPCOES_DE_HORARIOS, normalizarCriterios } from '../c
 import { metricasDaEscala } from '../metricas.js';
 import { ligada } from '../funcionalidades.js';
 import { sumUniqueOperationalHours, consolidateTimelineSlots } from '../engine.js';
-import { S, RES, AUDIT_LOG, TL_MODE, EIXO_INVERTIDO, OCULTAR_INDISPONIVEIS, DATA, isGestor, dadoIndisponivel, estadoDaEscala, inativoNaDataAberta } from '../state.js';
+import { S, RES, AUDIT_LOG, TL_MODE, HORAS_NAS_COLUNAS, OCULTAR_INDISPONIVEIS, DATA, isGestor, estadoDaEscala, inativoNaDataAberta } from '../state.js';
+import { cancelamentoAproveitavel } from '../reparo.js';
 import { motivoDoFixo } from '../fixos.js';
-import { instrutoresDoVoo } from '../instrutor-escolhido.js';
-import { $, posicionarJunto, trocarConteudo, visivel } from '../dom.js';
+import { instrutoresDoVoo, foraDoPriorizarNoVoo } from '../instrutor-escolhido.js';
+import { $, trocarConteudo } from '../dom.js';
+import { atualizarEditorDoVoo } from './edicao-do-voo.js';
+import { vooJaDecolou } from '../edicao-do-voo.js';
 import { statusDoVoo, unidadeDoVoo } from '../voo.js';
-import { voosComInativos, textoDoVooComInativo } from '../inativos.js';
 
 export const HT = o => (o.isGround || isGroundMission(o.mis) ? DURACAO_DO_GROUND : fmtH(o.h) + (o.ss !== '1/1' ? ` (sessão ${o.ss})` : ''));
 
@@ -33,95 +36,6 @@ function missionColorClass(mis) {
   if (mis === 'Navegação' || mis === 'Parafuso' || mis === 'IFR') return 'm-pc';
   if (mis === 'Noturno') return 'm-nt';
   return 'm-mu';
-}
-
-// Popup do voo no mapa: um só, fixo na tela e fora do painel que rola (dentro dele o popup seria cortado e, nas
-// primeiras linhas, sumiria sob os filtros e o cabeçalho). Cada barra guarda a chave do voo; o conteúdo sai do registro
-// feito no último desenho do mapa, e o popup aberto acompanha a escala refeita (ex.: depois de mudar o status nele)
-const VOOS_DO_MAPA = new Map();
-let popupDe = null;
-
-function conteudoDoPopup(o) {
-  const ativos = o.items.filter(it => statusDe(it) !== 'Cancelado');
-  const principal = ativos[0] || o.items[0];
-  const st = ativos.length ? statusDe(principal) : 'Cancelado';
-  const turma = o.students.length > 1;
-  return `<div class="tl-pop-hd"><span>${hm(o.a)} – ${hm(o.b)}</span><span>${HT(o)}</span></div>
-    <div class="tl-pop-grid">
-      <span>${turma ? 'Turma:' : 'Aluno:'}</span><span>${esc(turma ? `${o.students.length} alunos: ${o.students.join(', ')}` : o.s)}</span>
-      <span>Instrutor:</span><span>${botaoDoInstrutor(principal, 'Instrutor do voo')}</span>
-      <span>Recurso:</span><span>${esc(nomeDoRecurso(o.r))}</span>
-      <span>Missão:</span><span>${esc(o.mis)}</span>
-      <span>Peso Trip.:</span><span>${o.kg ? `${pesoBr(o.kg)} kg` : '—'}</span>
-      ${o.comb ? `<span>Combustível:</span><span>${textoDoCombustivel(o.comb)}</span>` : ''}
-      <span>Status:</span>
-      <span>
-        <select class="st-sel st-${classeDoStatus(st)}" data-f="fstatus" data-fkey="${esc(principal.fKey)}" aria-label="Status do voo"${isGestor() ? ' disabled' : ''}>
-          ${FLIGHT_STATUSES.map(v => `<option value="${v}"${v === st ? ' selected' : ''}>${rotuloDoStatus(v, principal)}</option>`).join('')}
-        </select>
-        ${detalheDoStatus(principal)}
-      </span>
-    </div>
-    ${ehGround(o) && ativos.length ? `<button type="button" class="tl-pop-btn edit-only" data-act="agendar" data-agendar="t:${esc(unidadeDoVoo(o))}" aria-haspopup="dialog">+ Aluno na turma</button>` : ''}
-    ${!turma && o.stuId && !principal.trecho ? `<button type="button" class="tl-pop-btn edit-only" data-act="rm-fly" data-id="${esc(o.stuId)}" data-mid="${esc(o.mid || 0)}">✕ Excluir da escala</button>` : ''}`;
-}
-
-const barraDoPopup = () => (popupDe === null ? null : document.querySelector(`#out .tl-bar[data-pop="${CSS.escape(popupDe)}"]`));
-
-// focar: aberto pela pessoa (clique ou Enter na barra), o foco vai para o primeiro controle do popup
-export function abrirPopupDoMapa(barra, { focar = false } = {}) {
-  const o = VOOS_DO_MAPA.get(barra.dataset.pop), pop = $('#tl-pop');
-  if (!o || !pop) return;
-  fecharPopupDoMapa();
-  pop.innerHTML = conteudoDoPopup(o);
-  pop.hidden = false;
-  barra.setAttribute('aria-expanded', 'true');
-  popupDe = barra.dataset.pop;
-  posicionarJunto(pop, barra);
-  if (focar) controlesDoPopup()[0]?.focus();
-}
-
-const controlesDoPopup = () => [...$('#tl-pop').querySelectorAll('select, button, input, [tabindex="0"]')].filter(c => !c.disabled && visivel(c));
-
-// Tab depois do último controle (ou Shift+Tab antes do primeiro) fecha o popup e volta para a barra, de onde o Tab segue
-export function tabNoPopup(e) {
-  if (e.key !== 'Tab' || popupDe === null) return;
-  const controles = controlesDoPopup();
-  const saindo = e.shiftKey ? document.activeElement === controles[0] : document.activeElement === controles.at(-1);
-  if (!controles.length || !saindo) return;
-  e.preventDefault();
-  fecharPopupDoMapa({ devolverFoco: true });
-}
-
-export function fecharPopupDoMapa({ devolverFoco = false } = {}) {
-  const pop = $('#tl-pop'), barra = barraDoPopup();
-  if (pop) pop.hidden = true;
-  popupDe = null;
-  if (!barra) return;
-  barra.setAttribute('aria-expanded', 'false');
-  if (devolverFoco) barra.focus();
-}
-
-export const popupDoMapaAberto = () => popupDe !== null;
-
-// Rolagem ou mudança de tamanho da janela: o popup acompanha a barra (e fecha se ela sumiu)
-export function reposicionarPopupDoMapa() {
-  if (popupDe === null) return;
-  const barra = barraDoPopup();
-  if (barra && visivel(barra)) posicionarJunto($('#tl-pop'), barra);
-  else fecharPopupDoMapa();
-}
-
-// Depois de redesenhar o mapa: o popup aberto volta para a mesma barra, com o conteúdo novo
-function reancorarPopupDoMapa() {
-  if (popupDe === null) return;
-  const barra = barraDoPopup();
-  if (!barra || !visivel(barra)) { fecharPopupDoMapa(); return; }
-  const chave = popupDe;
-  popupDe = null;
-  const foco = document.activeElement && $('#tl-pop').contains(document.activeElement) ? document.activeElement.dataset.f : null;
-  abrirPopupDoMapa(barra);
-  if (popupDe === chave && foco) { const campo = $(`#tl-pop [data-f="${foco}"]`); if (campo) campo.focus(); }
 }
 
 // O mapa é a vista escolhida (Por recurso ou Por instrutor). Na Lista e no Painel, ele fica escondido, só com as linhas
@@ -157,20 +71,21 @@ function detalhesDaLinha(linha, porInstrutor, mapa) {
   }
   const r = linha.chave, ground = r === GROUND_REG;
   const recurso = ground ? null : (S.frota || []).find(f => f.reg === r) || null;
-  const manutencao = mapa && Boolean(recurso) && !S.av[r];
+  // A Sala Ground indisponível na data (S4, salaDisponivel), como o avião em manutenção: a coluna diz, e não agenda
+  const manutencao = mapa && (ground ? !salaDisponivel(S.av) : Boolean(recurso) && !S.av[r]);
   const inativoAqui = mapa && Boolean(recurso) && inativoNaDataAberta(recurso);
-  const agenda = mapa && (ground || (Boolean(recurso) && !manutencao && !inativoAqui));
+  const agenda = mapa && (ground ? !manutencao : Boolean(recurso) && !manutencao && !inativoAqui);
   const tipo = ground ? '' : (linha.voos.length ? linha.voos[0].eqType : recurso && recurso.tipo) || '';
   return {
-    sub: [tipo, horas, manutencao ? 'em manutenção' : '', inativoAqui ? 'inativo' : ''].filter(Boolean).join(' · '), dados: `data-r="${esc(r)}"`, manutencao, inerte: mapa && !agenda,
+    sub: [tipo, horas, manutencao ? (ground ? 'indisponível' : 'em manutenção') : '', inativoAqui ? 'inativo' : ''].filter(Boolean).join(' · '), dados: `data-r="${esc(r)}"`, manutencao, inerte: mapa && !agenda,
     agendar: agenda ? { valor: `r:${r}`, nome: `Agendar ${ground ? 'na Sala Ground' : `no ${r}`}` } : null
   };
 }
 
 // O mapa: as marcas do eixo ficam no minuto delas (--pos), cada voo do início (--ini) ao fim (--dur) e cada listra da
 // faixa é uma hora (--hora), em qualquer largura; o início e o fim do mapa (data-inicio e data-fim, em minutos) dão o
-// horário de um clique na faixa (js/eventos/escala.js). Com o eixo invertido (.transposto), o CSS põe as linhas em
-// colunas e as horas descendo (--horas dá a altura)
+// horário de um clique na faixa (js/eventos/escala.js). O mapa abre transposto (.transposto): o CSS põe as linhas em
+// colunas e as horas descendo (--horas dá a altura); com Inverter eixo X:Y, as horas nas colunas e uma linha por recurso
 function buildTimelineGroup(linhas, porInstrutor, barLine1Fn, barLine2Fn, minStart, maxEnd) {
   const span = maxEnd - minStart;
   const mapa = vistaDoMapa();
@@ -191,10 +106,10 @@ function buildTimelineGroup(linhas, porInstrutor, barLine1Fn, barLine2Fn, minSta
       const activeItems = o.items.filter(it => statusDe(it) !== 'Cancelado');
       const status = activeItems.length ? statusDe(activeItems[0]) : 'Cancelado';
       const stKey = classeDoStatus(status);
+      // A barra abre o editor do voo (a turma de Ground, pela chave dela): data-pop é a chave
       const chave = unidadeDoVoo(o) || `${porInstrutor ? 'ins' : 'r'}:${linha.chave}:${o.a}`;
-      VOOS_DO_MAPA.set(chave, o);
 
-      return `<button type="button" class="tl-bar ${cls} tl-st-${stKey}" data-pop="${esc(chave)}" aria-haspopup="dialog" aria-controls="tl-pop" aria-expanded="false" style="--ini:${left.toFixed(2)}%;--dur:${width.toFixed(2)}%">
+      return `<button type="button" class="tl-bar ${cls} tl-st-${stKey}" data-pop="${esc(chave)}" aria-haspopup="dialog" style="--ini:${left.toFixed(2)}%;--dur:${width.toFixed(2)}%">
         <span class="tl-bar-t1">${barLine1Fn(o)}</span>
         <span class="tl-bar-t2">${barLine2Fn(o)}</span>
         <span class="sr">, ${esc(rotuloDoStatus(status, o))}</span>
@@ -211,14 +126,23 @@ function buildTimelineGroup(linhas, porInstrutor, barLine1Fn, barLine2Fn, minSta
     </div>`;
   }).join('');
 
-  const transposto = mapa && EIXO_INVERTIDO;
+  const transposto = mapa && !HORAS_NAS_COLUNAS;
   return `<div class="tl-wrap${transposto ? ' transposto' : ''}" data-inicio="${minStart}" data-fim="${maxEnd}" style="--hora:${(6000 / span).toFixed(4)}%;--horas:${(span / 60).toFixed(2)}"><div class="tl-axis">${ticks.join('')}</div>${rowsHTML}</div>`;
+}
+
+// O voo no mapa: fora da escala aprovada, o atrasado no horário novo (intervaloEfetivo; o motor refez a escala em volta dele
+// e pode ter posto outro voo no horário de antes), com a marca do atraso (C9); na escala aprovada, no horário da escala
+// (ninguém vai para o horário que ele deixou, e o aviso do atraso diz o que ele invade)
+function noHorarioDoMapa(o) {
+  if (S.aprovacao) return o;
+  const { a, b } = intervaloEfetivo(o, statusDe(o), (S.fObs || {})[o.fKey]);
+  return a === o.a && b === o.b ? o : { ...o, a, b };
 }
 
 // O mapa dos voos (com as linhas livres, nas vistas do mapa). Sem voo nenhum à vista, só a grade das linhas livres, sem a
 // legenda
-function renderVisualTimeline(voos, livres = []) {
-  VOOS_DO_MAPA.clear();
+function renderVisualTimeline(daEscala, livres = []) {
+  const voos = daEscala.map(noHorarioDoMapa);
   const porInstrutor = TL_MODE === 'ins';
   const linhas = linhasDoMapa(voos, porInstrutor, livres);
   if (!linhas.length) return '';
@@ -346,19 +270,24 @@ function seletorDeStatus(o) {
 // O instrutor do voo (na turma de Ground, da turma inteira). Para o operador, o nome é um botão que abre a lista no
 // lugar dele (seletorDeInstrutor). Escolher um instrutor fixa o voo onde está, com ele (o resto da escala é refeito em
 // volta); "Automático" devolve a escolha ao app. O instrutor escolhido pelo operador aparece em destaque
+// O voo que já decolou (B1: Em Voo, Pousou; na turma, um aluno dela) é história: o instrutor é só o nome, como no editor
+const decolou = o => vooJaDecolou(RES && RES.out, o, S.fStatus);
 export function botaoDoInstrutor(o, rotulo) {
   const nome = esc(o.ins);
   const escolhido = o.insEscolhido ? ' <span class="sm escolhido-marca">escolhido</span>' : '';
   // A volta do noturno é a continuação do voo de ontem: o instrutor não muda nela
-  if (isGestor() || !o.stuId || o.trecho) return nome + escolhido;
+  if (isGestor() || !o.stuId || o.trecho || decolou(o)) return nome + escolhido;
   return `<button type="button" class="ins-btn${o.insEscolhido ? ' escolhido' : ''}" data-act="trocar-instrutor" data-fkey="${esc(o.fKey)}" data-rotulo="${esc(rotulo)}" title="Trocar o instrutor" aria-label="${esc(rotulo)}: ${nome}${o.insEscolhido ? ', escolhido pelo operador' : o.insPar ? ', do Priorizar com do aluno' : ''}. Trocar">${nome}</button>`;
 }
 
 // A lista do instrutor do voo: sem escolha, a primeira opção é quem o app pôs; os instrutores que não servem no horário
-// aparecem com o motivo, e o operador pode escolher mesmo assim (o voo fica em conflito, com as sugestões)
+// aparecem com o motivo, e o operador pode escolher mesmo assim (o voo fica em conflito, com as sugestões). O que serve mas
+// está fora do “Priorizar com” do aluno, quando um dele poderia dar o voo, também diz (N9, F1h)
 export function seletorDeInstrutor(o, rotulo) {
-  const lista = instrutoresDoVoo(estadoDaEscala(), RES, o.fKey).filter(x => o.insEscolhido || x.id !== o.insId)
-    .map(x => `<option value="${x.id}"${o.insEscolhido && x.id === o.insId ? ' selected' : ''}>${esc(x.nota ? `${x.nm} (${x.nota})` : x.nm)}</option>`);
+  const estado = estadoDaEscala();
+  const nota = x => x.nota || (x.id !== o.insId && foraDoPriorizarNoVoo(estado, RES, o.fKey, x.id).length ? 'fora do Priorizar com' : '');
+  const lista = instrutoresDoVoo(estado, RES, o.fKey).filter(x => o.insEscolhido || x.id !== o.insId)
+    .map(x => `<option value="${x.id}"${o.insEscolhido && x.id === o.insId ? ' selected' : ''}>${esc(nota(x) ? `${x.nm} (${nota(x)})` : x.nm)}</option>`);
   const automatico = o.insEscolhido ? 'Automático (o app escolhe)' : `${o.ins} (${o.insPar ? 'Priorizar com do aluno' : 'escolhido pelo app'})`;
   return `<select class="ins-sel" data-a="insVoo" data-fkey="${esc(o.fKey)}" data-rotulo="${esc(rotulo)}" aria-label="${esc(rotulo)}"><option value=""${o.insEscolhido ? '' : ' selected'}>${esc(automatico)}</option>${lista.join('')}</select>`;
 }
@@ -373,36 +302,35 @@ function detalheDoStatus(o) {
     : `<button type="button" class="st-detalhe" data-act="detalhe-status" data-fkey="${esc(o.fKey)}" title="Alterar o detalhe do status">${esc(texto)}</button>`;
 }
 
-const acao = o => (o.stuId && !o.trecho
-  ? `<button class="x" data-act="rm-fly" data-id="${esc(o.stuId)}" data-mid="${esc(o.mid || 0)}" aria-label="Tirar ${esc(o.s)} da escala" title="Tirar da escala">✕</button>`
+// "Sugestões" no voo cancelado que ainda pode voar (a data aberta de hoje em diante, sem resultado, sem "Aluno ausente")
+const botaoDoCancelado = o => (cancelamentoAproveitavel(S, o, { data: DATA, hoje: hojeISO() })
+  ? ` <button type="button" class="btn quiet edit-only" data-reparo="${esc(o.fKey)}" title="O que pode voar no lugar deste voo cancelado">Sugestões</button>`
   : '');
 
-// Escala aprovada: o selo diz quando (e quem) aprovou e o botão reabre; sem aprovação, o botão aprova
-function rAprovacao(temVoos) {
-  const lugar = $('#aprovacao'), selo = $('#selo-aprovada');
-  if (!lugar || !selo) return;
+// "Editar" abre o editor do voo (na turma de Ground, a turma inteira: o nome do botão diz); "✕" tira o voo da escala (não
+// no voo que já decolou: B1, como o "Tirar" do editor)
+const rotuloDoEditar = o => (o.isGround && (o.groupSize || 1) > 1 ? `Editar a turma de ${o.mis} (${o.s})` : `Editar o voo de ${o.s}`);
+const acao = o => `<button type="button" class="btn quiet editar-voo" data-act="editar-voo" data-fkey="${esc(o.isGround ? o.classKey || o.fKey : o.fKey)}" aria-label="${esc(rotuloDoEditar(o))}" aria-haspopup="dialog" data-dica="editar-voo">Editar</button>${o.stuId && !o.trecho && !decolou(o)
+  ? `<button class="x" data-act="rm-fly" data-id="${esc(o.stuId)}" data-mid="${esc(o.mid || 0)}" aria-label="Tirar ${esc(o.s)} da escala" title="Tirar da escala">✕</button>`
+  : ''}`;
+
+// Escala aprovada: o selo, no título, diz quando (e quem) aprovou (aprovar e reabrir: js/views/aprovar.js)
+function rSelo() {
+  const selo = $('#selo-aprovada');
+  if (!selo) return;
   selo.hidden = !S.aprovacao;
-  if (S.aprovacao) {
-    const em = new Date(S.aprovacao.em);
-    const hora = `${String(em.getHours()).padStart(2, '0')}:${String(em.getMinutes()).padStart(2, '0')}`;
-    selo.dataset.dica = 'aprovar-escala';
-    selo.innerHTML = `<svg class="ico" aria-hidden="true"><use href="#i-cadeado"/></svg>Aprovada às ${hora}${S.aprovacao.por ? ` por ${esc(S.aprovacao.por)}` : ''}`;
-    trocarConteudo(lugar, '<button type="button" class="btn sec edit-only" id="btn-reabrir" data-dica="reabrir">Reabrir</button>');
-  } else {
-    // Sem as horas dos instrutores, os limites do mês e do ano não foram conferidos: não aprova
-    const semHoras = dadoIndisponivel('horas');
-    // Desligado (sem as horas), o title do navegador explica; ligado, a dica do glossário
-    const explicacao = semHoras ? ' title="As horas de voo dos instrutores não foram lidas: os limites do mês e do ano não foram conferidos" disabled' : ' data-dica="aprovar-escala"';
-    trocarConteudo(lugar, temVoos ? `<button type="button" class="btn edit-only" id="btn-aprovar"${explicacao}>Aprovar escala</button>` : '');
-  }
+  if (!S.aprovacao) return;
+  const em = new Date(S.aprovacao.em);
+  const hora = `${String(em.getHours()).padStart(2, '0')}:${String(em.getMinutes()).padStart(2, '0')}`;
+  selo.dataset.dica = 'aprovar-escala';
+  selo.innerHTML = `<svg class="ico" aria-hidden="true"><use href="#i-cadeado"/></svg>Aprovada às ${hora}${S.aprovacao.por ? ` por ${esc(S.aprovacao.por)}` : ''}`;
 }
 
 // Compactação: os critérios do dia. Com a escala aprovada (os voos fixos não mudam) e no Gestor, só aparecem. A linha
 // some sem voos e sem aprovação
-function rCompactacao(out) {
+function rCompactacao() {
   const lugar = $('#compactacao');
   if (!lugar) return;
-  lugar.hidden = !out.length && !S.aprovacao;
   const criterios = normalizarCriterios(S.criterios);
   const travado = isGestor() || Boolean(S.aprovacao);
   // Cada critério e cada opção com a dica do glossário
@@ -410,7 +338,7 @@ function rCompactacao(out) {
   const dicaDa = id => (S.aprovacao && !isGestor() ? 'criterios-travados' : `criterio-${id}`);
   const grupo = (campo, rotulo, dica, opcoes) => `<span class="flt-rotulo"><span>${rotulo}</span><button type="button" class="dica-btn" data-dica="${dica}" aria-label="O que é ${rotulo}?" aria-expanded="false"></button> <span class="seg" role="group" aria-label="${rotulo}">${opcoes.map(([id, nome]) =>
     `<button type="button" data-criterio="${campo}" data-valor="${id}" data-dica="${dicaDa(id)}" aria-pressed="${criterios[campo] === id}"${criterios[campo] === id ? ' class="on"' : ''}${travado ? ' aria-disabled="true"' : ''}>${esc(nome)}</button>`).join('')}</span></span>`;
-  trocarConteudo($('#criterios'), grupo('buracos', 'Buracos', 'buracos', OPCOES_DE_BURACOS) + grupo('horarios', 'Horários', 'horarios', OPCOES_DE_HORARIOS));
+  trocarConteudo($('#criterios'), grupo('buracos', 'Redução de ociosidade', 'buracos', OPCOES_DE_BURACOS) + grupo('horarios', 'Horários', 'horarios', OPCOES_DE_HORARIOS));
 }
 
 const horasEMinutos = min => duracaoHm(Math.round(min));
@@ -426,90 +354,29 @@ function tempoParado(out) {
     </div>`;
 }
 
-// Avisos agrupados pelo código: alunos e instrutores sem peso, aviões que param para a revisão, atrasos, instrutores
-// perto do limite da lei e os voos agendados fora das regras (um por voo). Os avisos sem código (de uma escala gravada
-// antes deles) entram em "outros"
-function resumoDosAvisos(avisos) {
-  const doCodigo = codigo => avisos.filter(a => a.codigo === codigo);
-  const quantos = (lista, campo) => new Set(lista.map(a => a[campo]).filter(id => id !== undefined)).size;
-  const semPeso = quantos(doCodigo('sem-peso'), 'stuId');
-  const instrutoresSemPeso = quantos(doCodigo('sem-peso'), 'insId');
-  const revisao = doCodigo('revisao').length;
-  const atrasos = doCodigo('atraso').length;
-  const limites = quantos(doCodigo('perto-do-limite'), 'insId');
-  const semPar = doCodigo('voa-com').length;
-  const saiu = doCodigo('escolhido-saiu').length;
-  const repouso = quantos(doCodigo('repouso-do-noturno'), 'insId');
-  const foraDaRegra = quantos(avisos.filter(a => CODIGOS_DO_AGENDADO.includes(a.codigo)), 'fKey');
-  const outros = avisos.filter(a => !CODIGOS_DE_AVISO.includes(a.codigo)).length;
-  const partes = [
-    semPeso && `${semPeso} ${semPeso === 1 ? 'aluno sem peso' : 'alunos sem peso'}`,
-    instrutoresSemPeso && `${instrutoresSemPeso} ${instrutoresSemPeso === 1 ? 'instrutor sem peso' : 'instrutores sem peso'}`,
-    revisao && `${revisao} ${revisao === 1 ? 'avião para' : 'aviões param'} para a revisão de 50 horas`,
-    atrasos && `${atrasos} ${atrasos === 1 ? 'atraso com conflito' : 'atrasos com conflito'}`,
-    limites && `${limites} ${limites === 1 ? 'instrutor perto' : 'instrutores perto'} do limite da lei`,
-    semPar && `${semPar} ${semPar === 1 ? 'voo sem' : 'voos sem'} o instrutor de Priorizar com`,
-    saiu && `${saiu} ${saiu === 1 ? 'voo com o instrutor escolhido' : 'voos com o instrutor escolhido'} fora do cadastro`,
-    repouso && `${repouso} ${repouso === 1 ? 'instrutor' : 'instrutores'} sem o repouso da lei antes da volta do noturno`,
-    foraDaRegra && `${foraDaRegra} ${foraDaRegra === 1 ? 'agendamento' : 'agendamentos'} fora da regra`,
-    outros && `${outros} ${outros === 1 ? 'outro' : 'outros'}`
-  ].filter(Boolean);
-  return `${avisos.length} ${avisos.length === 1 ? 'aviso' : 'avisos'}: ${partes.join(' · ')}`;
-}
-
-// As caixas do resumo (erros, conflitos, avisos, inativos) abrem recolhidas; a que a pessoa abriu continua aberta quando
-// a escala é redesenhada (a troca de vista, do eixo, de filtro ou uma alteração), até recarregar a página
-const caixasAbertas = new Set();
-export const lembrarCaixa = (nome, aberta) => { if (aberta) caixasAbertas.add(nome); else caixasAbertas.delete(nome); };
-const caixa = (nome, classes, conteudo) => `<details class="caixa ${classes}" data-caixa="${nome}"${caixasAbertas.has(nome) ? ' open' : ''}>${conteudo}</details>`;
-
+// O resumo do dia, no alto da Escala: os números (as missões pedidas, as escaladas, as horas) e o tempo parado. As missões que
+// não entraram, os conflitos, os avisos, os voos com inativos e as habilitações não conferidas ficam no trilho, com os outros
+// avisos da data (js/linha-do-dia.js, avisosDaData: as caixas do resumo saíram em linha-fix-escala-sem-caixas)
 function resumo(out, al, tot) {
-  const erros = al.filter(a => a.t === 'err');
-  const conflitos = al.filter(a => a.t === 'conf');
-  const avisos = al.filter(a => a.t !== 'err' && a.t !== 'conf');
+  const erros = al.filter(a => a.t === 'err').length;
   const horas = sumUniqueOperationalHours(out, statusDe);
-  const item = a => `<li class="al ${a.t}"><b>${esc(a.s)}</b> ${esc(a.m)}</li>`;
-  const nomes = [...new Set(erros.map(a => a.s))].join(', ');
-  let h = `<div class="resumo">
+  return `<div class="resumo">
     <div class="st">
       <div><strong>${tot}</strong> missões pedidas</div>
-      <div><strong>${tot - erros.length}</strong> escaladas</div>
+      <div><strong>${tot - erros}</strong> escaladas</div>
       <div><strong>${fmtH(horas)}</strong> de voo e aula</div>
-    </div>${tempoParado(out)}`;
-  if (erros.length) {
-    h += caixa('erros', 'erros', `<summary>${erros.length === 1 ? '1 missão não entrou' : `${erros.length} missões não entraram`} na escala: ${esc(nomes)}</summary>
-      <ul>${erros.map(item).join('')}</ul>`);
-  }
-  // Voos fixos que ficaram impossíveis (da escala aprovada, agendados ou com o instrutor escolhido na Escala): continuam no
-  // lugar até o operador resolver
-  const conflito = a => `<li class="al ${a.t}"><b>${esc(a.s)}</b> ${esc(a.m)}${a.fKey ? ` <button type="button" class="btn quiet edit-only" data-reparo="${esc(a.fKey)}" title="O que pode voar no lugar deste voo">Sugestões</button>` : ''}</li>`;
-  const n = conflitos.length;
-  const emConflito = S.aprovacao ? `${n} ${n === 1 ? 'voo em conflito' : 'voos em conflito'} na escala aprovada` : `${n} ${n === 1 ? 'voo fixo' : 'voos fixos'} em conflito`;
-  if (n) h += caixa('conflitos', 'conflitos', `<summary>${emConflito}</summary><ul>${conflitos.map(conflito).join('')}</ul>`);
-  if (avisos.length) h += caixa('avisos', 'avisos', `<summary>${resumoDosAvisos(avisos)}</summary><ul>${avisos.map(item).join('')}</ul>`);
-  return h + caixaDosInativos(out) + '</div>';
-}
-
-// Os voos da escala com quem ficou inativo no cadastro (a escala gravada continua mostrando os voos dele até ser refeita):
-// um item por pessoa ou recurso. Com um instrutor ou um recurso, "Refazer a escala" a refaz sem ele; o voo do aluno inativo
-// não muda ao refazer (o pedido dele continua): ele se resolve na Demanda
-function caixaDosInativos(out) {
-  const itens = voosComInativos(S, { out }, { data: DATA, hoje: hojeISO() });
-  if (!itens.length) return '';
-  const n = itens.reduce((total, i) => total + i.voos, 0);
-  const linha = i => `<li class="al warn">${esc(textoDoVooComInativo(i))}${i.de === 'aluno' ? ' <button type="button" class="btn quiet" data-go="dem">Abrir a Demanda</button>' : ''}</li>`;
-  const refazer = itens.some(i => i.de !== 'aluno') ? '<button type="button" class="btn quiet edit-only" data-act="refazer-escala">Refazer a escala</button>' : '';
-  return caixa('inativos', 'avisos inativos', `<summary>${n} ${n === 1 ? 'voo' : 'voos'} com quem está inativo no cadastro</summary><ul>${itens.map(linha).join('')}</ul>${refazer}`);
+    </div>${tempoParado(out)}</div>`;
 }
 
 // Horários recolhidos na Lista (continuam assim quando a escala é refeita, até recarregar a página)
+// (pelo horário de início, em minutos: J, S1)
 const temposRecolhidos = new Set();
-export function alternarTempo(w) {
-  const recolher = !temposRecolhidos.has(w);
-  if (recolher) temposRecolhidos.add(w);
-  else temposRecolhidos.delete(w);
-  document.querySelectorAll(`#out .tabela-escala tbody tr[data-w="${w}"]:not(.win)`).forEach(tr => { tr.hidden = recolher; });
-  const botao = document.querySelector(`#out [data-recolher-tempo="${w}"]`);
+export function alternarTempo(inicio) {
+  const recolher = !temposRecolhidos.has(inicio);
+  if (recolher) temposRecolhidos.add(inicio);
+  else temposRecolhidos.delete(inicio);
+  document.querySelectorAll(`#out .tabela-escala tbody tr[data-inicio="${inicio}"]:not(.win)`).forEach(tr => { tr.hidden = recolher; });
+  const botao = document.querySelector(`#out [data-recolher-inicio="${inicio}"]`);
   if (botao) botao.setAttribute('aria-expanded', String(!recolher));
 }
 
@@ -536,19 +403,20 @@ function tabela(voos, al) {
     if (chave) turmas.set(chave, grupo);
     grupos.push(grupo);
   }
-  const porTempo = {};
-  grupos.forEach(g => { porTempo[g[0].w] = (porTempo[g[0].w] || 0) + 1; });
+  // Os grupos da Lista pelo horário de início de cada voo (J, S1; o w dos tempos de antes fica só nos dados)
+  const porInicio = {};
+  grupos.forEach(g => { porInicio[g[0].a] = (porInicio[g[0].a] || 0) + 1; });
 
   let h = `<div class="tw tabela-escala"><table><thead><tr><th>Horário</th><th>Aluno</th><th>Missão</th><th>Recurso</th><th>Instrutor</th><th>Peso</th><th>Status</th><th class="edit-only" aria-label="Ação"></th></tr></thead><tbody>`;
   let tempo = -1;
   for (const grupo of grupos) {
     const o = grupo[0];
-    const recolhido = temposRecolhidos.has(o.w);
-    if (o.w !== tempo) {
-      tempo = o.w;
-      const n = porTempo[o.w];
+    const recolhido = temposRecolhidos.has(o.a);
+    if (o.a !== tempo) {
+      tempo = o.a;
+      const n = porInicio[o.a];
       // O "+" do horário agenda a partir dele: só o ícone (o nome fica no aria-label), e o texto da linha continua o mesmo
-      h += `<tr class="win" data-w="${o.w}"><td colspan="8"><button type="button" class="win-btn" data-recolher-tempo="${o.w}" aria-expanded="${!recolhido}"><svg class="ico seta" aria-hidden="true"><use href="#i-baixo"/></svg>${WLB(o.w)} <small>${n} ${n === 1 ? 'decolagem ou aula' : 'decolagens e aulas'}</small></button><button type="button" class="win-agendar edit-only" data-act="agendar" data-agendar="w:${o.w}" aria-label="Agendar às ${hm(T[o.w])}" aria-haspopup="dialog"><svg class="ico" aria-hidden="true"><use href="#i-mais"/></svg></button></td></tr>`;
+      h += `<tr class="win" data-inicio="${o.a}"><td colspan="8"><button type="button" class="win-btn" data-recolher-inicio="${o.a}" aria-expanded="${!recolhido}"><svg class="ico seta" aria-hidden="true"><use href="#i-baixo"/></svg>${rotuloDoInicio(o.a)} · <small>${n} ${n === 1 ? 'decolagem ou aula' : 'decolagens e aulas'}</small></button><button type="button" class="win-agendar edit-only" data-act="agendar" data-agendar="h:${o.a}" aria-label="Agendar às ${hm(o.a)}" aria-haspopup="dialog"><svg class="ico" aria-hidden="true"><use href="#i-mais"/></svg></button></td></tr>`;
     }
     const rs = grupo.length > 1 ? ` rowspan="${grupo.length}"` : '';
     const cancelado = voo => {
@@ -559,7 +427,7 @@ function tabela(voos, al) {
     // instrutor escolhido na Escala (as marcas estão nos voos fixos do dia)
     const motivo = esc(motivoDoFixo(o.fKey, { fStatus: S.fStatus, aprovacao: S.aprovacao, voo: o, fixos: S.fixos }));
     const fixo = o.fixo ? ` <svg class="ico fixo" role="img" aria-label="${motivo}" data-dica="voo-fixo" data-dica-termo="${motivo}"><use href="#i-cadeado"/></svg>` : '';
-    const doTempo = ` data-w="${o.w}"${recolhido ? ' hidden' : ''}`;
+    const doTempo = ` data-inicio="${o.a}"${recolhido ? ' hidden' : ''}`;
     h += `<tr${cancelado(o)}${doTempo}>
       <td class="c-hr hr"${rs}>${hm(o.a)}–${hm(o.b)} <small>${duracao(o)}</small>${fixo}${preferencia(o)}${seloForaDaRegra(grupo, foraDaRegra)}${o.conflito ? ' <span class="tag er" data-dica="conflito">conflito</span>' : ''}</td>
       <td class="c-aluno"><b>${esc(o.s)}</b></td>
@@ -567,11 +435,11 @@ function tabela(voos, al) {
       <td class="c-aviao nw"${rs}>${esc(nomeDoRecurso(o.r))}${ehGround(o) ? '' : ` <small>${esc(o.eqType || '')}</small>`}</td>
       <td class="c-instr nw"${rs}>${botaoDoInstrutor(o, `Instrutor de ${grupo.length > 1 ? `${o.mis} (turma)` : o.s}`)}</td>
       <td class="c-peso nw"${rs}>${peso(o)}</td>
-      <td class="c-status">${seletorDeStatus(o)}${resultadoNaEscala(o)}</td>
+      <td class="c-status">${seletorDeStatus(o)}${resultadoNaEscala(o)}${botaoDoCancelado(o)}</td>
       <td class="c-acao edit-only acao">${acao(o)}</td>
     </tr>`;
     for (const aluno of grupo.slice(1)) {
-      h += `<tr class="membro${statusDe(aluno) === 'Cancelado' ? ' st-Cancelado' : ''}"${doTempo}><td class="c-aluno"><b>${esc(aluno.s)}</b></td><td class="c-status">${seletorDeStatus(aluno)}${resultadoNaEscala(aluno)}</td><td class="c-acao edit-only acao">${acao(aluno)}</td></tr>`;
+      h += `<tr class="membro${statusDe(aluno) === 'Cancelado' ? ' st-Cancelado' : ''}"${doTempo}><td class="c-aluno"><b>${esc(aluno.s)}</b></td><td class="c-status">${seletorDeStatus(aluno)}${resultadoNaEscala(aluno)}${botaoDoCancelado(aluno)}</td><td class="c-acao edit-only acao">${acao(aluno)}</td></tr>`;
     }
   }
   return h + '</tbody></table></div>';
@@ -606,7 +474,8 @@ function filtrosDaEscala(out) {
 function linhasLivres({ categoria, daCategoria, recurso, texto }) {
   if (!vistaDoMapa() || recurso || texto) return [];
   if (TL_MODE === 'ins') return categoria ? [] : S.ins.filter(x => x.on && !inativoNaDataAberta(x)).map(x => [x.id, x.nm]);
-  return [...(S.frota || []).filter(f => !inativoNaDataAberta(f) && !(OCULTAR_INDISPONIVEIS && !S.av[f.reg])).map(f => f.reg), GROUND_REG].filter(daCategoria).map(r => [r, nomeDoRecurso(r)]);
+  const sala = OCULTAR_INDISPONIVEIS && !salaDisponivel(S.av) ? [] : [GROUND_REG];
+  return [...(S.frota || []).filter(f => !inativoNaDataAberta(f) && !(OCULTAR_INDISPONIVEIS && !S.av[f.reg])).map(f => f.reg), ...sala].filter(daCategoria).map(r => [r, nomeDoRecurso(r)]);
 }
 
 // A escala é refeita a cada alteração (save em actions.js): aqui ela só é desenhada, na visão escolhida na barra.
@@ -617,12 +486,12 @@ export function rOut() {
     b.setAttribute('aria-pressed', String(b.dataset.tl === TL_MODE));
   });
   $('#out').dataset.vista = TL_MODE === 'lista' || TL_MODE === 'painel' ? TL_MODE : 'mapa';
-  // Inverter o eixo só vale nas vistas do mapa
+  // Inverter o eixo só vale nas vistas do mapa; apertado, as horas estão nas colunas (o padrão são os recursos nas colunas)
   const eixo = $('#btn-eixo');
   if (eixo) {
     eixo.hidden = !vistaDoMapa();
-    eixo.setAttribute('aria-pressed', String(EIXO_INVERTIDO));
-    eixo.classList.toggle('on', EIXO_INVERTIDO);
+    eixo.setAttribute('aria-pressed', String(HORAS_NAS_COLUNAS));
+    eixo.classList.toggle('on', HORAS_NAS_COLUNAS);
   }
   // Ocultar indisponíveis só vale no mapa Por recurso
   const indisponiveis = $('#btn-indisponiveis');
@@ -634,9 +503,10 @@ export function rOut() {
   if (!RES || (!RES.out.length && !RES.al.length)) {
     // Sem voos, nas vistas do mapa, a grade das linhas livres fica embaixo do texto: o "+" e o clique agendam nela
     const grade = renderVisualTimeline([], linhasLivres(filtrosDaEscala([])));
-    trocarConteudo($('#out'), `<p class="h">Nenhum voo nesta data. Marque quem vai voar na aba Demanda: a escala é montada automaticamente.</p>${grade}`);
-    rCompactacao([]);
-    rAprovacao(false);
+    trocarConteudo($('#out'), `<p class="h">Nenhum voo nesta data. Os pedidos aprovados entram com Atualizar a escala, no Processamento: a escala é montada automaticamente.</p>${grade}`);
+    rCompactacao();
+    rSelo();
+    atualizarEditorDoVoo();
     atualizarPainelDeReparo();
     atualizarAgendamento();
     return 0;
@@ -657,14 +527,14 @@ export function rOut() {
     return true;
   });
 
-  rAprovacao(out.length > 0);
-  rCompactacao(out);
+  rSelo();
+  rCompactacao();
   let h = resumo(out, al, tot);
   const livres = linhasLivres(filtros);
-  if (!voos.length) h += `<p class="h">${tot ? 'Nenhum voo na escala com esses filtros.' : 'Nenhuma missão marcada na Demanda.'}</p>${renderVisualTimeline([], livres)}`;
+  if (!voos.length) h += `<p class="h">${tot ? 'Nenhum voo na escala com esses filtros.' : 'Nenhuma missão pedida nesta data: os pedidos aprovados entram com Atualizar a escala, no Processamento.'}</p>${renderVisualTimeline([], livres)}`;
   else h += tabela(voos, al) + renderVisualTimeline(voos, livres) + (TL_MODE === 'painel' ? painelDoDia(voos) : '');
   trocarConteudo($('#out'), h);
-  reancorarPopupDoMapa();
+  atualizarEditorDoVoo();
   atualizarPainelDeReparo();
   // O diálogo do agendamento aberto confere de novo com a escala nova
   atualizarAgendamento();

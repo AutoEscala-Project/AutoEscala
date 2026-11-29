@@ -1,73 +1,129 @@
-// Selos de atenção nas abas: avisos da escala, aviões parados ou perto da revisão de 50 horas e pedidos da agenda
-// que ainda não estão na demanda.
-import { test, expect, abrir, irPara, irParaVista, AMANHA, entrar, botaoDaAba, botaoImportarDaAgenda, caixaVoa, importarDaAgenda, tabelaDoDia } from './fixtures.js';
+// O que pede atenção, na linha (os antigos selos das abas): o estado e o valor de cada cartão e das tarefas dele (os avisos
+// e as missões que não entraram na Escala; os pedidos que aguardam aprovação e os aprovados fora da escala, no Processamento) e o selo do link Recursos
+// (aviões parados ou perto da revisão de 50 horas), que aparece também no botão da Disponibilidade do dia
+import { test, expect, abrir, irPara, AMANHA, entrar, botaoDaTela, avisoDoProcessamento, recomecarPelosPedidos, atualizarAEscala, abrirRecursos, abrirRecurso, linhaDoRecurso, linhasDosRecursos, alternarDisponivel } from './fixtures.js';
+import { razaoDeContraste } from '../helpers/contraste.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 import { instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { estadoSintetico } from '../helpers/estado.js';
 
-const pedido = (id, data = AMANHA) => ({
+const pedido = (id, data = AMANHA, extra = {}) => ({
   id, data, aluno: 1000, aluno_nome: 'Aluno 1000', missao: 'Voo Local', janela: 'manha', horario: null, observacao: null,
-  registrado_por: 'Maria', registrado_em: '2026-11-10T14:00:00.000Z', conta: 'Secretaria de Teste', excecao: false, cancelada_em: null, cancelada_por: null
+  registrado_por: 'Maria', registrado_em: '2026-11-10T14:00:00.000Z', conta: 'Secretaria de Teste', excecao: false, cancelada_em: null, cancelada_por: null, ...extra
 });
+// O pedido aprovado (D2: só o aprovado entra na escala)
+const APROVADO = { aprovada_em: '2026-11-10T14:30:00.000Z', aprovada_por: 'Operador de Teste' };
+const cartao = (page, id) => page.locator(`#linha li.estagio[data-estagio="${id}"]`);
+const tarefa = (page, id) => page.locator(`#linha a.tarefa[data-tarefa="${id}"]`);
+// O selo fica no link Recursos da navegação do topo (linha-fix-polimento-da-tela)
+const seloDeRecursos = page => page.locator('#navegacao a[href="#/rec"] .nav-selo');
+// A etiqueta amarela ao lado da matrícula, na linha do recurso
+const alertaDoRecurso = (page, reg) => linhaDoRecurso(page, reg).locator('.lista-alerta');
 
-test.describe('Selos nas abas', () => {
-  test('Escala: o número de avisos, em âmbar', async ({ page }) => {
+test.describe('O que pede atenção, na linha', () => {
+  test('Escala: um aviso deixa o cartão e a tarefa "conflitos e avisos" em atenção', async ({ page }) => {
     await abrir(page, { estado: cenario({ stu: [aluno(1000, {}, { kg: 0 })] }) });
-    await expect(page.locator('#selo-esc')).toHaveText('1');
-    await expect(page.locator('#selo-esc')).toHaveClass(/\baviso\b/);
+    await expect(cartao(page, 'escala')).toHaveAttribute('data-estado', 'atencao');
+    await expect(tarefa(page, 'conflitos')).toHaveAttribute('data-estado', 'atencao');
+    await expect(tarefa(page, 'conflitos').locator('.tarefa-valor')).toHaveText('1');
+    await expect(cartao(page, 'escala').locator('.estagio-valor')).toHaveText('1 de 1');
   });
 
-  test('Escala: missões que não entraram vêm primeiro, em vermelho; sem nada a avisar, sem selo', async ({ page }) => {
+  test('Escala: a missão que não entrou faz o cartão falhar; sem missões pedidas, ele fica pendente', async ({ page }) => {
     await abrir(page, { estado: cenario({ ins: [instrutor(1, 1)], stu: [aluno(1000, { mis: 'Multimotor', eq: 'PA-34' })] }) });
-    await expect(page.locator('#selo-esc')).toHaveText('1');
-    await expect(page.locator('#selo-esc')).toHaveClass(/\berro\b/);
+    await expect(cartao(page, 'escala')).toHaveAttribute('data-estado', 'falhou');
+    await expect(tarefa(page, 'montada')).toHaveAttribute('data-estado', 'falhou');
+    await expect(tarefa(page, 'montada').locator('.tarefa-valor')).toHaveText('0 de 1');
+    await expect(cartao(page, 'escala').locator('.estagio-titulo .sr')).toHaveText(': 0 de 1 missão na escala, falhou: 0 de 1 escala montada');
 
-    await irPara(page, 'dem');
-    await caixaVoa(page.locator('#dem tr[data-k="d"]')).uncheck();
-    await expect(page.locator('#selo-esc')).toBeHidden();
+    // Sem o voo (sem pedido, ele sai com "Recomeçar pelos pedidos", G2), nenhuma missão pedida: pendente
+    await irPara(page, 'proc');
+    await recomecarPelosPedidos(page);
+    await expect(cartao(page, 'escala')).toHaveAttribute('data-estado', 'pendente');
   });
 
-  // A tabela dos aviões fica na Disponibilidade do dia: o selo diz onde e aparece também no botão dela (quem está no
-  // Cadastro vê onde olhar)
-  test('Recursos: aviões parados ou com menos de 5 h até a revisão de 50 horas, também no botão da Disponibilidade do dia', async ({ page }) => {
+  // A tabela dos aviões fica na Disponibilidade do dia: o selo do link Recursos diz quantos, e aparece também no botão dela
+  // (quem está no Cadastro vê onde olhar)
+  // B: o número da Disponibilidade do dia vai para os pontos das linhas de Recursos (e o trilho)
+  test('Recursos: aviões parados ou com menos de 5 h até a revisão de 50 horas, também no ponto da linha do avião', async ({ page }) => {
     await abrir(page, { estado: cenario({ horas: { 'PR-BTB': 47, 'PR-IGU': 10 } }) });
-    await expect(page.locator('#selo-rec')).toHaveText('1');
-    await expect(page.locator('#selo-rec')).toHaveAttribute('title', '1 avião parado ou perto da revisão de 50 horas (Recursos › Disponibilidade do dia)');
-    await expect(page.locator('#selo-esc')).toBeHidden();
-    await irParaVista(page, 'rec', 'cadastro');
-    const doDia = page.locator('#s-rec [data-vista-rec="dia"] #selo-rec-dia');
-    await expect(doDia).toBeVisible();
-    await expect(doDia).toHaveText('1');
-    await expect(doDia).toHaveClass(/\baviso\b/);
-    await expect(doDia).toHaveAttribute('title', '1 avião parado ou perto da revisão de 50 horas');
+    await expect(seloDeRecursos(page)).toHaveText('1');
+    await expect(seloDeRecursos(page)).toHaveClass(/\batencao\b/);
+    await expect(botaoDaTela(page, 'rec')).toHaveAccessibleName(/^Recursos ?, 1 avião parado ou perto da revisão de 50 horas$/);
+    await expect(tarefa(page, 'recursos')).toHaveAttribute('data-estado', 'atencao');
+    await abrirRecursos(page);
+    const ponto = linhaDoRecurso(page, 'PR-BTB').locator('.lista-ponto.aviso');
+    await expect(ponto).toHaveAttribute('title', 'perto da revisão de 50 horas');
+    await expect(linhaDoRecurso(page, 'PR-IGU').locator('.lista-ponto.aviso, .lista-ponto.erro')).toHaveCount(0);
     // A revisão feita: os dois somem
-    await irParaVista(page, 'rec', 'dia');
-    await tabelaDoDia(page).locator('tr[data-r="PR-BTB"] [data-act="revisao"]').click();
-    await tabelaDoDia(page).locator('tr[data-r="PR-BTB"] [data-act="revisao"]').click();
-    await expect(page.locator('#selo-rec')).toBeHidden();
-    await expect(doDia).toBeHidden();
+    await abrirRecurso(page, 'PR-BTB');
+    await page.locator('#det-rec [data-act="revisao"]').click();
+    await page.locator('#det-rec [data-act="revisao"]').click();
+    await expect(seloDeRecursos(page)).toBeHidden();
+    await expect(ponto).toHaveCount(0);
+    await expect(tarefa(page, 'recursos')).toHaveAttribute('data-estado', 'feito');
   });
 
-  test('Agenda: pedidos da data que ainda não estão na demanda; somem depois de importar', async ({ page, context }) => {
+  // linha-fix-polimento-da-tela (Pedro, 28/11): o aviso do recurso é uma etiqueta amarela com o triângulo ao lado da matrícula,
+  // com o texto curto à vista e o motivo inteiro para o leitor de tela; legível nos dois temas e nas cores forçadas
+  test('Recursos: a etiqueta amarela com o triângulo ao lado da matrícula, com o motivo; legível no tema escuro e nas cores forçadas', async ({ page }) => {
+    await abrir(page, { estado: cenario({ horas: { 'PR-BTB': 47, 'PR-IGU': 10 } }) });
+    await abrirRecursos(page);
+    const perto = alertaDoRecurso(page, 'PR-BTB');
+    await expect(perto).toHaveText(/^Perto da revisão: perto da revisão de 50 horas: termina a data com \d+(,\d+)? h disponíveis$/);
+    await expect(perto.locator('svg use')).toHaveAttribute('href', '#i-aviso');
+    await expect(linhaDoRecurso(page, 'PR-BTB').locator('.lista-botao')).toHaveAccessibleName(/PR-BTB ?Perto da revisão ?: perto da revisão de 50 horas/);
+    await expect(alertaDoRecurso(page, 'PR-IGU')).toHaveCount(0);
+    // Ao lado da matrícula, na mesma linha
+    const [titulo, alerta] = await Promise.all([linhaDoRecurso(page, 'PR-BTB').locator('.lista-titulo').boundingBox(), perto.boundingBox()]);
+    expect(Math.abs((titulo.y + titulo.height / 2) - (alerta.y + alerta.height / 2))).toBeLessThanOrEqual(2);
+    expect(alerta.x).toBeGreaterThan(titulo.x + titulo.width);
+    // O recurso em manutenção nesta data
+    await alternarDisponivel(page, 'PR-IGU', false);
+    await expect(alertaDoRecurso(page, 'PR-IGU')).toHaveText('Manutenção: em manutenção nesta data');
+    // O selo do link Recursos conta as etiquetas (revisão do polimento: dizia 1 com duas etiquetas à vista)
+    await expect(linhasDosRecursos(page).locator('.lista-alerta')).toHaveCount(2);
+    await expect(seloDeRecursos(page)).toHaveText('2');
+    await expect(botaoDaTela(page, 'rec')).toHaveAccessibleName(/^Recursos ?, 1 avião parado ou perto da revisão de 50 horas; 1 recurso em manutenção ou indisponível$/);
+    // O amarelo com o texto escuro, nos dois temas; nas cores forçadas, o contorno
+    for (const tema of ['light', 'dark']) {
+      await page.evaluate(t => { document.documentElement.dataset.theme = t; }, tema);
+      const { fundo, texto } = await perto.evaluate(el => ({ fundo: getComputedStyle(el).backgroundColor, texto: getComputedStyle(el).color }));
+      expect(razaoDeContraste(texto, fundo), tema).toBeGreaterThanOrEqual(4.5);
+      expect(fundo, tema).toBe('rgb(242, 183, 5)');
+    }
+    await page.emulateMedia({ forcedColors: 'active' });
+    expect(await perto.evaluate(el => getComputedStyle(el).borderTopStyle)).toBe('solid');
+  });
+
+  // Pedidos (D2): os que aguardam aprovação pedem atenção a todos; os aprovados fora da escala, a quem opera a escala (G2:
+  // a tarefa leva ao Processamento, onde "Atualizar a escala" os põe)
+  test('Pedidos: os aprovados que ainda não estão na escala pedem atenção; com "Atualizar a escala", a tarefa fica feita', async ({ page, context }) => {
     const servidor = await instalarSupabaseFalso(context, documentosAtuais({ ...estadoSintetico(), stu: [aluno(1000), aluno(1001)] }, AMANHA));
-    servidor.solicitacoes.push(pedido(1), pedido(2, '2026-11-12'));
+    servidor.solicitacoes.push(pedido(1, AMANHA, APROVADO), pedido(2, '2026-11-12', APROVADO));
     await entrar(page, CONTAS.operador);
-    await expect(page.locator('#selo-age')).toHaveText('1');
+    await expect(cartao(page, 'pedidos').locator('.estagio-valor')).toHaveText('1');
+    await expect(tarefa(page, 'fora-da-escala')).toHaveAttribute('data-estado', 'atencao');
+    await expect(tarefa(page, 'fora-da-escala').locator('.tarefa-valor')).toHaveText('1');
+    await expect(tarefa(page, 'fora-da-escala')).toHaveAttribute('href', '#/proc');
+    await expect(tarefa(page, 'aguardando')).toHaveAttribute('data-estado', 'feito');
 
-    await irPara(page, 'dem');
-    await expect(botaoImportarDaAgenda(page)).toHaveText('Importar 1 pedido da agenda');
-    await expect(botaoImportarDaAgenda(page)).not.toHaveClass(/\bsec\b/);
-    await importarDaAgenda(page);
-    await expect(page.locator('#selo-age')).toBeHidden();
-    await expect(botaoImportarDaAgenda(page)).toHaveText('Importar da agenda');
-    await expect(botaoImportarDaAgenda(page)).toHaveClass(/\bsec\b/);
+    await irPara(page, 'proc');
+    await expect(avisoDoProcessamento(page)).toContainText('1 pedido aprovado fora da escala.');
+    await atualizarAEscala(page);
+    await expect(tarefa(page, 'fora-da-escala')).toHaveAttribute('data-estado', 'feito');
+    await expect(tarefa(page, 'fora-da-escala').locator('.tarefa-valor')).toHaveText('0');
+    await expect(avisoDoProcessamento(page)).toBeHidden();
   });
 
-  test('o Gestor não vê o selo da agenda (ele não importa pedidos)', async ({ page, context }) => {
+  test('o Gestor não vê "aprovados fora da escala" (ele não atualiza a escala); o que aguarda aprovação pede atenção a ele também', async ({ page, context }) => {
     const servidor = await instalarSupabaseFalso(context, documentosAtuais({ ...estadoSintetico(), stu: [aluno(1000)] }, AMANHA));
     servidor.solicitacoes.push(pedido(1));
     await entrar(page, CONTAS.gestor);
-    await expect(botaoDaAba(page, 'esc')).toHaveClass(/\bon\b/);
-    await expect(page.locator('#selo-age')).toBeHidden();
+    await expect(botaoDaTela(page, 'esc')).toHaveAttribute('aria-current', 'page');
+    await expect(tarefa(page, 'registrados')).toHaveCount(1);
+    await expect(tarefa(page, 'fora-da-escala')).toHaveCount(0);
+    await expect(tarefa(page, 'aguardando')).toHaveAttribute('data-estado', 'atencao');
+    await expect(cartao(page, 'pedidos')).toHaveAttribute('data-estado', 'atencao');
   });
 });

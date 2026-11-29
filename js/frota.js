@@ -6,8 +6,8 @@
 // Parafuso), cada recurso tem atributos, e uma regra só diz se o recurso serve ao voo (aviaoServe) e o que ele exige do
 // instrutor (exigenciasDoAviao). O motor, a compactação, a divisão das horas, a troca de matrículas e as sugestões usam
 // estas regras, assim como o instrutor tem as habilitações dele (js/habilitacoes.js).
-import { EQ, ACROBAT_REG, MIS, SO_VFR_INICIAL, HABILITACAO_PROPRIA_INICIAL, MATRICULA } from './config.js';
-import { habilitacaoDoAviao, exigenciasDoRecurso, normalizarHabilitacoes } from './habilitacoes.js';
+import { EQ, ACROBAT_REG, MIS, SO_VFR_INICIAL, HABILITACAO_PROPRIA_INICIAL, MATRICULA, GROUND_REG } from './config.js';
+import { habilitacaoDoAviao, exigenciasDoRecurso, normalizarHabilitacoes, habilitacoesDoTipo } from './habilitacoes.js';
 
 // A matrícula e a habilitação própria moram em js/config.js e js/habilitacoes.js; quem as importa daqui continua
 export { MATRICULA, habilitacaoDoAviao };
@@ -84,6 +84,26 @@ export function comAtributo(f, atributo, val) {
   return recurso({ ...f, exige: val ? [...exige, propria] : exige });
 }
 
+// O que o recurso exige do instrutor, todo de uma vez ("Habilitações que o INVA precisa", em Recursos, e a reversão dele,
+// setExigencias): só ids do registro (e habilitações próprias), sem repetir, na ordem dele, nunca a do próprio tipo (o tipo
+// já a exige); a habilitação própria acompanha (recurso()). O que não é lista não muda nada
+export function comExigencias(f, lista) {
+  if (!Array.isArray(lista)) return recurso(f);
+  const doTipo = habilitacoesDoTipo(f.tipo);
+  return recurso({ ...f, exige: normalizarHabilitacoes(lista).filter(h => !doTipo.includes(h)) });
+}
+
+// Uma habilitação posta ou tirada do que o recurso exige (uma caixa de "Exigir também…" e a reversão dela, setExigencias):
+// só ela muda; o resto de exige (a habilitação própria, as outras caixas) fica como está
+export function comExigencia(f, h, exigir) {
+  const exige = exigenciasDoRecurso(f).filter(x => x !== h);
+  return comExigencias(f, exigir ? [...exige, h] : exige);
+}
+
+// Quem pode operar o recurso: os instrutores ativos com a habilitação do tipo e tudo o que o recurso exige
+export const quemOpera = (instrutores, f) => (Array.isArray(instrutores) ? instrutores : [])
+  .filter(i => i && i.inativo !== true && [...habilitacoesDoTipo(f.tipo), ...exigenciasDoAviao(f)].every(h => (i.hab || []).includes(h)));
+
 // Só recursos válidos (matrícula em maiúsculas, sem repetir, e um tipo conhecido); sem lista, a frota inicial
 export function normalizarFrota(frota) {
   if (!Array.isArray(frota)) return FROTA_INICIAL.map(recurso);
@@ -109,3 +129,8 @@ export function novoRecurso(frota, { reg, tipo, ...atributos }) {
   if (recursoDaFrota(frota, matricula)) return { erro: `Já existe um recurso com a matrícula ${matricula}.`, campo: 'reg' };
   return { recurso: recurso({ ...atributos, reg: matricula, tipo }) };
 }
+
+// A Sala Ground disponível nesta data (J, S4): o "Disponível" dela em Recursos, por data, como o dos outros recursos. A
+// chave dela em av só existe depois que alguém a muda; sem a chave, a sala está disponível. Todo leitor passa por aqui, e
+// nunca por um teste de verdade (av[r]), que a daria indisponível em toda data sem a chave
+export const salaDisponivel = av => !av || av[GROUND_REG] !== false;

@@ -1,6 +1,6 @@
 // Acessibilidade: cada botão e cada campo tem um nome para o leitor de tela, e nenhum se chama só "✕" (que o leitor
 // lê como "multiplicação"). Vale para todas as abas, o Histórico e o painel de habilitações.
-import { test, expect, abrir, abrirComExemplo, irPara, entrar, abrirEscala, abrirCaixa, prepararContexto, vigiarErros, REGIOES, abasVisiveis, abrirHistorico, aprovar, botaoAprovar, botaoDiaAnterior, botaoDoHistorico, botaoDoMenuDaConta, percorrerTelas, relativoDaData, rotuloDaData, semNome, alternarVem, botaoDiaSeguinte, campoDaData } from './fixtures.js';
+import { test, expect, abrir, abrirComExemplo, irPara, entrar, abrirEscala, abrirAvisosDaEscala, prepararContexto, vigiarErros, REGIOES, telasVisiveis, abrirHistorico, aprovar, botaoAprovar, botaoDoHistorico, botaoDoMenuDaConta, percorrerTelas, relativoDaData, rotuloDaData, linhaDaData, semNome, alternarVem, botoesDasTelas, botaoDoTrilho, botaoDosAvisos, abrirOTrilho, mostrarAvisos, mudarData, contagemDoDia, diaDoCalendario, trilho, AMANHA, avisosDaData, contagemDosAvisos, editorDoVoo, refazer, abrirAluno, abrirInstrutor, DETALHE_DOS_INSTRUTORES } from './fixtures.js';
 import { instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { comExemplo } from '../helpers/exemplo.js';
 import { estadoSintetico } from '../helpers/estado.js';
@@ -12,19 +12,18 @@ test.describe('Acessibilidade', () => {
     await abrirComExemplo(page);
     // Cada aba com a casca (o topo e as abas); as outras vistas e as tabelas sem nenhum com os filtros, só a tela
     await percorrerTelas(page, async tela => expect(await semNome(page, REGIOES.tela), tela).toEqual([]), {
-      naAba: async aba => expect(await semNome(page, `${REGIOES.casca}, ${REGIOES.tela}`), `aba ${aba}`).toEqual([])
+      naTela: async tela => expect(await semNome(page, `${REGIOES.casca}, ${REGIOES.tela}`), `tela ${tela}`).toEqual([])
     });
     await irPara(page, 'esc');
     for (const vista of ['eq', 'ins', 'painel']) {
       await page.locator(`#s-esc [data-tl="${vista}"]`).click();
       expect(await semNome(page, 'main section.on'), `mapa ${vista}`).toEqual([]);
     }
-    await irPara(page, 'ins');
-    await page.locator('#s-ins [data-vista-ins="cadastro"]').click();
-    expect(await semNome(page, 'main section.on'), 'cadastro de instrutores').toEqual([]);
-    await page.locator('#inst [data-act="editar-habs"]').first().click();
-    expect(await semNome(page, '#painel-instrutor'), 'painel de habilitações').toEqual([]);
-    await page.keyboard.press('Escape');
+    await abrirInstrutor(page, 1);
+    await page.locator('[data-act="editar-faixas"]').click();
+    await page.locator('[data-act="almoco"]').click();
+    expect(await semNome(page, 'main section.on'), 'um instrutor, com Editar faixas').toEqual([]);
+    expect(await semNome(page, DETALHE_DOS_INSTRUTORES), 'o detalhe do instrutor').toEqual([]);
     await abrirHistorico(page);
     expect(await semNome(page, '#historico'), 'histórico').toEqual([]);
   });
@@ -38,9 +37,10 @@ test.describe('O foco do teclado na barra do topo', () => {
       await abrirComExemplo(page);
       await page.evaluate(t => { document.documentElement.dataset.theme = t; }, tema);
       const fundo = await page.locator('header.topo').evaluate(el => getComputedStyle(el).backgroundColor);
-      const controles = page.locator('header.topo :is(button, select):visible:not(:disabled)');
+      // O perfil, o Histórico, o Manual (um link) e o menu da conta (a data fica no trilho: linha-fix-escala-sem-caixas)
+      const controles = page.locator('header.topo :is(button, select, a[href]):visible:not(:disabled)');
       const total = await controles.count();
-      expect(total).toBeGreaterThan(8);
+      expect(total).toBeGreaterThanOrEqual(4);
       const fracos = [];
       for (let i = 0; i < total; i++) {
         const controle = controles.nth(i);
@@ -101,17 +101,13 @@ test.describe('O foco do teclado na barra do topo', () => {
     });
   }
 
-  test('o rótulo da data mostra o foco em todas as paradas do Tab dentro do campo da data', async ({ page }) => {
+  test('o botão que recolhe o calendário mostra o foco do teclado, com o anel de destaque', async ({ page }) => {
     await abrirComExemplo(page);
-    await botaoDiaAnterior(page).focus();
+    await botaoDoTrilho(page).focus();
+    await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');
-    let paradas = 0;
-    while (paradas < 8 && await campoDaData(page).evaluate(el => el === document.activeElement)) {
-      expect(await page.locator('.topo-data-campo').evaluate(el => getComputedStyle(el).outlineStyle), `parada ${paradas + 1}`).toBe('solid');
-      paradas++;
-      await page.keyboard.press('Tab');
-    }
-    expect(paradas).toBeGreaterThan(0);
+    await expect(botaoDoTrilho(page)).toBeFocused();
+    expect(await botaoDoTrilho(page).evaluate(el => getComputedStyle(el).outlineStyle)).toBe('solid');
   });
 });
 
@@ -120,15 +116,15 @@ test.describe('Telas de 320 px', () => {
   test.use({ viewport: { width: 320, height: 700 } });
   test('nenhuma aba rola de lado', async ({ page }) => {
     await abrirComExemplo(page);
-    const abas = await abasVisiveis(page);
-    expect(abas.length).toBeGreaterThan(5);
+    const telas = await telasVisiveis(page);
+    expect(telas.length).toBeGreaterThan(5);
     const largas = [];
     const conferir = async tela => {
       const largura = await page.evaluate(() => document.documentElement.scrollWidth);
       if (largura > 320) largas.push(`${tela}: ${largura}px`);
     };
-    // As abas à vista, as outras vistas e as tabelas sem nenhum com os filtros
-    await percorrerTelas(page, conferir, { abas, naAba: conferir });
+    // As telas à vista, as outras vistas e as tabelas sem nenhum com os filtros
+    await percorrerTelas(page, conferir, { telas, naTela: conferir });
     expect(largas).toEqual([]);
   });
 
@@ -150,11 +146,25 @@ test.describe('Telas de 320 px', () => {
   });
 });
 
+// O alto do trilho: com o ano, o "amanhã" e o número de avisos, o dia da semana vai abreviado; na faixa do calendário
+// recolhido, a data também aparece inteira
+test('na tela grande, na virada do ano, a data aparece inteira com o número de avisos, aberta e na faixa', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-31T12:00:00-03:00'));
+  await abrir(page, { estado: cenario({ ins: [instrutor(1, 1)], stu: [aluno(1000, { mis: 'Multimotor', eq: 'PA-34' })] }) });
+  await expect(contagemDosAvisos(page)).toBeVisible();
+  const rotulo = rotuloDaData(page);
+  expect(await rotulo.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // Aberto, a data fica na linha dela, em cima dos avisos, inteira (linha-fix-polimento-da-tela: sem o alto do trilho)
+  await abrirOTrilho(page);
+  await expect(rotulo).toBeHidden();
+  await expect(linhaDaData(page)).toContainText('2027');
+  expect(await linhaDaData(page).evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 test('na tela grande, o dia da semana aparece por extenso', async ({ page }) => {
   await abrirComExemplo(page);
-  await expect(rotuloDaData(page).locator('.dt-semana')).toBeVisible();
-  await expect(rotuloDaData(page).locator('.dt-semana')).toHaveText('quarta-feira');
-  await expect(rotuloDaData(page).locator('.dt-semana-curta')).toBeHidden();
+  await abrirOTrilho(page);
+  await expect(linhaDaData(page)).toHaveText('Amanhã · quarta-feira · 11 de novembro');
 });
 
 // Entre o celular e a tela grande, a barra do topo não pode sobrepor a data e as ferramentas. No modo compartilhado, as
@@ -162,16 +172,16 @@ test('na tela grande, o dia da semana aparece por extenso', async ({ page }) => 
 test.describe('A barra do topo nas larguras intermediárias', () => {
   for (const [largura, modo] of [[641, 'local'], [700, 'local'], [820, 'local'], [900, 'local'], [1024, 'local'], [1029, 'compartilhado'],
     [1030, 'compartilhado'], [1110, 'local'], [1280, 'local'], [1289, 'compartilhado'], [1290, 'compartilhado']]) {
-    test(`a ${largura} px (modo ${modo}), nada na barra cobre a marca, as setas da data ou as ferramentas`, async ({ page, context }) => {
+    test(`a ${largura} px (modo ${modo}), nada na barra cobre a marca ou as ferramentas`, async ({ page, context }) => {
       await page.setViewportSize({ width: largura, height: 800 });
       if (modo === 'local') await abrirComExemplo(page);
       else {
         await instalarSupabaseFalso(context, documentosAtuais(comExemplo(estadoSintetico()), '2026-11-11'));
         await entrar(page, CONTAS.operador);
       }
-      // O que está no meio de cada um é ele mesmo (nada por cima): a marca, as setas da data e as ferramentas
-      for (const [seletor, alvo] of [['.topo-titulo', page.locator('.topo-titulo')], ['a seta ‹ da data', botaoDiaAnterior(page)],
-        ['a seta › da data', botaoDiaSeguinte(page)], ['o Histórico', botaoDoHistorico(page)], ['#btn-manual', page.locator('#btn-manual')],
+      // O que está no meio de cada um é ele mesmo (nada por cima): a marca e as ferramentas
+      for (const [seletor, alvo] of [['.topo-titulo', page.locator('.topo-titulo')],
+        ['o Histórico', botaoDoHistorico(page)], ['#btn-manual', page.locator('#btn-manual')],
         ['o menu da conta', botaoDoMenuDaConta(page)]]) {
         const noMeio = await alvo.evaluate(el => {
           const r = el.getBoundingClientRect();
@@ -278,13 +288,13 @@ const contrastesFracos = async (itens) => {
 
 // O que a tela mostra pela cor ou pela posição também é dito ao leitor de tela; o teclado chega aonde o mouse chega
 test.describe('O leitor de tela e o teclado', () => {
-  test('a aba aberta (e o Manual), a vista escolhida e o dia da agenda são ditos, não só coloridos', async ({ page }) => {
+  test('a aba aberta (e o Manual), a vista escolhida e a data aberta são ditos, não só coloridos', async ({ page }) => {
     await abrirComExemplo(page);
     const atual = page.locator('[aria-current="page"]');
-    await expect(atual).toHaveAttribute('data-t', 'esc');
-    await irPara(page, 'dem');
+    await expect(atual).toHaveAttribute('href', '#/esc');
+    await irPara(page, 'proc');
     await expect(atual).toHaveCount(1);
-    await expect(atual).toHaveAttribute('data-t', 'dem');
+    await expect(atual).toHaveAttribute('href', '#/proc');
     await page.locator('#btn-manual').click();
     await expect(atual).toHaveCount(1);
     await expect(atual).toHaveId('btn-manual');
@@ -294,40 +304,36 @@ test.describe('O leitor de tela e o teclado', () => {
     await page.locator('#s-esc [data-tl="lista"]').click();
     await expect(page.locator('#s-esc [data-tl][aria-pressed="true"]')).toHaveAttribute('data-tl', 'lista');
     await expect(page.locator('#s-esc [data-tl][aria-pressed="false"]')).toHaveCount(3);
-    await irPara(page, 'ins');
-    await page.locator('[data-vista-ins="cadastro"]').click();
-    await expect(page.locator('[data-vista-ins][aria-pressed="true"]')).toHaveAttribute('data-vista-ins', 'cadastro');
     // Cursos é uma aba, não uma vista de Alunos: a aba aberta é a atual
     await irPara(page, 'cur');
     await expect(atual).toHaveCount(1);
-    await expect(atual).toHaveAttribute('data-t', 'cur');
-    // O dia escolhido no calendário da agenda, e o que passa a ser escolhido
-    await irPara(page, 'age');
-    const escolhido = page.locator('#agenda-cal [aria-current="date"]');
-    await expect(escolhido).toHaveCount(1);
-    await expect(escolhido).toHaveClass(/\bsel\b/);
-    const outro = page.locator('#agenda-cal [data-cal="dia"]:not(.sel):not(.fora)').first();
-    const dia = await outro.getAttribute('data-dia');
-    await outro.click();
-    await expect(escolhido).toHaveAttribute('data-dia', dia);
+    await expect(atual).toHaveAttribute('href', '#/cur');
+    // A data aberta no calendário, e a que passa a ser aberta
+    const aberta = page.locator('#cal [aria-current="date"]');
+    await expect(aberta).toHaveCount(1);
+    await expect(aberta).toHaveAttribute('data-dia', AMANHA);
+    await mudarData(page, '2026-11-12');
+    await expect(aberta).toHaveCount(1);
+    await expect(aberta).toHaveAttribute('data-dia', '2026-11-12');
   });
 
   test('o pedido de confirmação é dito na região de status (o nome trocado do botão nem sempre é lido)', async ({ page }) => {
     await abrirComExemplo(page);
-    await abrirEscala(page);
+    await irPara(page, 'apr');
     const anuncio = page.locator('#anuncio');
     await expect(anuncio).toHaveAttribute('role', 'status');
     await expect(anuncio).toBeEmpty();
-    // Um botão com texto e um ✕ com nome próprio (o do aluno): o anúncio é o nome do botão armado
+    // Um botão com texto e um com nome próprio ("Excluir aluno…", com o nome do aluno): o anúncio é o nome do botão armado
     const aprovar = botaoAprovar(page);
     await aprovar.click();
     await expect(anuncio).toHaveText('Confirmar aprovação. Para confirmar, acione o botão de novo.');
     await irPara(page, 'alu');
-    const x = page.locator('#alu [data-act="dels"]').first();
+    await abrirAluno(page, 1000);
+    const x = page.locator('#det-alu-excluir');
     const nome = await x.getAttribute('aria-label');
     await x.click();
     await expect(x).toHaveClass(/\barm\b/);
-    await expect(anuncio).toHaveText(`Confirmar: ${nome}. Para confirmar, acione o botão de novo.`);
+    await expect(anuncio).toHaveText(`Confirmar exclusão: ${nome}. Para confirmar, acione o botão de novo.`);
   });
 
   test('o menu da conta: as setas, Home e End andam pelos itens; o Tab que sai do menu o fecha', async ({ page, context }) => {
@@ -413,17 +419,17 @@ test.describe('O leitor de tela e o teclado', () => {
     await expect(botaoDoHistorico(page)).toBeFocused();
   });
 
-  test('o Esc fecha só a camada de cima: com o Histórico aberto, o primeiro fecha o popup do mapa, o segundo, a gaveta', async ({ page }) => {
+  test('o Esc fecha só a camada de cima: com o Histórico aberto, o primeiro fecha o editor do voo, o segundo, a gaveta', async ({ page }) => {
     await abrirComExemplo(page);
     await abrirEscala(page);
     await page.locator('#s-esc [data-tl="eq"]').click();
     await abrirHistorico(page);
     await expect(page.locator('#historico')).toBeVisible();
-    // O popup abre pelo teclado (dependendo da largura, a gaveta cobre a barra), com o foco nele
+    // O editor abre pelo teclado (dependendo da largura, a gaveta cobre a barra), com o foco nele
     const barra = page.locator('#out .tl-bar').first();
     await barra.focus();
     await page.keyboard.press('Enter');
-    const popup = page.locator('#tl-pop');
+    const popup = editorDoVoo(page);
     await expect(popup).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(popup).toBeHidden();
@@ -443,8 +449,7 @@ test.describe('O leitor de tela e o teclado', () => {
     await irPara(page, 'ins');
     await alternarVem(page, doVoo.endsWith('01') ? 1 : 2, false);
     await abrirEscala(page);
-    await abrirCaixa(page, 'conflitos');
-    const botao = page.locator('#out details.conflitos [data-reparo]');
+    const botao = (await abrirAvisosDaEscala(page, 'conflitos')).locator('[data-reparo]');
     await botao.click();
     await expect(page.locator('#painel-reparo')).toBeVisible();
     return botao;
@@ -482,7 +487,7 @@ test.describe('O leitor de tela e o teclado', () => {
 
   // Qualquer diálogo é a camada de cima, não só o do status: o da sessão expirada aparece sozinho, na gravação, e o Esc
   // não o fecha. A gravação com a sessão expirada responde 401 de propósito
-  test('o Esc fecha só a camada de cima: com o diálogo da sessão aberto sobre o popup do mapa, nem o Esc nem um clique no diálogo fecham o popup', async ({ browser }) => {
+  test('o Esc fecha só a camada de cima: com o diálogo da sessão aberto sobre a Escala, o Esc não o fecha, e o status mudado fica', async ({ browser }) => {
     const context = await browser.newContext({ baseURL: test.info().project.use.baseURL, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
     await prepararContexto(context);
     const servidor = await instalarSupabaseFalso(context, documentosAtuais(comExemplo(estadoSintetico()), '2026-11-11'));
@@ -490,24 +495,19 @@ test.describe('O leitor de tela e o teclado', () => {
     const erros = vigiarErros(page, { statusEsperados: [401] });
     await entrar(page, CONTAS.operador);
     await abrirEscala(page);
-    await page.locator('#s-esc [data-tl="eq"]').click();
-    await page.locator('#out .tl-bar').first().click();
-    const popup = page.locator('#tl-pop');
-    await expect(popup).toBeVisible();
     servidor.expirarSessoes();
-    await popup.locator('select[data-f="fstatus"]').selectOption('Em Voo');
+    const status = page.locator('#out select[data-f="fstatus"]').first();
+    await status.selectOption('Em Voo');
+    await refazer(page);
     const sessao = page.locator('#dlg-sessao');
     await expect(sessao).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(sessao).toBeVisible();
-    await expect(popup).toBeVisible();
     await page.locator('#sessao-senha').click();
-    await expect(popup).toBeVisible();
     await page.locator('#sessao-senha').fill(CONTAS.operador.senha);
     await page.locator('#sessao-entrar').click();
     await expect(sessao).toBeHidden();
-    await expect(popup).toBeVisible();
-    await expect(popup.locator('select[data-f="fstatus"]')).toHaveValue('Em Voo');
+    await expect(status).toHaveValue('Em Voo');
     expect(erros).toEqual([]);
     await context.close();
   });
@@ -537,7 +537,7 @@ test.describe('O leitor de tela e o teclado', () => {
   });
 
   for (const [tema, nome] of [['light', 'claro'], ['dark', 'escuro']]) {
-    test(`os textos sobre cor (os status, o ✕ armado, o botão do popup, o selo da aprovação) contrastam, no tema ${nome}`, async ({ page }) => {
+    test(`os textos sobre cor (os status, o ✕ armado, os avisos do editor do voo, o selo da aprovação) contrastam, no tema ${nome}`, async ({ page }) => {
       await abrirComExemplo(page);
       await page.evaluate(t => { document.documentElement.dataset.theme = t; }, tema);
       await abrirEscala(page);
@@ -545,28 +545,104 @@ test.describe('O leitor de tela e o teclado', () => {
       const conferir = async (rotulo, locator) => fracos.push(...await contrastesFracos([[rotulo, locator]]));
       const status = page.locator('#out select[data-f="fstatus"]');
       await status.nth(0).selectOption('Em Voo');
+      await refazer(page);
       await status.nth(1).selectOption('Pousou');
+      await refazer(page);
       await conferir('Em Voo', page.locator('#out .st-sel.st-EmVoo').first());
       await conferir('Pousou', page.locator('#out .st-sel.st-Pousou').first());
-      await page.locator('#s-esc [data-tl="eq"]').click();
-      await page.locator('#out .tl-bar').first().click();
-      await conferir('botão do popup', page.locator('#tl-pop .tl-pop-btn'));
+      // O editor do voo: o aviso de conflito (o horário de outro voo, no avião dele)
+      const linhas = page.locator('#out tbody tr:not(.win):not(.membro)', { has: page.locator('.c-aviao small') });
+      const [hora, recurso] = await linhas.nth(0).evaluate(tr => [tr.querySelector('.c-hr').textContent.trim().slice(0, 5), tr.querySelector('.c-aviao').firstChild.textContent.trim()]);
+      await linhas.nth(1).locator('[data-act="editar-voo"]').click();
+      await page.locator('#voo-recurso').selectOption(recurso);
+      await page.locator('#voo-horario').selectOption({ label: hora });
+      await expect(page.locator('#voo-avisos li.conflito').first()).toBeVisible();
+      await conferir('aviso do editor', page.locator('#voo-avisos li.conflito').first());
       await page.keyboard.press('Escape');
+      await page.locator('#s-esc [data-tl="lista"]').click();
       await aprovar(page);
       await conferir('selo da aprovação', page.locator('#selo-aprovada'));
       await irPara(page, 'alu');
-      const x = page.locator('#alu [data-act="dels"]').first();
+      await abrirAluno(page, 1000);
+      const x = page.locator('#det-alu-excluir');
       await x.click();
       await expect(x).toHaveClass(/\barm\b/);
-      await conferir('✕ armado', x);
+      await conferir('"Excluir aluno…" armado', x);
       expect(fracos).toEqual([]);
     });
 
-    test(`o selo vermelho da aba (missões que não entraram na escala) contrasta, no tema ${nome}`, async ({ page }) => {
+    // Os tokens da casca (F1a): o símbolo sobre o disco de cada estado, o disco e o anel sobre o cartão, a linha selecionada
+    // e os avatares (F2), com as cores como o navegador as resolve no tema: todos com 4,5:1
+    test(`os tokens dos estados, da seleção e dos avatares contrastam, no tema ${nome}`, async ({ page }) => {
+      await abrir(page);
+      await page.evaluate(t => { document.documentElement.dataset.theme = t; }, tema);
+      const pares = [
+        ['--okT', '--ok', 4.5], ['--waT', '--wa', 4.5], ['--erT', '--er', 4.5], ['--anT', '--an', 4.5],
+        ['--ok', '--pn', 4.5], ['--wa', '--pn', 4.5], ['--er', '--pn', 4.5], ['--an', '--pn', 4.5], ['--pe', '--pn', 4.5],
+        ['--ink', '--sel', 4.5], ['--mu', '--sel', 4.5],
+        ['--avT', '--av1', 4.5], ['--avT', '--av2', 4.5], ['--avT', '--av3', 4.5], ['--avT', '--av4', 4.5], ['--avT', '--av5', 4.5]
+      ];
+      const cores = await page.evaluate(nomes => {
+        const el = document.createElement('span');
+        document.body.append(el);
+        const cor = nome => { el.style.color = `var(${nome})`; return getComputedStyle(el).color; };
+        const lidas = Object.fromEntries(nomes.map(n => [n, cor(n)]));
+        el.remove();
+        return lidas;
+      }, [...new Set(pares.flat().filter(x => typeof x === 'string'))]);
+      const fracos = pares.filter(([a, b, minimo]) => razaoDeContraste(cores[a], cores[b]) < minimo)
+        .map(([a, b]) => `${a} sobre ${b}: ${razaoDeContraste(cores[a], cores[b]).toFixed(2)}`);
+      expect(fracos).toEqual([]);
+    });
+
+    // O disco "falhou" do cartão da Escala (missões que não entraram): o símbolo contrasta com o disco, e o anel do foco dos
+    // links da linha, com a página
+    test(`o disco de "falhou" na linha contrasta, e o anel do foco dos links da linha também, no tema ${nome}`, async ({ page }) => {
       await abrir(page, { estado: cenario({ ins: [instrutor(1, 1)], stu: [aluno(1000, { mis: 'Multimotor', eq: 'PA-34' })] }) });
       await page.evaluate(t => { document.documentElement.dataset.theme = t; }, tema);
-      await expect(page.locator('#selo-esc')).toHaveClass(/\berro\b/);
-      expect(await contrastesFracos([['selo da aba', page.locator('#selo-esc')]])).toEqual([]);
+      const disco = page.locator('#linha li.estagio[data-estagio="escala"] .estagio-titulo .estado');
+      await expect(disco).toHaveAttribute('data-estado', 'falhou');
+      expect(await contrastesFracos([['disco falhou', disco]])).toEqual([]);
+      const fundo = await page.locator('body').evaluate(el => getComputedStyle(el).backgroundColor);
+      const fracos = [];
+      // (o da navegação do topo, sobre a barra azul dela: o anel branco)
+      for (const link of await botoesDasTelas(page, { visiveis: true }).all()) {
+        await link.focus();
+        const [anel, fundoDoTopo] = await link.evaluate(el => [getComputedStyle(el).outlineColor, el.closest('header') ? getComputedStyle(el.closest('header')).backgroundColor : null]);
+        if (razaoDeContraste(anel, fundoDoTopo || fundo) < 3) fracos.push(await link.getAttribute('href'));
+      }
+      expect(fracos).toEqual([]);
+    });
+
+    // O trilho (F1b): os dias (o número sobre o círculo de hoje, os discretos, o número de pedidos) e a linha da data; e o
+    // anel do foco dos controles dele, com o fundo do painel
+    test(`os textos do trilho contrastam, e o anel do foco dele também, no tema ${nome}`, async ({ page, context }) => {
+      const servidor = await instalarSupabaseFalso(context, documentosAtuais(comExemplo(estadoSintetico()), AMANHA));
+      for (const [id, data] of [[1, '2026-11-10'], [2, '2026-11-13'], [3, AMANHA]]) {
+        servidor.solicitacoes.push({ id, data, aluno: 1000, aluno_nome: 'Aluno 1000', missao: 'Voo Local', janela: 'horario', horario: '08:20', horas: 1, observacao: null,
+          registrado_por: 'Maria', registrado_em: '2026-11-10T14:00:00.000Z', conta: 'Secretaria de Teste', excecao: false, cancelada_em: null, cancelada_por: null });
+      }
+      await entrar(page, CONTAS.operador);
+      await page.evaluate(t => { document.documentElement.dataset.theme = t; }, tema);
+      await mostrarAvisos(page);
+      await expect(contagemDoDia(page, '2026-11-13')).toBeVisible();
+      expect(await contrastesFracos([
+        ['o mês', page.locator('#cal-mes')], ['o dia da semana', page.locator('#cal th').first()], ['um dia', diaDoCalendario(page, '2026-11-12')],
+        ['a data aberta', diaDoCalendario(page, AMANHA)], ['hoje', diaDoCalendario(page, '2026-11-10')], ['um domingo', diaDoCalendario(page, '2026-11-15')],
+        ['um dia de outro mês', diaDoCalendario(page, '2026-12-01')], ['os pedidos de um dia', contagemDoDia(page, '2026-11-13')],
+        ['os pedidos de hoje', contagemDoDia(page, '2026-11-10')], ['a linha da data', page.locator('#trilho-data')],
+        ['o título de um aviso', avisosDaData(page).first().locator('.aviso-titulo')], ['o número de avisos', contagemDosAvisos(page)],
+        ['a data aberta no alto', rotuloDaData(page)], ['o "amanhã"', relativoDaData(page)], ['o botão dos avisos', botaoDosAvisos(page)]
+      ])).toEqual([]);
+      const fundo = await trilho(page).evaluate(el => getComputedStyle(el).backgroundColor);
+      const fracos = [];
+      for (const controle of await trilho(page).locator('button:visible, a:visible').all()) {
+        await controle.focus();
+        await page.keyboard.press('Shift');
+        const { cor, estilo, quem } = await controle.evaluate(el => ({ cor: getComputedStyle(el).outlineColor, estilo: getComputedStyle(el).outlineStyle, quem: el.id || el.dataset.dia }));
+        if (estilo === 'none' || razaoDeContraste(cor, fundo) < 3) fracos.push(`${quem}: ${estilo} ${razaoDeContraste(cor, fundo).toFixed(2)}:1`);
+      }
+      expect(fracos).toEqual([]);
     });
   }
 
@@ -586,8 +662,12 @@ test.describe('O leitor de tela e o teclado', () => {
   test('os anúncios: a data do topo ao mudar, quantos voos ficaram com os filtros e o diálogo do status descrito pelo voo', async ({ page }) => {
     await abrirComExemplo(page);
     await abrirEscala(page);
-    await expect(rotuloDaData(page)).toHaveAttribute('aria-live', 'polite');
-    await expect(page.locator('.topo-data-campo svg.ico')).toHaveAttribute('aria-hidden', 'true');
+    // A data nova é anunciada (o nome dela, no alto do trilho, não é uma região viva: seria lido duas vezes)
+    await expect(rotuloDaData(page)).not.toHaveAttribute('aria-live');
+    await expect(botaoDoTrilho(page).locator('svg.ico').first()).toHaveAttribute('aria-hidden', 'true');
+    await mudarData(page, '2026-11-12');
+    await expect(page.locator('#anuncio')).toHaveText('Data aberta: quinta-feira, 12/11');
+    await mudarData(page, '2026-11-11');
     // O filtro muda a lista sem tirar o foco dele: o resultado vai para a região de status
     const busca = page.locator('#flt-esc-q');
     await busca.fill('zzzz');
@@ -603,5 +683,63 @@ test.describe('O leitor de tela e o teclado', () => {
     await expect(page.locator('#dlg-status')).toHaveAccessibleDescription(await page.locator('#dlg-status-voo').textContent());
     await expect(page.locator('#dlg-status-voo')).not.toBeEmpty();
     await page.locator('#dlg-status').getByRole('button', { name: 'Voltar' }).click();
+  });
+});
+
+// O Esc fecha só a camada de cima (vieram de gavetas-de-cadastro.spec.js, que saiu com as duas gavetas de Instrutores no
+// C): o diálogo do agendamento sobre o Histórico, e o filtro das habilitações de INVAs sobre o Histórico
+test.describe('O Esc e as camadas', () => {
+  // O diálogo do agendamento: o nome, a descrição (o contexto), o foco no aluno, os nomes dos campos e o alerta vazio, que
+  // fica na árvore de acessibilidade (escondido sem display: none) para ser anunciado. Ele é a camada de cima: com o
+  // Histórico aberto embaixo, o Esc fecha só ele, e o seguinte, o Histórico. Nada é gravado
+  test('o diálogo do agendamento: nome, descrição, foco e campos com nome; o Esc fecha só ele, com o Histórico aberto embaixo', async ({ page }) => {
+    await abrirComExemplo(page);
+    await abrirEscala(page);
+    await abrirHistorico(page);
+    // O Histórico pode cobrir o botão: pelo teclado
+    await page.locator('#btn-agendar').focus();
+    await page.keyboard.press('Enter');
+    const dialogo = page.locator('#dlg-agendar');
+    await expect(dialogo).toBeVisible();
+    await expect(dialogo).toHaveAccessibleName('Agendar voo');
+    await expect(page.locator('#agd-contexto')).not.toBeEmpty();
+    await expect(dialogo).toHaveAccessibleDescription(await page.locator('#agd-contexto').textContent());
+    await expect(page.locator('#agd-aluno')).toBeFocused();
+    await expect(page.locator('#agd-aluno')).toHaveAccessibleName('Aluno');
+    await expect(page.locator('#agd-erro')).toHaveAttribute('role', 'alert');
+    expect(await page.locator('#agd-erro').evaluate(el => getComputedStyle(el).display)).not.toBe('none');
+    await page.locator('#agd-aluno').selectOption({ index: 1 });
+    await expect(page.locator('#agd-previa ul')).toContainText('Entra:');
+    expect(await semNome(page, '#dlg-agendar')).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(dialogo).toBeHidden();
+    await expect(page.locator('#historico')).toBeVisible();
+    await expect(page.locator('#btn-agendar')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#historico')).toBeHidden();
+    await expect(page.locator('#log-cnt')).toHaveText('0');
+  });
+
+  // O filtro das habilitações (INVAs) é um painel da própria página: o Esc com o foco nele fecha só ele (ouvido na
+  // captura, ele para ali), e o Histórico continua aberto; o próximo fecha o Histórico. As marcas ficam
+  test('o Esc com o filtro das habilitações aberto sobre o Histórico fecha só o filtro; o seguinte, o Histórico', async ({ page }) => {
+    await abrir(page, { estado: cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000)] }) });
+    await irPara(page, 'ins');
+    await abrirHistorico(page);
+    const botao = page.locator('#flt-ins-hab'), painel = page.locator('#flt-ins-hab-painel');
+    await botao.focus();
+    await page.keyboard.press('Enter');
+    await expect(painel).toBeVisible();
+    const noturno = painel.locator('input[data-valor="noturno"]');
+    await noturno.focus();
+    await page.keyboard.press('Space');
+    await expect(noturno).toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect(painel).toBeHidden();
+    await expect(botao).toBeFocused();
+    await expect(page.locator('#historico')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#historico')).toBeHidden();
+    await expect(botao).toHaveText('Habilitações: Noturno');
   });
 });

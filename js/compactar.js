@@ -15,11 +15,14 @@ import { livre, cabeNoSaldo, folgaAte, problemasDoInstrutor } from './viabilidad
 import { combustivelDoVoo } from './combustivel.js';
 import { normalizarLimites } from './limites.js';
 import { HORARIOS_INICIAIS, horariosDaMissao, periodoDoMinuto, minutoDaPreferencia, fimDasMissoesDoDia } from './horarios.js';
+import { categoriaDoTipo } from './categorias.js';
+import { fechamentosDoEstado, horarioAberto } from './fechamentos.js';
 import { disponibilidadeDoAluno, doesGroundGateFlight } from './rules.js';
+import { inicioPermitido } from './limitacoes.js';
 import { INTERVALO_DO_HANGAR } from './metricas.js';
 import { normalizarCriterios } from './criterios.js';
 import { intervaloEfetivo } from './status.js';
-import { statusDoVoo, unidadeDoVoo, umPorUnidade, pedidosDosVoos, ocupacaoDoVoo, compromissoDoVoo } from './voo.js';
+import { statusDoVoo, unidadeDoVoo, umPorUnidade, pedidosDosVoos, ocupacaoDoVoo, compromissoDoVoo, exigeDosVoos } from './voo.js';
 import { soma, agrupar, menorPrimeiro, paradasEntre } from './util.js';
 
 // Um voo que muda de instrutor junto com o horário vai para quem já voa até esta distância (minutos) dele
@@ -72,7 +75,9 @@ export function custoDaEscala(out, estado) {
 
 // A busca. Muda os voos de out no lugar (horário, período, instrutor, peso, combustível, avião e a etiqueta da
 // preferência) e devolve quantos movimentos fez
-export function compactar(out, state, { saldo = () => Infinity, posicao = () => 0, limites: limitesDados, historico = () => null, limitesDaBusca = LIMITES_DA_COMPACTACAO } = {}) {
+// almoco: o almoço dos INVAs do motor (#104, js/viabilidade.js): nenhum movimento leva a última hora livre de 11:00 a 14:00
+// de um INVA da guarda (sem ele, a busca fecharia esse buraco como os outros)
+export function compactar(out, state, { saldo = () => Infinity, posicao = () => 0, limites: limitesDados, historico = () => null, limitesDaBusca = LIMITES_DA_COMPACTACAO, almoco = null } = {}) {
   const limites = limitesDados || normalizarLimites(state.limites);
   const { buracos, horarios: regra } = normalizarCriterios(state.criterios);
   const pesos = PESOS_DA_COMPACTACAO[buracos], pesosDaPreferencia = PESOS_DA_COMPACTACAO.preferencia;
@@ -98,18 +103,22 @@ export function compactar(out, state, { saldo = () => Infinity, posicao = () => 
     };
   });
 
-  // Os horários de cada voo: os da categoria, no período aberto, até o fim da missão do aluno (a regra do motor,
+  // Os horários de cada voo: os da categoria, abertos nesta data, até o fim da missão do aluno (a regra do motor,
   // fimDasMissoesDoDia: com um Noturno na demanda do dia, as outras missões até as 17:30), na disponibilidade do aluno
   // (ou só a 1ª e a 2ª preferência) e depois do Ground que libera o voo
   const fimDoAluno = fimDasMissoesDoDia(state.stu);
+  // Os horários fechados da data (js/fechamentos.js), pela categoria do recurso de cada unidade
+  const fechamentos = fechamentosDoEstado(state);
   for (const u of unidades.filter(x => x.mudaHorario)) {
     const pedido = pedidoDe(u.voos[0]) || {};
     const permitidas = disponibilidadeDoAluno(pedido.jan);
     const preferidos = [minutoDaPreferencia(pedido.p1), minutoDaPreferencia(pedido.p2)];
     const depoisDoGround = Math.max(0, ...unidades.filter(g => g.isGround && g.alunos.includes(u.alunos[0]) && doesGroundGateFlight(g.mis, { mis: u.mis, eq: u.tipo })).map(g => g.b));
     const fim = Math.min(...u.alunos.map(s => fimDoAluno(s, u.mis, u.tipo)));
-    u.inicios = horariosDaMissao(horarios, u.mis, u.tipo).filter(m => state.win[periodoDoMinuto(m)] && m + u.dur <= fim && m >= depoisDoGround
-      && (!permitidas || permitidas(m)) && (regra !== 'preferencias' || preferidos.includes(m)));
+    // As limitações do aluno (L): só os inícios dos horários dele (a regra do motor, js/limitacoes.js)
+    const limitacoes = u.alunos.map(s => (alunos.get(s) || {}).limitacoes);
+    u.inicios = horariosDaMissao(horarios, u.mis, u.tipo).filter(m => horarioAberto(fechamentos, m, categoriaDoTipo(u.tipo)) && m + u.dur <= fim && m >= depoisDoGround
+      && (!permitidas || permitidas(m)) && limitacoes.every(l => inicioPermitido(l, m)) && (regra !== 'preferencias' || preferidos.includes(m)));
     if (!u.inicios.length) u.mudaHorario = false;
   }
 
@@ -136,8 +145,10 @@ export function compactar(out, state, { saldo = () => Infinity, posicao = () => 
   const custoAtualDoAviao = r => (custosDosAvioes.has(r) ? custosDosAvioes.get(r)
     : custosDosAvioes.set(r, custoDoAviao(intervalosDe(doRecurso.get(r), []), pesos)).get(r));
 
-  // Os requisitos do voo da unidade (a missão, o tipo e o curso do aluno: o voo IFR só no avião homologado IFR)
+  // Os requisitos do voo da unidade (a missão, o tipo e o curso do aluno: o voo IFR só no avião homologado IFR) e o que a
+  // missão do curso dos pedidos dela exige do INVA
   const vooDa = u => ({ mis: u.mis, eq: u.tipo, curso: (alunos.get(u.alunos[0]) || {}).curso });
+  const exigeDa = exigeDosVoos(state.stu);
   // O recurso serve: disponível, livre (sem as unidades que saem) e, se for outro, com saldo até a revisão de 50 horas
   const horasNoRecurso = (r, sem) => { let t = 0; for (const u of doRecurso.get(r) || []) if (!sem.includes(u)) t += u.h; return t; };
   const recursoServe = (u, r, a, b, sem) => Boolean(state.av[r]) && livre(intervalosDe(doRecurso.get(r), sem), a, b)
@@ -194,10 +205,10 @@ export function compactar(out, state, { saldo = () => Infinity, posicao = () => 
         // Com o curso do aluno e o avião do voo: o avião com habilitação própria exige a dele do instrutor (novo ou não)
         const problemas = problemasDoInstrutor(x, {
           mis: u.mis, tipo: u.tipo, a, b, alunos: mudouInstrutor ? u.voos.map(o => alunos.get(o.stuId)) : [], stuKg: v.stuKg,
-          curso: vooDa(u).curso, recurso: u.isGround ? null : recursoDaFrota(frota, m.r)
+          curso: vooDa(u).curso, recurso: u.isGround ? null : recursoDaFrota(frota, m.r), exige: exigeDa(u.voos)
         }, {
           compromissos, historico: x ? historico(x.id) : null, limites,
-          peso: mudouInstrutor ? { reducaoMaxima: v.comb ? v.comb.reduzirGal : 0, exigirPesoDoInstrutor: true } : null
+          peso: mudouInstrutor ? { reducaoMaxima: v.comb ? v.comb.reduzirGal : 0, exigirPesoDoInstrutor: true } : null, almoco
         });
         if (problemas.length) return false;
       }

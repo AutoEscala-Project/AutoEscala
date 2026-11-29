@@ -152,10 +152,38 @@ export function quebraLinhas(arquivos, estilo) {
   return /<alignment\b[^>]*\bwrapText="1"/.test(listaDe(texto(arquivos, 'xl/styles.xml'), 'cellXfs', 'xf')[estilo]);
 }
 
+// As linhas, as células (a coluna e o estilo) e as mesclagens do modelo, e o que elas viram com as linhas inseridas: cada
+// inserção { antesDe, copiar, n }, em linhas do modelo, empurra n linhas para baixo tudo o que está de antesDe em diante
+// (as células e as mesclagens que começam ali; a que começa antes e termina ali estica) e põe no lugar n cópias da linha
+// copiar, com os mesmos estilos e sem nada escrito, e as mesclagens de uma linha só dela
+function estruturaDaFolha(folha, inseridas = []) {
+  let linhas = [...folha.matchAll(/<row r="(\d+)"([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)].map(([, r, atributos, corpo = '']) => ({
+    r: +r, atributos,
+    celulas: [...corpo.matchAll(/<c r="([A-Z]+)\d+"([^>]*?)(?:\/>|>[\s\S]*?<\/c>)/g)].map(([, col, a]) => ({ col, s: +((/\ss="(\d+)"/.exec(a) || [])[1] || 0) }))
+  }));
+  let mesclagens = [...folha.matchAll(/<mergeCell ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"\/>/g)].map(([, c1, l1, c2, l2]) => ({ c1, l1: +l1, c2, l2: +l2 }));
+  const [, colunaFinal, linhaFinal] = /<dimension ref="A1:([A-Z]+)(\d+)"\/>/.exec(folha) || [];
+  let ultima = +linhaFinal;
+  for (const { antesDe, copiar, n } of [...inseridas].sort((a, b) => b.antesDe - a.antesDe)) {
+    const copiada = linhas.find(l => l.r === copiar);
+    if (!copiada || !(copiar < antesDe)) throw new Error(`inserção inválida: ${JSON.stringify({ antesDe, copiar, n })}`);
+    const copias = Array.from({ length: n }, (_, i) => ({ ...copiada, r: antesDe + i }));
+    linhas = linhas.flatMap(l => (l.r < antesDe ? [l] : l.r === antesDe ? [...copias, { ...l, r: l.r + n }] : [{ ...l, r: l.r + n }]));
+    const deUmaLinha = mesclagens.filter(m => m.l1 === copiar && m.l2 === copiar);
+    mesclagens = [
+      ...mesclagens.map(m => (m.l1 >= antesDe ? { ...m, l1: m.l1 + n, l2: m.l2 + n } : m.l2 >= antesDe ? { ...m, l2: m.l2 + n } : m)),
+      ...copias.flatMap(c => deUmaLinha.map(m => ({ ...m, l1: c.r, l2: c.r })))
+    ];
+    if (ultima >= antesDe) ultima += n;
+  }
+  return { linhas, mesclagens, dimensao: `A1:${colunaFinal}${ultima}` };
+}
+
 // O arquivo gerado tem a mesma estrutura do modelo: os mesmos arquivos na mesma ordem, todos os XML bem formados, as
-// mesmas células, linhas e mesclagens, as contagens do styles.xml e do sharedStrings.xml certas, todo estilo existente,
-// nenhuma fórmula e o nome da aba válido para o Excel. Devolve a lista de problemas
-export function conferirEstrutura(modelo, saida) {
+// mesmas células, linhas e mesclagens (com as linhas inseridas: inseridas, em linhas do modelo), cada célula com o estilo
+// do modelo (ou um derivado, novo no fim da lista), as contagens do styles.xml e do sharedStrings.xml certas, todo estilo
+// existente, nenhuma fórmula e o nome da aba válido para o Excel. Devolve a lista de problemas
+export function conferirEstrutura(modelo, saida, { inseridas = [] } = {}) {
   const problemas = [];
   const conferir = (ok, msg) => { if (!ok) problemas.push(msg); };
   conferir(JSON.stringify([...saida.keys()]) === JSON.stringify([...modelo.keys()]), 'os arquivos ou a ordem deles mudaram');
@@ -169,19 +197,32 @@ export function conferirEstrutura(modelo, saida) {
   for (const nome of [...modelo.keys()].filter(n => !MUDAM.includes(n))) conferir(saida.get(nome)?.equals(modelo.get(nome)), `${nome} mudou`);
 
   const folhaModelo = texto(modelo, 'xl/worksheets/sheet1.xml'), folha = texto(saida, 'xl/worksheets/sheet1.xml');
-  const semDados = x => x.replace(/<sheetData>[\s\S]*<\/sheetData>/, '');
-  conferir(semDados(folha) === semDados(folhaModelo), 'a planilha mudou fora das células (colunas, mesclagens, margens, vista)');
-  const refs = x => [...x.matchAll(/<c r="([A-Z]+\d+)"/g)].map(m => m[1]).join(',');
-  conferir(refs(folha) === refs(folhaModelo), 'células acrescentadas, retiradas ou fora de ordem');
+  const esperada = estruturaDaFolha(folhaModelo, inseridas), lida = estruturaDaFolha(folha);
+  // Fora das células, só as mesclagens e o tamanho (dimension) mudam com as linhas inseridas
+  const fora = x => x.replace(/<sheetData>[\s\S]*<\/sheetData>/, '').replace(/<mergeCells\b[\s\S]*<\/mergeCells>/, '').replace(/<dimension ref="[^"]*"\/>/, '');
+  conferir(fora(folha) === fora(folhaModelo), 'a planilha mudou fora das células (colunas, margens, vista)');
+  conferir(lida.dimensao === esperada.dimensao, `dimension ${lida.dimensao}, esperado ${esperada.dimensao}`);
+  const ref = m => `${m.c1}${m.l1}:${m.c2}${m.l2}`;
+  const [mesclagensLidas, mesclagensEsperadas] = [lida, esperada].map(e => e.mesclagens.map(ref).sort());
+  conferir(JSON.stringify(mesclagensLidas) === JSON.stringify(mesclagensEsperadas),
+    `mesclagens: sobram ${mesclagensLidas.filter(m => !mesclagensEsperadas.includes(m))}, faltam ${mesclagensEsperadas.filter(m => !mesclagensLidas.includes(m))}`);
+  conferir(+(/<mergeCells count="(\d+)"/.exec(folha) || [])[1] === mesclagensLidas.length, 'mergeCells: count errado');
+  const refs = e => e.linhas.flatMap(l => l.celulas.map(c => `${c.col}${l.r}`)).join(',');
+  conferir(refs(lida) === refs(esperada), 'células acrescentadas, retiradas ou fora de ordem');
   // As linhas só podem crescer (a altura de uma linha com mais texto), com a altura fixa: o resto da linha não muda
-  const linhas = x => (x.match(/<row [^>]*>/g) || []);
-  const semAltura = tag => tag.replace(/\sht="[\d.]+"/, '');
-  const [lidas, doModelo] = [linhas(folha), linhas(folhaModelo)];
-  conferir(lidas.map(semAltura).join('') === doModelo.map(semAltura).join(''), 'as linhas mudaram (estilo, mesclagem, altura fixa)');
-  lidas.forEach((tag, i) => {
-    const altura = t => +((/\sht="([\d.]+)"/.exec(t) || [])[1] || 0);
-    conferir(altura(tag) >= altura(doModelo[i] || ''), `linha mais baixa que no modelo: ${tag}`);
-  });
+  const semAltura = l => `${l.r}${l.atributos.replace(/\sht="[\d.]+"/, '')}`;
+  const altura = l => +((/\sht="([\d.]+)"/.exec(l ? l.atributos : '') || [])[1] || 0);
+  conferir(lida.linhas.map(semAltura).join('|') === esperada.linhas.map(semAltura).join('|'), 'as linhas mudaram (estilo, mesclagem, altura fixa)');
+  lida.linhas.forEach((l, i) => conferir(altura(l) >= altura(esperada.linhas[i]), `linha ${l.r} mais baixa que no modelo`));
+  // Cada célula com o estilo dela no modelo (a linha inserida, o da linha copiada), ou um estilo novo (o vermelho, a quebra)
+  const estilosDoModelo = listaDe(texto(modelo, 'xl/styles.xml'), 'cellXfs', 'xf').length;
+  const estiloEsperado = new Map(esperada.linhas.flatMap(l => l.celulas.map(c => [`${c.col}${l.r}`, c.s])));
+  for (const l of lida.linhas) {
+    for (const c of l.celulas) {
+      const s = estiloEsperado.get(`${c.col}${l.r}`);
+      conferir(c.s === s || c.s >= estilosDoModelo, `${c.col}${l.r}: estilo ${c.s}, e no modelo ${s}`);
+    }
+  }
   conferir(!/<f[\s>]/.test(folha), 'fórmula na planilha');
   for (const m of folha.matchAll(/<c r="([A-Z]+\d+)"[^>]*\bt="inlineStr"[^>]*?(?:\/>|>([\s\S]*?)<\/c>)/g)) {
     conferir(/^<is><t(?: xml:space="preserve")?>[\s\S]*<\/t><\/is>$/.test(m[2] || ''), `${m[1]}: texto na célula sem <is><t>`);
@@ -230,7 +271,7 @@ const TEMAS = { 'CESSNA 152': 'Ground C152', 'CESSNA 172': 'Ground C172', SENECA
 const rotuloDoSimulador = r => r.replace(/^SIM-(MONO|MLTE)-(\w+)$/, (_, t, l) => `SIM ${l} - ${t === 'MONO' ? 'MNTE' : 'MLTE'}`);
 
 // O horário de uma linha pelo rótulo: "06:30 às 07:30", "07:00 ás 08:00" (PA-34), "ALMOÇO (11:30 - 12:30)" e
-// "NOTURNO" (17:30). Outro texto (o lembrete "DECOLAR ATÉ 17:00", a linha vazia) termina o bloco
+// "NOTURNO" (17:30). Outro texto (o lembrete "DECOLAR ATÉ 17:00", "FECHADO", a linha vazia) não é de horário
 export function horarioDoRotulo(rotulo) {
   const t = (rotulo || '').trim();
   if (t === 'NOTURNO') return NOTURNO;
@@ -238,47 +279,107 @@ export function horarioDoRotulo(rotulo) {
   return h ? minutos(h[1]) : null;
 }
 
-// Os recursos da planilha: em cada linha de nomes (4, 17 e 32), cada par Aluno/Instrutor da linha de baixo, com o nome
-// do cabeçalho e as linhas de horário abaixo dele (pelo rótulo da coluna A; no PA-34, da coluna T)
+const linhaDe = ref => +/\d+$/.exec(ref)[0];
+// As três faixas da planilha, pelos rótulos "HORÁRIO" da coluna A: a linha dos nomes (a de baixo do rótulo) e a última
+// linha da faixa (a de cima do rótulo seguinte; na última faixa, a última linha da planilha)
+function faixasDaPlanilha(celulas) {
+  const rotulos = Object.keys(celulas).filter(ref => /^A\d+$/.test(ref) && celulas[ref].trim() === 'HORÁRIO').map(linhaDe).sort((x, y) => x - y);
+  const ultima = Math.max(...Object.keys(celulas).map(linhaDe));
+  return rotulos.map((h, i) => ({ cabecalho: h + 1, fim: i + 1 < rotulos.length ? rotulos[i + 1] - 1 : ultima }));
+}
+
+// Os recursos da planilha: em cada linha de nomes (a de baixo de cada "HORÁRIO"), cada par Aluno/Instrutor da linha de
+// baixo, com o nome do cabeçalho e as linhas de horário da faixa (pelo rótulo da coluna A; no PA-34, da coluna T). A linha
+// sem horário no rótulo (vazia, "FECHADO", o lembrete "DECOLAR ATÉ 17:00") não é de horário
 function recursosDaPlanilha(celulas) {
   const recursos = [];
-  for (const cabecalho of [4, 17, 32]) {
+  const faixas = faixasDaPlanilha(celulas);
+  faixas.forEach(({ cabecalho, fim }, faixa) => {
     for (const col of COLUNAS.slice(1, -1)) {
       if ((celulas[`${col}${cabecalho + 1}`] || '').trim() !== 'Aluno' || (celulas[`${seguinte(col)}${cabecalho + 1}`] || '').trim() !== 'Instrutor') continue;
-      const rotulo = cabecalho === 17 && COLUNAS.indexOf(col) >= COLUNAS.indexOf('V') ? 'T' : 'A';
+      const rotulo = faixa === 1 && COLUNAS.indexOf(col) >= COLUNAS.indexOf('V') ? 'T' : 'A';
       const linhas = [];
-      for (let l = cabecalho + 2, h; (h = horarioDoRotulo(celulas[`${rotulo}${l}`])) !== null; l++) linhas.push({ linha: l, inicio: h });
-      recursos.push({ col, cabecalho, rotulo, linhas, nome: (celulas[`${col}${cabecalho}`] || '').trim(),
-        ground: cabecalho === 32 && COLUNAS.indexOf(col) >= COLUNAS.indexOf('L') });
+      for (let l = cabecalho + 2; l <= fim; l++) {
+        const h = horarioDoRotulo(celulas[`${rotulo}${l}`]);
+        if (h !== null) linhas.push({ linha: l, inicio: h });
+      }
+      recursos.push({ col, cabecalho, fim, faixa, rotulo, linhas, nome: (celulas[`${col}${cabecalho}`] || '').trim(),
+        ground: faixa === 2 && COLUNAS.indexOf(col) >= COLUNAS.indexOf('L') });
     }
-  }
+  });
   return recursos;
 }
 
-const ANOTACAO = / \((\d{2}:\d{2})–(\d{2}:\d{2})\)$/;
-// As entradas de uma célula de Aluno ("Ana (13:40–14:40) / Bia, Caio"): os nomes e a anotação de horário de cada uma
+const ANOTACAO = / \((?:(\d{2}:\d{2})–(\d{2}:\d{2})|cont\.)\)$/;
+// As entradas de uma célula de Aluno ("Ana (13:40–14:40) / Bia, Caio / Duda (cont.)"): os nomes e a anotação de cada uma
+// (o horário real, ou "(cont.)" na linha em que o voo continua)
 const entradasDaCelula = texto => (texto ? texto.split(' / ') : []).map(e => {
   const a = ANOTACAO.exec(e);
   return { nomes: e.replace(ANOTACAO, '').split(', '), anotacao: a ? a[0] : '' };
 });
 const mesmos = (x, y) => JSON.stringify([...x].sort()) === JSON.stringify([...y].sort());
 
-// Confere a planilha lida contra os voos que voam no dia ({ r, a, b, aluno, instrutor, mis, ground }, já no horário
-// efetivo). dia: { data (AAAA-MM-DD), frota ([{ reg, tipo }]), av, revisao }. Devolve a lista de problemas
-export function conferirConteudo({ celulas, estilos, alturas }, voos, { data, frota = [], av = {}, revisao = {}, arquivos = null }) {
+// Confere a planilha lida contra os voos que voam no dia ({ r, a, b, aluno, instrutor, mis, ground, planejado? }, já no
+// horário efetivo; planejado: a decolagem da escala, antes do atraso). dia: { data (AAAA-MM-DD), frota ([{ reg, tipo }]),
+// av, revisao, arquivos (os do .xlsx: a última linha pela mesclagem A:Y), linhas (as linhas esperadas de cada bloco:
+// linhasEsperadas, de test/helpers/linhas-da-planilha.js) }. Devolve a lista de problemas
+export function conferirConteudo({ celulas, estilos, alturas }, voos, { data, frota = [], av = {}, revisao = {}, arquivos = null, linhas: esperadas = null }) {
   const problemas = [];
   const conferir = (ok, msg) => { if (!ok) problemas.push(msg); };
   const recursos = recursosDaPlanilha(celulas);
   conferir(recursos.length === 13 + 6 + 3 + 5 + 5, `${recursos.length} pares Aluno/Instrutor na planilha`);
+  const faixas = faixasDaPlanilha(celulas);
+  conferir(faixas.length === 3, `${faixas.length} faixas "HORÁRIO" na planilha`);
+  if (faixas.length !== 3) return problemas;
 
+  // A última linha (o que não coube no modelo): a mesclada de A a Y, depois da última faixa
+  const folha = arquivos ? texto(arquivos, 'xl/worksheets/sheet1.xml') : '';
+  const daUltima = /<mergeCell ref="A(\d+):Y\1"\/>/.exec(folha);
+  const ultimaLinha = daUltima ? +daUltima[1] : +(Object.keys(celulas).find(ref => /^A\d+$/.test(ref) && /^Fora do modelo/.test(celulas[ref])) || 'A0').slice(1) || null;
+
+  // O quadro da data: na coluna V da última faixa, o mês, o dia e o ano, de cima para baixo
   const [ano, mes, dia] = data.split('-');
   const MESES = ['JANEIRO', 'FEVEREIRO', 'MARÇO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'];
-  conferir(celulas.V31 === MESES[+mes - 1] && celulas.V34 === dia && celulas.V39 === ano, `data no quadro: ${celulas.V31} ${celulas.V34} ${celulas.V39}`);
+  const quadro = Object.keys(celulas).filter(ref => /^V\d+$/.test(ref) && linhaDe(ref) >= faixas[2].cabecalho - 1 && celulas[ref].trim())
+    .sort((x, y) => linhaDe(x) - linhaDe(y)).map(ref => celulas[ref]);
+  conferir(JSON.stringify(quadro) === JSON.stringify([MESES[+mes - 1], dia, ano]), `data no quadro: ${quadro.join(' ')}`);
 
   // O recurso de cada matrícula: pelo nome no cabeçalho (os simuladores como no modelo, "SIM A - MNTE")
   const doRecurso = new Map(recursos.filter(x => !x.ground && x.nome !== '-').map(x => [x.nome, x]));
   conferir(doRecurso.size === recursos.filter(x => !x.ground && x.nome !== '-').length, 'o mesmo recurso em duas colunas');
   const recursoDoVoo = v => (v.ground ? recursos.find(x => x.ground && TEMAS[x.nome] === v.mis) : doRecurso.get(rotuloDoSimulador(v.r)));
+
+  // Os rótulos: os de horário no formato do modelo ("06:30 às 07:30"; no PA-34, "06:30 ás 07:30"), em ordem em cada bloco
+  for (const { cabecalho, fim } of faixas) {
+    for (let l = cabecalho + 2; l <= fim; l++) {
+      const t = celulas[`A${l}`] || '', h = horarioDoRotulo(t);
+      if (h !== null && t.trim() !== 'NOTURNO') conferir(t === `${hm(h)} às ${hm(h + 60)}`, `A${l}: rótulo fora do formato: "${t}"`);
+    }
+  }
+  const pa34 = recursos.filter(x => x.rotulo === 'T');
+  for (let l = faixas[1].cabecalho + 2; l <= faixas[1].fim; l++) {
+    const t = (celulas[`T${l}`] || '').trim(), h = horarioDoRotulo(t);
+    conferir(!t || /^FECHADO(?: \d{2}:\d{2}–\d{2}:\d{2}(?:, \d{2}:\d{2}–\d{2}:\d{2})*)?$/.test(t) || (h !== null && t === `${hm(h)} ás ${hm(h + 60)}`),
+      `PA-34: rótulo T${l} fora do formato do modelo: "${t}"`);
+  }
+  for (const x of [recursos[0], recursos.find(y => y.faixa === 1), pa34[0], recursos.find(y => y.faixa === 2)].filter(Boolean)) {
+    const dia = x.linhas.map(l => l.inicio).filter(h => h !== NOTURNO);
+    conferir(dia.every((h, k) => !k || h > dia[k - 1]), `rótulos fora de ordem (${x.rotulo}, linha ${x.cabecalho}): ${dia.map(hm)}`);
+  }
+  // PA-34: cada decolagem da escala tem a linha dela
+  const rotulosPA34 = pa34[0] ? pa34[0].linhas.map(l => l.inicio) : [];
+  const decolagensPA34 = new Set(voos.filter(v => pa34.includes(recursoDoVoo(v))).map(v => v.planejado ?? v.a));
+  for (const h of decolagensPA34) conferir(rotulosPA34.includes(h), `PA-34: a decolagem das ${hm(h)} não virou o rótulo de uma linha`);
+  // As linhas esperadas de cada bloco (os horários da categoria abertos na data e as decolagens da escala)
+  if (esperadas) {
+    const doBloco = faixa => (recursos.find(y => y.faixa === faixa && y.rotulo === 'A') || { linhas: [] }).linhas.map(l => l.inicio).filter(h => h !== NOTURNO);
+    const iguais = (lidas, esperado, nome) => conferir(JSON.stringify(lidas) === JSON.stringify(esperado), `${nome}: linhas ${lidas.map(hm)}, esperado ${esperado.map(hm)}`);
+    iguais(doBloco(0), esperadas.c152, 'C152');
+    iguais(doBloco(1), esperadas.c172, 'C172');
+    iguais(doBloco(2), esperadas.simGround, 'Simuladores e Ground');
+    conferir(rotulosPA34.length === esperadas.pa34.n && rotulosPA34.every(h => esperadas.pa34.preenchimento.includes(h) || esperadas.pa34.decolagens.includes(h)),
+      `PA-34: linhas ${rotulosPA34.map(hm)}, esperado ${esperadas.pa34.n} (as decolagens e os horários do modelo abertos)`);
+  }
 
   // O esperado em cada célula de Aluno: as entradas (nomes e anotação) e os instrutores
   const esperado = new Map();
@@ -294,36 +395,35 @@ export function conferirConteudo({ celulas, estilos, alturas }, voos, { data, fr
     unidades.get(chave).nomes.push(v.aluno);
   }
   const foraDoModelo = [];
-  const pa34 = recursos.filter(x => x.rotulo === 'T');
   for (const u of unidades.values()) {
     const x = recursoDoVoo(u);
-    if (!x) { foraDoModelo.push(u); continue; }
+    if (!x || !x.linhas.length) { foraDoModelo.push(u); continue; }
     let i = 0;
     x.linhas.forEach((l, j) => { if (l.inicio <= u.a) i = j; });
     const linha = x.linhas[i];
     const anotacao = u.a !== linha.inicio || u.b - u.a !== (u.ground ? 90 : 60) ? ` (${hm(u.a)}–${hm(u.b)})` : '';
     anotar(`${x.col}${linha.linha}`, u.nomes, u.instrutor, anotacao);
-    x.linhas.slice(i + 1).filter(l => l.inicio < u.b).forEach(l => anotar(`${x.col}${l.linha}`, u.nomes, u.instrutor, ''));
+    // A continuação: a linha NOTURNO enquanto o voo está no ar às 17:30; as outras, se o voo fica nelas pelo menos 30 min
+    // (ou metade da linha, até a seguinte, se ela for mais curta)
+    x.linhas.forEach((l, j) => {
+      if (j <= i || l.inicio >= u.b) return;
+      const ate = j + 1 < x.linhas.length ? x.linhas[j + 1].inicio : l.inicio + 60;
+      if (l.inicio === NOTURNO || u.b - l.inicio >= Math.min(30, (ate - l.inicio) / 2)) anotar(`${x.col}${l.linha}`, u.nomes, u.instrutor, ' (cont.)');
+    });
   }
 
-  // PA-34: os rótulos em ordem; com até 9 decolagens diferentes, cada uma tem a linha dela
-  const rotulosPA34 = pa34[0] ? pa34[0].linhas.map(l => l.inicio) : [];
-  conferir(rotulosPA34.length === 9 && rotulosPA34.every((h, k) => !k || h > rotulosPA34[k - 1]), `rótulos do PA-34: ${rotulosPA34.map(hm)}`);
-  const decolagensPA34 = new Set(voos.filter(v => pa34.includes(recursoDoVoo(v))).map(v => v.a));
-  if (decolagensPA34.size <= 9) {
-    for (const h of decolagensPA34) conferir(rotulosPA34.includes(h), `PA-34: a decolagem das ${hm(h)} não virou o rótulo de uma linha`);
-  }
-  for (let l = 19; l <= 27; l++) {
-    const t = (celulas[`T${l}`] || '').trim();
-    const h = horarioDoRotulo(t);
-    conferir(h !== null && t === `${hm(h)} ás ${hm(h + 60)}`, `PA-34: rótulo T${l} fora do formato do modelo: "${t}"`);
-  }
-
-  // Cada célula de recurso com nome: o que está lá é exatamente o esperado (ou REVISÃO depois da parada)
+  // Cada célula de recurso com nome: o que está lá é exatamente o esperado (ou REVISÃO depois da parada); nas linhas da
+  // faixa sem horário (as vazias do fim do bloco, a do lembrete), nada
   const regDoNome = new Map([...frota.map(f => f.reg), ...voos.map(v => v.r)].map(r => [rotuloDoSimulador(r), r]));
   for (const x of recursos.filter(y => y.nome !== '-')) {
     const reg = x.ground ? null : regDoNome.get(x.nome);
     const paraAs = reg && revisao[reg] && Number.isInteger(revisao[reg].paraAs) ? revisao[reg].paraAs : null;
+    const deHorario = new Set(x.linhas.map(l => l.linha));
+    for (let l = x.cabecalho + 2; l <= x.fim; l++) {
+      if (deHorario.has(l)) continue;
+      const [ref, refInstrutor] = [`${x.col}${l}`, `${seguinte(x.col)}${l}`];
+      conferir(!celulas[ref] && !celulas[refInstrutor], `${ref}/${refInstrutor} (${x.nome}): "${celulas[ref]}" / "${celulas[refInstrutor]}" numa linha sem horário`);
+    }
     for (const l of x.linhas) {
       const ref = `${x.col}${l.linha}`, refInstrutor = `${seguinte(x.col)}${l.linha}`;
       const e = esperado.get(ref);
@@ -337,17 +437,21 @@ export function conferirConteudo({ celulas, estilos, alturas }, voos, { data, fr
       const lidas = entradasDaCelula(celulas[ref]);
       conferir(mesmos(lidas.flatMap(y => y.nomes), e.entradas.flatMap(y => y.nomes)),
         `${ref} (${x.nome}, ${hm(l.inicio)}): "${celulas[ref]}", esperado ${JSON.stringify(e.entradas.flatMap(y => y.nomes))}`);
-      for (const entrada of e.entradas) {
-        const lida = lidas.find(y => y.nomes.includes(entrada.nomes[0]));
-        conferir(lida && lida.anotacao === entrada.anotacao && mesmos(lida.nomes, entrada.nomes),
-          `${ref} (${x.nome}): a entrada de ${entrada.nomes.join(', ')} deveria ter "${entrada.anotacao}" (está "${celulas[ref]}")`);
-      }
+      // Cada entrada lida é uma das esperadas (os mesmos nomes e a mesma anotação; o mesmo aluno pode estar duas vezes na
+      // célula: a continuação de um voo e o voo seguinte), cada esperada usada uma vez
+      const livres = [...e.entradas];
+      const pares = lidas.map(y => {
+        const i = livres.findIndex(z => mesmos(z.nomes, y.nomes) && z.anotacao === y.anotacao);
+        return i < 0 ? null : livres.splice(i, 1)[0];
+      });
+      conferir(pares.every(Boolean) && !livres.length,
+        `${ref} (${x.nome}): "${celulas[ref]}", esperado ${e.entradas.map(z => `${z.nomes.join(', ')}${z.anotacao}`).join(' / ')}`);
       // O instrutor de cada entrada, na ordem dos alunos (o mesmo em todas: uma vez só)
       const instrutores = e.entradas.map(y => y.instrutor);
       const lidos = (celulas[refInstrutor] || '').split(' / ');
       if (new Set(instrutores).size === 1) conferir(lidos.length === 1 && lidos[0] === instrutores[0], `${refInstrutor} (${x.nome}): "${celulas[refInstrutor]}", esperado "${instrutores[0]}"`);
       else {
-        conferir(lidos.length === lidas.length && lidas.every((y, k) => e.entradas.find(z => z.nomes.includes(y.nomes[0]))?.instrutor === lidos[k]),
+        conferir(lidos.length === lidas.length && pares.every((z, k) => z && z.instrutor === lidos[k]),
           `${refInstrutor} (${x.nome}): "${celulas[refInstrutor]}" não acompanha os alunos "${celulas[ref]}"`);
       }
     }
@@ -359,6 +463,14 @@ export function conferirConteudo({ celulas, estilos, alturas }, voos, { data, fr
     }
   }
   for (const [ref] of esperado) conferir(recursos.some(x => x.nome !== '-' && x.linhas.some(l => `${x.col}${l.linha}` === ref)), `${ref}: voo numa coluna sem recurso`);
+  // O simulador que não existe ("-" no cabeçalho): "-" em Aluno e Instrutor em todas as linhas da faixa, até a última
+  if (ultimaLinha) {
+    for (const x of recursos.filter(y => y.nome === '-' && y.faixa === 2 && !y.ground)) {
+      for (let l = x.cabecalho + 2; l < ultimaLinha; l++) {
+        conferir(celulas[`${x.col}${l}`] === '-' && celulas[`${seguinte(x.col)}${l}`] === '-', `${x.col}${l}: o simulador que não existe sem "-" (${celulas[`${x.col}${l}`]})`);
+      }
+    }
+  }
 
   // A altura de cada linha de horário comporta o texto dela: com 13 caracteres por linha (Calibri 10 negrito na largura
   // das colunas) e 12,75 pt por linha, nunca menos que as 2 linhas do modelo. Dividir pelos caracteres dá o mínimo de
@@ -373,13 +485,14 @@ export function conferirConteudo({ celulas, estilos, alturas }, voos, { data, fr
   }
 
   // O voo sem coluna está na última linha
+  const fora = ultimaLinha ? celulas[`A${ultimaLinha}`] || '' : '';
   for (const u of foraDoModelo) {
-    conferir((celulas.A41 || '').includes(u.nomes[0]) && (celulas.A41 || '').includes(u.ground ? u.mis : u.r), `${u.r} ${hm(u.a)} ${u.nomes[0]}: fora do modelo e fora da linha 41`);
+    conferir(fora.includes(u.nomes[0]) && fora.includes(u.ground ? u.mis : u.r), `${u.r} ${hm(u.a)} ${u.nomes[0]}: fora do modelo e fora da última linha`);
   }
-  if (!foraDoModelo.length) conferir(!celulas.A41, `linha 41 com texto sem voo fora do modelo: ${celulas.A41}`);
+  if (!foraDoModelo.length) conferir(!fora, `última linha com texto sem voo fora do modelo: ${fora}`);
   else if (arquivos) {
-    conferir(quebraLinhas(arquivos, estilos.A41), 'a linha 41 sem quebra de linha');
-    conferir(alturas[41] >= 18.75 * Math.ceil([...celulas.A41].length / 180), `linha 41 baixa demais para o texto (${alturas[41]} pt)`);
+    conferir(quebraLinhas(arquivos, estilos[`A${ultimaLinha}`]), 'a última linha sem quebra de linha');
+    conferir(alturas[ultimaLinha] >= 18.75 * Math.ceil([...fora].length / 180), `última linha baixa demais para o texto (${alturas[ultimaLinha]} pt)`);
   }
   return problemas;
 }

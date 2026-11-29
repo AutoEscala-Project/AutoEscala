@@ -1,5 +1,5 @@
 // Aba Rodízio: as filas de cada categoria, os botões para ajustar a ordem e o efeito na escala.
-import { test, comHangar, expect, abrir, irPara, abrirEscala, lerEscala, linhaDoInstrutor } from './fixtures.js';
+import { test, comHangar, expect, abrir, irPara, abrirEscala, lerEscala, voosNaLinha, abrirHangar, ordemNoHangar } from './fixtures.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 
 const doC172 = id => instrutor(id, 1, { hab: ['local', 'noturno', 'c172'] });
@@ -43,9 +43,9 @@ test.describe('Rodízio', () => {
     await expect.poll(opacidade).toBe('1');
     await expect(segundo.locator('[data-act="fila-inicio"]')).toHaveAttribute('aria-label', 'Pôr Instrutor 02 no início da fila');
 
-    await page.locator('#s-rod [data-manual="manual-aba-rodizio"]').click();
+    await page.locator('#s-rod a[href="#/manual/manual-tela-rodizio"]').click();
     await expect(page.locator('#s-manual')).toBeVisible();
-    await expect(page.locator('#manual-aba-rodizio')).toBeInViewport();
+    await expect(page.locator('#manual-tela-rodizio')).toBeInViewport();
   });
 });
 
@@ -60,8 +60,8 @@ comHangar('o voo cancelado não conta no Rodízio, nos Recursos nem nos Instruto
   await irPara(page, 'rod');
   await expect(page.locator('#rodizio [data-cat="c172"] li').nth(0)).toContainText('Instrutor 01');
   await expect(page.locator('#rodizio')).not.toContainText('voo nesta data');
-  await irPara(page, 'rec');
-  await expect(page.locator('#hangar li[data-id="PP-ABP"]')).not.toContainText('voo nesta data');
+  await abrirHangar(page);
+  await expect(ordemNoHangar(page).and(page.locator('[data-id="PP-ABP"]'))).not.toContainText('voo nesta data');
   await irPara(page, 'ins');
-  await expect(linhaDoInstrutor(page, '1').locator('td.voos')).toHaveText('');
+  await expect(voosNaLinha(page, 1)).toHaveCount(0);
 });

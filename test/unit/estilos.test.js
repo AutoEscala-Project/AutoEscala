@@ -9,10 +9,10 @@ import { fileURLToPath } from 'node:url';
 const RAIZ = fileURLToPath(new URL('../../', import.meta.url));
 const ler = arquivo => readFileSync(`${RAIZ}${arquivo}`, 'utf8');
 
-// A ordem é a da cascata: a base, os componentes e o painel (também da TV), a casca, cada tela, as gavetas e os diálogos;
+// A ordem é a da cascata: a base, os componentes e o painel (também da TV), a casca, a linha, o trilho, cada tela, as gavetas e os diálogos;
 // os alvos de toque por último, como estavam no fim de css/app.css
-const DO_APP = ['base', 'componentes', 'painel', 'tv', 'casca', 'escala', 'demanda', 'agenda', 'recursos', 'instrutores', 'alunos',
-  'cadastros', 'cursos', 'rodizio', 'bi', 'conta', 'manual', 'gavetas', 'dialogos', 'toque'];
+const DO_APP = ['base', 'componentes', 'painel', 'tv', 'casca', 'linha', 'trilho', 'escala', 'aprovar', 'processamento', 'agenda', 'recursos', 'instrutores', 'alunos',
+  'cursos', 'rodizio', 'bi', 'conta', 'manual', 'gavetas', 'dialogos', 'lista', 'toque'];
 const DA_TV = ['base', 'componentes', 'painel', 'tv', 'toque'];
 
 const linksDe = html => [...html.matchAll(/<link rel="stylesheet" href="css\/([\w-]+)\.css">/g)].map(m => m[1]);
@@ -55,7 +55,11 @@ describe('As folhas de estilo', () => {
 
   it('não há folha que nenhuma página carregue', () => {
     const folhas = readdirSync(`${RAIZ}css`).filter(n => n.endsWith('.css')).map(n => n.replace(/\.css$/, '')).sort();
-    assert.deepEqual(folhas, [...DO_APP, 'app'].sort());
+    assert.deepEqual(folhas, [...DO_APP, 'app', 'visualizador'].sort());
+  });
+
+  it('a aba da planilha (planilha.html) carrega a folha da TV (as cinco das duas páginas) e a dela', () => {
+    assert.deepEqual(linksDe(ler('planilha.html')), ['app', 'visualizador']);
   });
 
   it('cada folha começa dizendo o que guarda', () => {

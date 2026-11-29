@@ -1,24 +1,69 @@
 // As conferências que valem para todas as telas (dono: F1): o nome de cada controle para o leitor de tela, a área de
-// toque no celular e a página que não rola para o lado; e o passeio por todas as telas, as abas e os ESTADOS de cada
+// toque no celular e a página que não rola para o lado; e o passeio por todas as telas e os ESTADOS de cada
 // driver. Uma tela nova entra no passeio pelos ESTADOS do driver dela
-import { ABAS, irPara } from './casca.js';
+import { expect } from '@playwright/test';
+import { TODAS_AS_TELAS, irPara } from './casca.js';
 import { ESTADOS as DE_INSTRUTORES } from './instrutores.js';
 import { ESTADOS as DE_ALUNOS } from './alunos.js';
-import { ESTADOS as DA_DEMANDA } from './demanda.js';
+import { ESTADOS as DO_PROCESSAMENTO } from './processamento.js';
 import { ESTADOS as DE_RECURSOS } from './recursos.js';
 import { ESTADOS as DE_CURSOS } from './cursos.js';
 
-// As regiões da página que as conferências olham: a casca (o topo e as abas) e a tela aberta
-export const REGIOES = { casca: '.topo, #nav', tela: 'main section.on' };
+// As regiões da página que as conferências olham: a casca (o topo, a linha e o trilho à vista) e a tela aberta
+export const REGIOES = { casca: 'header.topo, #linha, #trilho:not([hidden])', tela: 'main#conteudo > section.on' };
+
+// O detalhe sem nada escolhido (#det-<id> .det-vazio): o ícone (o href), o texto, a dica (à vista ou não), o tamanho do texto,
+// a distância do meio do conteúdo ao meio do painel (sem o padding) e o contraste do texto e da dica com o fundo
+export const medirVazioDoDetalhe = (page, id) => page.locator(`#det-${id}`).evaluate(painel => {
+  const vazio = [...painel.querySelectorAll('.det-vazio')].find(v => v.checkVisibility());
+  if (!vazio) return null;
+  const partes = [...vazio.children].filter(p => p.checkVisibility()).map(p => p.getBoundingClientRect());
+  const r = painel.getBoundingClientRect(), estilo = getComputedStyle(painel);
+  const dentro = {
+    x: r.left + parseFloat(estilo.paddingLeft) + painel.clientLeft, y: r.top + parseFloat(estilo.paddingTop) + painel.clientTop,
+    w: painel.clientWidth - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight),
+    h: painel.clientHeight - parseFloat(estilo.paddingTop) - parseFloat(estilo.paddingBottom)
+  };
+  const topo = Math.min(...partes.map(p => p.top)), fundo = Math.max(...partes.map(p => p.bottom));
+  const esquerda = Math.min(...partes.map(p => p.left)), direita = Math.max(...partes.map(p => p.right));
+  let el = painel;
+  while (el && ['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(el).backgroundColor)) el = el.parentElement;
+  const dica = vazio.querySelector('.det-vazio-dica');
+  const icone = vazio.querySelector('.det-vazio-icone');
+  return {
+    icone: icone ? icone.querySelector('use').getAttribute('href') : null, iconeLargura: icone ? icone.getBoundingClientRect().width : 0,
+    animacao: icone ? getComputedStyle(icone).animationName : null,
+    texto: vazio.querySelector('.det-vazio-texto').textContent, tamanho: parseFloat(getComputedStyle(vazio.querySelector('.det-vazio-texto')).fontSize),
+    dica: dica && dica.checkVisibility() ? dica.textContent : null,
+    foraDoMeio: { x: Math.abs((esquerda + direita) / 2 - (dentro.x + dentro.w / 2)), y: Math.abs((topo + fundo) / 2 - (dentro.y + dentro.h / 2)) },
+    cores: { fundo: getComputedStyle(el || document.body).backgroundColor, texto: getComputedStyle(vazio.querySelector('.det-vazio-texto')).color, dica: dica ? getComputedStyle(dica).color : null }
+  };
+});
+
+// A caixa de um elemento (o boundingBox), medida só depois de ele estar à vista. O boundingBox() não espera nem tenta de
+// novo: logo depois de um clique ou de abrir uma tela, ele pega o elemento ainda não desenhado, ou o de um desenho que o
+// app acabou de trocar (o detalhe é desenhado e, uns milissegundos depois, desenhado de novo), e dá null. Aqui a medida se
+// repete até o elemento à vista ter uma caixa
+export async function caixaDe(locator) {
+  await expect(locator).toBeVisible();
+  let caixa = null;
+  await expect.poll(async () => (caixa = await locator.boundingBox()), { message: 'a caixa do elemento à vista' }).not.toBeNull();
+  return caixa;
+}
 
 // A largura do documento: maior que a da janela, a página rola para o lado
 export const larguraDaPagina = page => page.evaluate(() => document.documentElement.scrollWidth);
 
-// Controles da aba aberta e do topo com área de toque menor que 44 px (a caixa de seleção conta com o rótulo que a
+// Os painéis da tela aberta (a lista e o detalhe das telas de lista e detalhe, data-regiao) que rolam para o lado: um painel
+// que rola sozinho passa pela conferência do documento sem ser medido
+export const paineisQueRolamParaOLado = page => page.evaluate(() => [...document.querySelectorAll('main#conteudo > section.on [data-regiao]')]
+  .filter(r => r.checkVisibility() && r.scrollWidth > r.clientWidth + 1).map(r => r.dataset.regiao));
+
+// Controles da tela aberta e da casca com área de toque menor que 44 px (a caixa de seleção conta com o rótulo que a
 // envolve; links no meio do texto ficam de fora)
 export const alvosPequenos = page => page.evaluate(() => {
   const secao = document.querySelector('main section.on');
-  const controles = [...document.querySelectorAll('.topo button, .topo select, .topo input, #nav button'),
+  const controles = [...document.querySelectorAll('.topo button, .topo select, .topo input, .topo a[href], #linha a[href]:not(.tarefa), #linha button, #trilho button, #trilho a[href]'),
     ...secao.querySelectorAll('button, select, input, summary, a[href]')];
   const pequenos = new Set();
   for (const el of controles) {
@@ -58,17 +103,17 @@ export const semNome = (page, raiz) => page.evaluate(seletor => {
   return [...problemas];
 }, raiz);
 
-// Os ESTADOS dos drivers, na ordem do passeio: as telas que não são a de abertura de uma aba (as outras vistas, os
+// Os ESTADOS dos drivers, na ordem do passeio: as telas que não são a de abertura de uma tela (as outras vistas, os
 // painéis abertos dos filtros de vários valores, as tabelas que os filtros deixam sem nenhuma linha, outro curso)
-const ESTADOS = [...DE_INSTRUTORES, ...DE_ALUNOS, ...DA_DEMANDA, ...DE_RECURSOS, ...DE_CURSOS];
+const ESTADOS = [...DE_INSTRUTORES, ...DE_ALUNOS, ...DO_PROCESSAMENTO, ...DE_RECURSOS, ...DE_CURSOS];
 
-// Todas as telas: cada aba como ela abre (naAba(aba); sem ela, conferir(`aba ${aba}`)) e, depois, cada estado dos drivers
-// (conferir(nome)). As abas são ABAS, ou as que o teste leu da página (abas: uma aba nova também é conferida). No fim, a
+// Todas as telas: cada tela como ela abre (naTela(tela); sem ela, conferir(`tela ${tela}`)) e, depois, cada estado dos drivers
+// (conferir(nome)). As telas são TODAS_AS_TELAS, ou as que o teste leu da página (telas: uma tela nova também é conferida). No fim, a
 // busca e as marcas voltam a vazias, Recursos, à Disponibilidade do dia, e Cursos, ao primeiro curso
-export async function percorrerTelas(page, conferir, { abas = ABAS, naAba = aba => conferir(`aba ${aba}`) } = {}) {
-  for (const aba of abas) {
-    await irPara(page, aba);
-    await naAba(aba);
+export async function percorrerTelas(page, conferir, { telas = TODAS_AS_TELAS, naTela = tela => conferir(`tela ${tela}`) } = {}) {
+  for (const tela of telas) {
+    await irPara(page, tela);
+    await naTela(tela);
   }
   for (const { nome, preparar } of ESTADOS) {
     await preparar(page);

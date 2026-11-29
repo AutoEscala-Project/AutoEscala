@@ -109,15 +109,16 @@ function naPagina(seletor) {
 describe('Os eventos ligados ao carregar', () => {
   it('cada seletor que um módulo de eventos lê ao ser carregado existe em index.html', () => {
     const lidos = EVENTOS.flatMap(lidosAoCarregar);
-    // 65 ao fim do F0b (os 66 da abertura, menos o #importar-agenda, que passou a ser delegado): menos que isso é o teste
-    // que deixou de achar uma forma de ler a página
-    assert.ok(lidos.length >= 65, `só ${lidos.length} seletores achados`);
+    // 65 ao fim do F0b (os 66 da abertura, menos o #importar-agenda, que passou a ser delegado); 64 no F1a (o Manual do
+    // topo virou um link, js/views/telas.js): menos que isso é o teste que deixou de achar uma forma de ler a página
+    assert.ok(lidos.length >= 64, `só ${lidos.length} seletores achados`);
     const faltam = lidos.filter(l => naPagina(l.seletor) === false).map(l => `${l.onde}: ${l.seletor}`);
     assert.deepEqual(faltam, []);
   });
 
   it('os painéis dos filtros de vários valores existem (o filtro lê #<id>-painel)', () => {
-    for (const id of ['flt-ins-hab', 'flt-alu-cur', 'flt-dem-cur', 'flt-rec-cat']) {
+    // (o de Recursos, flt-rec-cat, saiu no B: os grupos por categoria da lista fazem o papel dele)
+    for (const id of ['flt-ins-hab', 'flt-alu-cur', 'flt-proc-sit', 'flt-proc-cur', 'flt-proc-mis']) {
       assert.match(HTML, new RegExp(`id="${id}"`), id);
       assert.match(HTML, new RegExp(`id="${id}-painel"`), `${id}-painel`);
     }

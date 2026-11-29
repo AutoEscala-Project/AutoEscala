@@ -1,11 +1,11 @@
-// Monta a pasta que vai para o Cloudflare Pages (.github/workflows/publicar.yml): só o que o navegador carrega, as duas
-// páginas, css, js, img e o modelo do Excel. Testes, migrações, documentos, scripts e qualquer arquivo fora do git
-// ficam de fora. Uso: node scripts/pasta-publicada.mjs [destino] (padrão: publicar/, fora do git)
+// Monta a pasta que vai para o Cloudflare Pages (.github/workflows/publicar.yml): só o que o navegador carrega, as três
+// páginas (o app, a TV e a aba da planilha), css, js, img e o modelo do Excel. Testes, migrações, documentos, scripts e
+// qualquer arquivo fora do git ficam de fora. Uso: node scripts/pasta-publicada.mjs [destino] (padrão: publicar/, fora do git)
 import { cp, mkdir, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const PUBLICADOS = ['index.html', 'painel.html', 'css', 'js', 'img', 'modelos'];
+const PUBLICADOS = ['index.html', 'painel.html', 'planilha.html', 'css', 'js', 'img', 'modelos'];
 
 const raiz = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const destino = resolve(raiz, process.argv[2] ?? 'publicar');

@@ -1,0 +1,19 @@
+/* A aba da planilha (planilha.html): o Excel da escala como o Excel mostra (as cores, as fontes e as bordas vêm do arquivo,
+   em js/visualizador.js), dentro de uma moldura que rola sozinha (a página não rola para o lado no celular) */
+body.tela-planilha { min-height: 100vh; background: var(--bg); color: var(--ink); }
+.tela-planilha main { max-width: 1400px; margin: 0 auto; padding: 16px 16px 32px; }
+.planilha-topo { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.planilha-topo h1 { margin: 0; font: 700 1.5rem 'Barlow Semi Condensed', sans-serif; }
+.planilha-aba { margin: 2px 0 0; color: var(--mu); }
+.planilha-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.planilha-estado, .planilha-validade, .planilha-rodape { margin: 8px 0; color: var(--mu); }
+.planilha-erro { margin: 8px 0; padding: 10px 12px; border-radius: 6px; background: var(--er-bg); color: var(--er); font-weight: 600; }
+.planilha-rolagem { max-width: 100%; max-height: 78vh; overflow: auto; background: #fff; border: 1px solid var(--ln2); border-radius: 6px; }
+.planilha-rolagem:focus-visible { outline: 3px solid var(--ac); outline-offset: 2px; }
+/* A planilha: largura e altura de cada coluna e linha do arquivo, texto em uma linha (ou quebrado, se o estilo quebra) */
+table.planilha { border-collapse: collapse; table-layout: fixed; background: #fff; color: #000; font-family: Calibri, Carlito, 'Segoe UI', Arial, sans-serif; }
+/* O nome da aba já está no topo: a legenda fica só para o leitor de tela */
+table.planilha caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Sem a fonte do Excel (Calibri), o texto que não cabe na linha quebra em vez de sumir: a conferência lê tudo */
+table.planilha td { padding: 0 2px; overflow: hidden; white-space: pre-wrap; line-height: 1.15; }
+table.planilha td.quebra { overflow-wrap: anywhere; }

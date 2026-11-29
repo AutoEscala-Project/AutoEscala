@@ -58,7 +58,7 @@ for (const arquivo of doApp) {
 
 describe('Os desenhos registrados', () => {
   it('a lista dos momentos foi achada em js/redesenho.js, e o próprio módulo não registra nenhum desenho', () => {
-    assert.deepEqual(momentos, ['dados', 'consulta', 'releitura', 'escala']);
+    assert.deepEqual(momentos, ['dados', 'consulta', 'releitura', 'escala', 'perfil', 'pedidos', 'data-aberta', 'sessao']);
     assert.deepEqual(desenhosRegistrados(), []);
   });
 
@@ -87,13 +87,26 @@ describe('Os desenhos registrados', () => {
     }
   });
 
+  // B e C em paralelo (docs/PLAN.md, "Parallel worktrees"): Recursos não pede pelo nome um desenho que o C apaga. Com o C
+  // sobre o B, o painel das habilitações do INVA saiu, e o desenho habilitacoes-do-instrutor com ele: Recursos pede
+  // 'instrutores', que refaz as habilitações do INVA escolhido (e as opções do filtro)
+  it('o desenho habilitacoes-do-instrutor saiu com o C: ninguém o registra nem o pede; Recursos pede "instrutores"', () => {
+    assert.deepEqual(registros.filter(r => r.nome === 'habilitacoes-do-instrutor').map(r => r.onde), []);
+    assert.deepEqual(porNome.filter(p => p.nome === 'habilitacoes-do-instrutor').map(p => p.onde), []);
+    const deRecursos = porNome.filter(p => p.onde.startsWith('js/eventos/recursos.js:'));
+    assert.ok(deRecursos.some(p => p.nome === 'instrutores'));
+  });
+
   it('quem redesenha por momento pede um momento que existe e que algum desenho usa', () => {
     const usados = new Set(registros.flatMap(r => r.em));
     for (const p of porMomento) {
       assert.ok(p.momento && momentos.includes(p.momento), `${p.onde}: o momento "${p.momento}" não existe`);
       assert.ok(usados.has(p.momento), `${p.onde}: nenhum desenho é refeito no momento "${p.momento}"`);
     }
-    // Os quatro momentos são pedidos por alguém: a abertura e outra data, quem só consulta, "Tentar de novo" e a escala refeita
-    assert.deepEqual([...new Set(porMomento.map(p => p.momento))].sort(), [...momentos].sort());
+    // Cada momento é pedido por alguém: a abertura e outra data, quem só consulta, "Tentar de novo", a escala refeita, o
+    // perfil, os pedidos lidos e a data aberta. Um está reservado para o passo que o pede: 'sessao' (H, a abertura e a
+    // gravação da data)
+    const reservados = ['sessao'];
+    assert.deepEqual([...new Set(porMomento.map(p => p.momento))].sort(), momentos.filter(m => !reservados.includes(m)).sort());
   });
 });

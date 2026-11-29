@@ -7,10 +7,19 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MIS, GROUND_EQ_TYPE, GROUND_DURATION_H, DURACAO_MAXIMA_H, NOTURNO } from '../../js/config.js';
-import { RECURSO_DO_PEDIDO } from '../../js/agenda.js';
+import { MIS, GROUND_EQ_TYPE, GROUND_DURATION_H, DURACAO_MAXIMA_H, NOTURNO, MISSOES_LOCAIS, LIMITE_DE_VOOS_LOCAIS } from '../../js/config.js';
+import { RECURSO_DO_PEDIDO, HORARIOS_FIXOS, FUSO_DO_AEROCLUBE } from '../../js/agenda.js';
+import { horariosDaMissao } from '../../js/horarios.js';
+import { hm } from '../../js/format.js';
+import { CASOS_DA_AGENDA, CASOS_DA_CHAVE } from '../helpers/casos-da-agenda.js';
+import { CASOS_DAS_SOLICITACOES } from '../helpers/casos-das-solicitacoes.js';
+import { CASOS_DOS_IMPORTADOS } from '../helpers/casos-dos-importados.js';
 import { ESQUEMA, FORMATO_DOS_CURSOS, migrarCadastro, antesDosCursosProprios } from '../../js/migracoes.js';
 import { CASOS_DO_PROGRAMA, PROGRAMA, NOTURNO_EM_TRECHOS } from '../helpers/casos-do-programa.js';
+import { LIMITE_DO_EXIGE, ID_DA_HABILITACAO } from '../../js/programa.js';
+import { HABILITACOES } from '../../js/habilitacoes.js';
+import { CAMPOS_PESSOAIS, LIMITE_DO_NOME_COMPLETO } from '../../js/dados-pessoais.js';
+import { CASOS_DOS_DADOS_PESSOAIS, QUEM_GRAVA_OS_DADOS_PESSOAIS } from '../helpers/casos-dos-dados-pessoais.js';
 
 const ler = caminho => readFileSync(new URL(`../../${caminho}`, import.meta.url), 'utf8');
 const MIGRACAO = ler('supabase/migrations/20261117200000_cursos_e_missoes.sql');
@@ -131,13 +140,56 @@ describe('O banco espelha o app', () => {
   // registrar_resultado, que o app confere em validarRegistro
   it('cada código de erro da migração, com a dica, tem um caso, e nenhum caso espera um erro que a migração não dá', () => {
     const chave = (code, campo) => (campo ? `${code} ${campo}` : code);
-    const recusas = [...MIGRACAO.matchAll(/errcode = '(\w+)'(?:, hint = '(\w+)')?/g)];
-    assert.equal(recusas.length, (MIGRACAO.match(/\braise exception\b/g) || []).length, 'cada recusa com o código no formato conhecido');
+    // Com a gravação recriada pela migração do que a missão exige do INVA (20261127110000)
+    const migracoes = `${MIGRACAO}\n${ler('supabase/migrations/20261127110000_habilitacoes_da_missao_do_curso.sql')}`;
+    const recusas = [...migracoes.matchAll(/errcode = '(\w+)'(?:, hint = '(\w+)')?/g)];
+    assert.equal(recusas.length, (migracoes.match(/\braise exception\b/g) || []).length, 'cada recusa com o código no formato conhecido');
     const doBanco = new Set(recusas.map(([, code, campo]) => chave(code, campo)));
     const dosCasos = new Set(CASOS_DO_PROGRAMA.filter(c => c.erro).map(c => chave(c.erro.code, c.erro.campo)));
     const foraDaRegra = ['42501', '23514'];
     assert.deepEqual([...doBanco].filter(k => !foraDaRegra.includes(k) && !dosCasos.has(k)).sort(), [], 'erros sem caso');
     assert.deepEqual([...dosCasos].filter(k => !doBanco.has(k)), [], 'casos com um erro que a migração não dá');
+  });
+});
+
+// O que a missão do curso exige do INVA (F1d, migração 20261127110000): a coluna e a gravação (public.gravar_programa,
+// recriada nela) conferem o formato que o app confere, e a gravação de antes continua inteira, com a lista a mais
+describe('O banco espelha o app: o que a missão do curso exige do INVA', () => {
+  const EXIGE = ler('supabase/migrations/20261127110000_habilitacoes_da_missao_do_curso.sql');
+  const corpo = (texto, nome, criar = 'create or replace function') => {
+    const inicio = texto.indexOf(`${criar} public.${nome}(`);
+    assert.ok(inicio >= 0, `${criar} ${nome}`);
+    return texto.slice(inicio, texto.indexOf('$$;', inicio));
+  };
+  const recusas = texto => [...texto.matchAll(/raise exception '([^']*)'[^;]*?errcode = '(\w+)'(?:, hint = '(\w+)')?/g)].map(([, msg, code, campo]) => `${code} ${campo || ''} ${msg}`);
+
+  it('o formato da lista é o do app: até LIMITE_DO_EXIGE ids, cada um em ID_DA_HABILITACAO; os ids do registro cabem nele', () => {
+    const valido = corpo(EXIGE, 'exige_da_missao_valido', 'create function');
+    assert.match(valido, new RegExp(`cardinality\\(p_exige\\) <= ${LIMITE_DO_EXIGE}\\b`));
+    assert.ok(valido.includes(`'${ID_DA_HABILITACAO.source}'`), 'a mesma expressão do app na tabela');
+    const gravar = corpo(EXIGE, 'gravar_programa');
+    assert.match(gravar, new RegExp(`jsonb_array_length\\(e -> 'exige'\\) > ${LIMITE_DO_EXIGE}\\b`));
+    assert.ok(gravar.includes(`'${ID_DA_HABILITACAO.source}'`), 'a mesma expressão do app na gravação');
+    assert.match(EXIGE, /add constraint missoes_do_curso_exige check \(public\.exige_da_missao_valido\(exige\)\)/);
+    assert.match(EXIGE, /add column exige text\[\] not null default '\{\}'/);
+    for (const { id } of HABILITACOES) assert.match(id, ID_DA_HABILITACAO, id);
+  });
+
+  it('a gravação recriada recusa o mesmo que a de antes, mais a lista exige (22023, exige), e a leitura devolve a lista', () => {
+    const antes = recusas(corpo(MIGRACAO, 'gravar_programa', 'create function'));
+    const depois = recusas(corpo(EXIGE, 'gravar_programa'));
+    assert.deepEqual(depois.filter(r => !r.startsWith('22023 exige ')), antes);
+    assert.equal(depois.filter(r => r.startsWith('22023 exige ')).length, 1);
+    const ler = corpo(EXIGE, 'programa_do_curso');
+    assert.match(ler, /'exige', to_jsonb\(m\.exige\)/);
+    assert.deepEqual(ler.replace(", 'exige', to_jsonb(m.exige)", '').replace('create or replace function', 'create function'), corpo(MIGRACAO, 'programa_do_curso', 'create function'));
+  });
+
+  it('cada recusa da migração tem um caso, com a dica', () => {
+    const doBanco = new Set([...EXIGE.matchAll(/errcode = '(\w+)'(?:, hint = '(\w+)')?/g)].map(([, code, campo]) => `${code} ${campo}`));
+    const dosCasos = new Set(CASOS_DO_PROGRAMA.filter(c => c.erro).map(c => `${c.erro.code} ${c.erro.campo}`));
+    assert.ok(doBanco.has('22023 exige'));
+    assert.deepEqual([...doBanco].filter(k => !dosCasos.has(k)), []);
   });
 });
 
@@ -166,5 +218,309 @@ describe('O banco espelha o app: o recurso do pedido da agenda', () => {
   it('só quem está conectado chama a função nova', () => {
     assert.ok(COM_RECURSO.includes(`revoke execute on function public.registrar_solicitacao(${ASSINATURA}, text) from public, anon;`));
     assert.ok(COM_RECURSO.includes(`grant execute on function public.registrar_solicitacao(${ASSINATURA}, text) to authenticated;`));
+  });
+});
+
+// A função de 13 argumentos (a migração #0b): a de 11 com a missão do curso e a confirmação do 7º voo local; os horários
+// fixos, a lista dos voos locais e o limite são os do app, e cada caso de test/helpers/casos-da-agenda.js é uma
+// verificação do banco
+describe('O banco espelha o app: a missão do curso e o limite do pedido da agenda', () => {
+  const MIGRACAO_0B = ler('supabase/migrations/20261127100000_missao_do_curso_e_limite_do_pedido.sql');
+  const TESTES = ['agenda-missao-do-curso', 'agenda-locais', 'agenda-preferencias'].map(nome => ler(`supabase/tests/database/${nome}.test.sql`)).join('\n');
+  const ASSINATURA = 'date, integer, text, text, text, text, numeric, text, text, boolean, text, uuid, boolean';
+  const corpo = MIGRACAO_0B.slice(MIGRACAO_0B.indexOf('create function public.registrar_solicitacao('), MIGRACAO_0B.indexOf('$$;'));
+
+  it('o Noturno às 17:30 e o Voo Solo às 06:30, como os horários da missão no app', () => {
+    const fixos = Object.fromEntries([...corpo.matchAll(/p_missao = '([^']+)' and p_horario is distinct from '(\d\d:\d\d)'/g)].map(r => [r[1], r[2]]));
+    assert.deepEqual(fixos, HORARIOS_FIXOS);
+    assert.deepEqual(fixos, { Noturno: hm(horariosDaMissao(null, 'Noturno', 'C172')[0]), 'Voo Solo': hm(horariosDaMissao(null, 'Voo Solo', 'C152')[0]) });
+  });
+
+  it('os voos locais e o limite são os do app', () => {
+    const listas = [...corpo.matchAll(/missao in \(((?:'[^']*'(?:, )?)+)\)/g)].map(r => [...r[1].matchAll(/'([^']+)'/g)].map(x => x[1]));
+    assert.equal(listas.length, 2, 'o pedido e os que já estão na agenda');
+    for (const lista of listas) assert.deepEqual(lista, MISSOES_LOCAIS);
+    assert.match(corpo, new RegExp(`\\) >= ${LIMITE_DE_VOOS_LOCAIS} then`));
+  });
+
+  it('a função nova não tem valor padrão, só quem está conectado a chama, e as de antes ficam', () => {
+    const cabeca = corpo.slice(0, corpo.indexOf(')'));
+    assert.doesNotMatch(cabeca, /default|=/i);
+    assert.ok(MIGRACAO_0B.includes(`revoke execute on function public.registrar_solicitacao(${ASSINATURA}) from public, anon;`));
+    assert.ok(MIGRACAO_0B.includes(`grant execute on function public.registrar_solicitacao(${ASSINATURA}) to authenticated;`));
+    assert.doesNotMatch(MIGRACAO_0B, /drop function|create or replace|drop column/);
+    assert.match(corpo, /public\.missao_e_recurso_validos\(p_missao, v_recurso, v_horas\)/);
+  });
+
+  it('cada caso da agenda é uma verificação do banco (o nome é a descrição)', () => {
+    const nomes = CASOS_DA_AGENDA.map(c => c.nome);
+    assert.equal(new Set(nomes).size, nomes.length, 'sem nomes repetidos');
+    for (const nome of nomes) assert.ok(!nome.includes("'"), `${nome}: sem aspas simples (o texto igual no SQL)`);
+    assert.deepEqual(nomes.filter(nome => !TESTES.includes(`'${nome}');`)), []);
+  });
+
+  // As recusas novas (o recurso, o horário fixo e a missão do curso, a de 22023; o limite, PT422) têm um caso; as de
+  // antes (quem pode, o horário específico, a duração e o prazo) são as da função de 11
+  it('cada recusa nova da função tem um caso, e nenhum caso espera uma recusa que a função não dá', () => {
+    const chave = (code, campo) => `${code} ${campo}`;
+    const daFuncao = new Set([...corpo.matchAll(/errcode = '(\w+)', hint = '(\w+)'/g)].map(([, code, campo]) => chave(code, campo)));
+    const dosCasos = new Set(CASOS_DA_AGENDA.filter(c => c.erro).map(c => chave(c.erro.code, c.erro.campo)));
+    const deAntes = ['22023 horas'];
+    // As da 2ª preferência e da lista de espera são da função de 16 argumentos (a migração do passo D1)
+    const doD1 = ['22023 horario2', '22023 esperar'];
+    assert.deepEqual([...daFuncao].filter(k => !deAntes.includes(k) && !dosCasos.has(k)).sort(), [], 'recusas sem caso');
+    assert.deepEqual([...dosCasos].filter(k => !daFuncao.has(k) && !doD1.includes(k)), [], 'casos com uma recusa que a função não dá');
+  });
+});
+
+// O nome completo nos dados pessoais e quem grava (a migração do passo A): o limite e os campos do histórico são os do app,
+// a Secretaria lê e não grava, a versão de 3 argumentos saiu, e cada caso de test/helpers/casos-dos-dados-pessoais.js é
+// uma verificação do banco
+describe('O banco espelha o app: o nome completo e quem grava os dados pessoais', () => {
+  const MIGRACAO_A = ler('supabase/migrations/20261128100000_nome_completo_nos_dados_pessoais.sql');
+  const TESTE = ler('supabase/tests/database/dados-pessoais.test.sql');
+
+  it('o limite do nome completo é o do app, na coluna e na função', () => {
+    assert.match(MIGRACAO_A, new RegExp(`nome_completo text check \\(char_length\\(nome_completo\\) between 1 and ${LIMITE_DO_NOME_COMPLETO}\\)`));
+    assert.match(MIGRACAO_A, new RegExp(`char_length\\(v_nome_completo\\) > ${LIMITE_DO_NOME_COMPLETO} then`));
+  });
+
+  it('o histórico diz os campos na ordem e com os nomes da tela', () => {
+    const rotulos = [...MIGRACAO_A.matchAll(/is distinct from v_\w+ then '([^']+)' end/g)].map(r => r[1]);
+    assert.deepEqual(rotulos, CAMPOS_PESSOAIS.map(c => c.rotulo));
+  });
+
+  it('só operador (e administrador, que conta como operador) grava; a leitura fica; a versão de 3 argumentos sai', () => {
+    assert.match(MIGRACAO_A, /select coalesce\(public\.perfil_atual\(\)::text = 'operador', false\)/);
+    assert.match(MIGRACAO_A, /if not public\.grava_dados_pessoais\(\) then/);
+    assert.ok(MIGRACAO_A.includes('drop function public.salvar_dados_pessoais(text, integer, jsonb);'));
+    assert.doesNotMatch(MIGRACAO_A, /function public\.le_dados_pessoais|drop policy|create policy|alter policy/);
+  });
+
+  it('cada caso do nome completo e de quem grava é uma verificação do banco (o nome é a descrição)', () => {
+    const nomes = [...CASOS_DOS_DADOS_PESSOAIS, ...QUEM_GRAVA_OS_DADOS_PESSOAIS].map(c => c.nome);
+    assert.equal(new Set(nomes).size, nomes.length, 'sem nomes repetidos');
+    assert.deepEqual(nomes.filter(nome => !TESTE.includes(`'${nome}'`)), []);
+  });
+});
+
+// A aprovação dos pedidos (o passo D1, a migração #3): a função de 16 argumentos e os atalhos de 13, 11 e 10 sobre uma
+// função interna com as regras da de 13; os voos locais, o limite, os horários fixos e o fuso são os do app; quem chama
+// cada função; e cada caso de test/helpers/casos-das-solicitacoes.js é uma verificação do banco
+describe('O banco espelha o app: a aprovação dos pedidos', () => {
+  const D1 = ler('supabase/migrations/20261129100000_aprovacao_dos_pedidos.sql');
+  const MIGRACAO_0B = ler('supabase/migrations/20261127100000_missao_do_curso_e_limite_do_pedido.sql');
+  const TESTES = ['agenda-aprovacao', 'agenda-preferencias'].map(nome => ler(`supabase/tests/database/${nome}.test.sql`)).join('\n');
+  const ARGUMENTOS = 'date, integer, text, text, text, text, numeric, text, text, boolean';
+  const ASSINATURAS = { 16: `${ARGUMENTOS}, text, uuid, boolean, text, boolean, boolean`, 13: `${ARGUMENTOS}, text, uuid, boolean`, 11: `${ARGUMENTOS}, text`, 10: ARGUMENTOS };
+  // Cada criação de função da migração, do nome ao fim do corpo
+  const funcoes = [...D1.matchAll(/create (?:or replace )?function public\.(\w+)\(([\s\S]*?)\)\s+returns[\s\S]*?\$\$;/g)]
+    .map(([texto, nome, parametros]) => ({ texto, nome, n: parametros.split(',').length }));
+  const funcao = (nome, n) => funcoes.find(f => f.nome === nome && (n === undefined || f.n === n)).texto;
+  const interna = funcao('registrar_solicitacao_interna');
+  // As regras da de 13 (o recurso, os horários fixos e a missão do curso), da de 0b e do bloco p_regras_do_recurso da interna
+  const regrasDa13 = () => {
+    const corpo13 = MIGRACAO_0B.slice(MIGRACAO_0B.indexOf('  -- O recurso: obrigatório'), MIGRACAO_0B.indexOf('  -- No máximo 6 voos locais'));
+    return corpo13.trimEnd().split('\n').map(l => (l ? `  ${l}` : l)).join('\n');
+  };
+
+  it('a interna tem as regras da de 13 (o recurso, os horários fixos e a missão do curso), iguais, só com elas', () => {
+    const bloco = interna.slice(interna.indexOf('  if p_regras_do_recurso then\n') + '  if p_regras_do_recurso then\n'.length, interna.indexOf('\n  end if;\n  -- A 2ª preferência'));
+    assert.equal(bloco, regrasDa13());
+  });
+
+  it('os voos locais, o limite, os horários fixos e o dia de São Paulo são os do app', () => {
+    const listas = [...interna.matchAll(/missao in \(((?:'[^']*'(?:, )?)+)\)/g)].map(r => [...r[1].matchAll(/'([^']+)'/g)].map(x => x[1]));
+    assert.deepEqual(listas, [Object.keys(HORARIOS_FIXOS), MISSOES_LOCAIS, MISSOES_LOCAIS], 'os de um horário só (a 2ª preferência), o pedido e os que já estão na agenda');
+    assert.match(interna, new RegExp(`\\) >= ${LIMITE_DE_VOOS_LOCAIS} then`));
+    const fusos = [...D1.matchAll(/at time zone '([^']+)'/g)].map(r => r[1]);
+    assert.ok(fusos.length >= 5);
+    assert.deepEqual([...new Set(fusos)], [FUSO_DO_AEROCLUBE]);
+    assert.ok(interna.includes("p_horario2 !~ '^[0-2][0-9]:[0-5][0-9]$'"), 'o formato da 2ª preferência é o do 1º horário');
+    assert.ok(D1.includes("add column horario2 text check (horario2 ~ '^[0-2][0-9]:[0-5][0-9]$')"));
+  });
+
+  it('a de 16 chama a interna com as regras da de 13; os atalhos, sem 2ª preferência e sem a lista de espera, aprovando o do operador', () => {
+    const chamada = n => {
+      const r = /registrar_solicitacao_interna\(([^;]*)\);/.exec(funcao('registrar_solicitacao', n));
+      return r[1].split(/,\s*/).map(a => a.trim()).slice(10);
+    };
+    const operador = "coalesce(public.perfil_atual()::text = 'operador'";
+    assert.deepEqual(chamada(16), ['p_recurso', 'p_missao_do_curso', 'p_confirmar_limite', 'p_horario2', 'p_aprovar', 'p_esperar', 'true']);
+    assert.deepEqual(chamada(13), ['p_recurso', 'p_missao_do_curso', 'p_confirmar_limite', 'null', operador, 'false)', 'false', 'true']);
+    assert.deepEqual(chamada(11), ['p_recurso', 'null', 'false', 'null', operador, 'false)', 'false', 'false']);
+    assert.deepEqual(chamada(10), ['null', 'null', 'false', 'null', operador, 'false)', 'false', 'false']);
+    for (const n of [16, 13, 11, 10]) {
+      const texto = funcao('registrar_solicitacao', n);
+      assert.doesNotMatch(texto.slice(0, texto.indexOf(')')), /default|=/i, `${n} argumentos, sem valor padrão`);
+      assert.match(texto, /security definer\s+set search_path = ''/);
+    }
+  });
+
+  it('quem chama: a de 16, aprovar, retirar, cancelar, a contagem e os atalhos só quem está conectado; a interna e a conversão, ninguém (nem o service_role, a quem o Supabase dá toda função nova); a de 9 sai', () => {
+    const daApi = [...Object.values(ASSINATURAS).map(a => `registrar_solicitacao(${a})`), 'cancelar_solicitacao(bigint, text)', 'aprovar_solicitacoes(bigint[])',
+      'retirar_aprovacao_da_solicitacao(bigint)', 'solicitacoes_por_dia(date, date)'];
+    for (const f of daApi) {
+      assert.ok(D1.includes(`revoke execute on function public.${f} from public, anon;`), f);
+      assert.ok(D1.includes(`grant execute on function public.${f} to authenticated;`), f);
+    }
+    for (const f of [`registrar_solicitacao_interna(${ASSINATURAS[16]}, boolean)`, 'aprovar_solicitacoes_de_antes_da_aprovacao(boolean)']) {
+      assert.ok(D1.includes(`revoke execute on function public.${f} from public, anon, authenticated, service_role;`), f);
+      assert.ok(!D1.includes(`grant execute on function public.${f.slice(0, f.indexOf('('))}`), f);
+    }
+    assert.match(funcao('solicitacoes_por_dia'), /security invoker/);
+    assert.ok(D1.includes('drop function public.registrar_solicitacao(date, integer, text, text, text, text, text, text, boolean);'));
+    assert.deepEqual([...D1.matchAll(/drop (?:function|column|table|policy)[^;]*;/g)].map(r => r[0]), ['drop function public.registrar_solicitacao(date, integer, text, text, text, text, text, text, boolean);']);
+    assert.match(D1, /select public\.aprovar_solicitacoes_de_antes_da_aprovacao\(true\);\s*$/);
+  });
+
+  it('cada caso da aprovação é uma verificação do banco (o nome é a descrição)', () => {
+    const nomes = CASOS_DAS_SOLICITACOES.map(c => c.nome);
+    assert.equal(new Set(nomes).size, nomes.length, 'sem nomes repetidos');
+    for (const nome of nomes) assert.ok(!nome.includes("'"), `${nome}: sem aspas simples (o texto igual no SQL)`);
+    assert.deepEqual(nomes.filter(nome => !TESTES.includes(`'${nome}');`)), []);
+  });
+
+  // O papel sem dica (quem pode registrar e cancelar) e a duração são das funções de antes
+  it('cada recusa das funções da migração, com a dica, tem um caso, e nenhum caso espera uma recusa que elas não dão', () => {
+    const chave = (code, campo) => (campo ? `${code} ${campo}` : code);
+    const recusas = [...D1.matchAll(/errcode = '(\w+)'(?:, hint = '(\w+)')?/g)];
+    assert.equal(recusas.length, (D1.match(/\braise exception\b/g) || []).length, 'cada recusa com o código no formato conhecido');
+    const doBanco = new Set(recusas.map(([, code, campo]) => chave(code, campo)));
+    const casos = [...CASOS_DA_AGENDA.filter(c => c.erro), ...CASOS_DAS_SOLICITACOES.flatMap(c => c.passos.filter(p => p.erro))];
+    const dosCasos = new Set(casos.map(c => chave(c.erro.code, c.erro.campo)));
+    const deAntes = ['42501', '22023 horas'];
+    assert.deepEqual([...doBanco].filter(k => !deAntes.includes(k) && !dosCasos.has(k)).sort(), [], 'recusas sem caso');
+    assert.deepEqual([...dosCasos].filter(k => !doBanco.has(k)), [], 'casos com uma recusa que a migração não dá');
+  });
+});
+
+// A regra (a) de novo (G2, a migração #4): o arquivo só chama a conversão do D1 sem a regra dos operadores (nada de esquema
+// muda), e cada caso de test/helpers/casos-dos-importados.js é uma verificação do pgTAP dela, que roda a conversão duas vezes
+describe('O banco espelha o app: os importados já aprovados (G2)', () => {
+  const G2 = ler('supabase/migrations/20261129100100_importados_ja_aprovados.sql');
+  const TESTE = ler('supabase/tests/database/importados-ja-aprovados.test.sql');
+  it('a migração é a conversão do D1, só a regra (a), e nada mais', () => {
+    const comandos = G2.split('\n').filter(l => l.trim() && !l.trim().startsWith('--'));
+    assert.deepEqual(comandos, ['select public.aprovar_solicitacoes_de_antes_da_aprovacao(false);']);
+  });
+  it('o pgTAP roda a conversão duas vezes, com uma verificação por caso, e o plano conta todas', () => {
+    assert.equal([...TESTE.matchAll(/public\.aprovar_solicitacoes_de_antes_da_aprovacao\(false\)/g)].length, 2);
+    const nomes = CASOS_DOS_IMPORTADOS.map(c => c.nome);
+    assert.equal(new Set(nomes).size, nomes.length, 'sem nomes repetidos');
+    assert.deepEqual(nomes.filter(nome => !TESTE.includes(`'${nome}');`)), []);
+    const verificacoes = [...TESTE.matchAll(/^select (?:is|ok|results_eq)\(/gm)].length;
+    assert.equal(Number(/select plan\((\d+)\);/.exec(TESTE)[1]), verificacoes);
+    assert.equal(CASOS_DOS_IMPORTADOS.filter(c => c.aprovado).length, Number(/aprovar_solicitacoes_de_antes_da_aprovacao\(false\), (\d+),/.exec(TESTE)[1]));
+  });
+});
+
+// A chave do registro (a migração 20261201100000, #125): a função de 17 argumentos chama a de 16 (que fica, para as abas
+// abertas do app de antes) e só acrescenta a chave; e cada caso é uma verificação do banco
+describe('O banco espelha o app: a chave do registro', () => {
+  const sql = ler('supabase/migrations/20261201100000_chave_do_registro.sql').split('\n').filter(l => !l.trim().startsWith('--')).join('\n');
+  const TESTE = ler('supabase/tests/database/agenda-chave.test.sql');
+  const DE_16 = 'date, integer, text, text, text, text, numeric, text, text, boolean, text, uuid, boolean, text, boolean, boolean';
+  const [, parametros] = /create function public\.registrar_solicitacao\(([\s\S]*?)\)\s+returns bigint/.exec(sql);
+  const corpo = sql.slice(sql.indexOf('as $$'), sql.indexOf('\n$$;'));
+
+  it('nada sai nem é trocado: nenhuma função derrubada, nenhum direito novo na tabela', () => {
+    assert.doesNotMatch(sql, /\bdrop\b|create or replace|\bdelete\b|\bgrant (?:select|insert|update|all)/i);
+    assert.equal([...sql.matchAll(/create function/g)].length, 1);
+  });
+
+  it('a coluna é um uuid que pode faltar, único', () => {
+    assert.match(sql, /add column chave_do_registro uuid,\s+add constraint solicitacoes_chave_do_registro unique \(chave_do_registro\);/);
+  });
+
+  it('a função de 17 argumentos é a de 16 com p_chave no fim, sem valor padrão, com os mesmos direitos', () => {
+    assert.equal(parametros.split(',').length, 17);
+    assert.match(parametros, /p_chave uuid\s*$/);
+    assert.doesNotMatch(parametros, /default|=/i);
+    assert.match(sql, /returns bigint\s+language plpgsql\s+security definer\s+set search_path = ''/);
+    assert.ok(sql.includes(`revoke execute on function public.registrar_solicitacao(${DE_16}, uuid) from public, anon;`));
+    assert.ok(sql.includes(`grant execute on function public.registrar_solicitacao(${DE_16}, uuid) to authenticated;`));
+  });
+
+  it('a ordem: quem pode, a trava da chave, o pedido dela, e só então o registro pela de 16 e a chave gravada', () => {
+    const passos = ["not in ('secretaria', 'operador')", 'pg_advisory_xact_lock(', 'where s.chave_do_registro = p_chave', 'nova := public.registrar_solicitacao(', 'set chave_do_registro = p_chave where id = nova'];
+    const lugares = passos.map(p => corpo.indexOf(p));
+    assert.ok(lugares.every(l => l >= 0), String(lugares));
+    assert.deepEqual([...lugares].sort((a, b) => a - b), lugares);
+    const [, args] = /nova := public\.registrar_solicitacao\(([^;]*)\);/.exec(corpo);
+    assert.deepEqual(args.split(/,\s*/).map(a => a.trim()), parametros.split(',').slice(0, 16).map(a => a.trim().split(' ')[0]), 'os 16, na ordem');
+  });
+
+  it('a chave repetida é comparada com a conta, o cancelamento, a aprovação e tudo o que o pedido grava', () => {
+    for (const trecho of ['v.usuario is distinct from auth.uid()', 'v.cancelada_em is not null', 'v.data is distinct from p_data', 'v.aluno is distinct from p_aluno', 'v.missao is distinct from p_missao',
+      'v.recurso is distinct from nullif(trim(p_recurso), \'\')', 'v.horario is distinct from p_horario\n', 'v.horario2 is distinct from p_horario2', 'v.missao_do_curso is distinct from p_missao_do_curso',
+      'v.observacao is distinct from nullif(trim(p_observacao), \'\')', 'v.registrado_por is distinct from trim(p_registrado_por)',
+      '(v.aprovada_em is not null) is distinct from (coalesce(p_aprovar, false) or v.excecao)']) assert.ok(corpo.includes(trecho), trecho);
+    // As horas como a de 16 grava (o Ground, sempre GROUND_DURATION_H), calculadas num if antes da comparação (o Supabase CLI
+    // corta o corpo da função num "case ... end" dentro de um if)
+    assert.match(corpo, new RegExp(`if p_missao like 'Ground%' then\\s+horas_gravadas := ${String(GROUND_DURATION_H).replace('.', '\\.')};\\s+else\\s+horas_gravadas := round\\(p_horas, 1\\);\\s+end if;`));
+    assert.match(corpo, /v\.horas is distinct from horas_gravadas/);
+    const recusas = [...corpo.matchAll(/errcode = '(\w+)'(?:, hint = '(\w+)')?/g)].map(([, code, campo]) => `${code} ${campo ?? ''}`.trim());
+    assert.deepEqual(recusas, ['42501', 'PT409 chave']);
+  });
+
+  it('cada caso da chave é uma verificação de agenda-chave.test.sql, e o plano conta todas', () => {
+    const nomes = CASOS_DA_CHAVE.map(c => c.nome);
+    assert.equal(new Set(nomes).size, nomes.length, 'sem nomes repetidos');
+    for (const nome of nomes) assert.ok(!nome.includes("'"), nome);
+    assert.deepEqual(nomes.filter(nome => !TESTE.includes(`'${nome}');`)), []);
+    const verificacoes = [...TESTE.matchAll(/^select (?:is|ok|has_column|col_is_null|col_is_unique|throws_ok)\(/gm)].length;
+    assert.equal(Number(/select plan\((\d+)\);/.exec(TESTE)[1]), verificacoes);
+  });
+});
+
+// O Excel aberto numa aba nova (a migração 20261129200000_planilhas_temporarias.sql): o bucket, o limite, o tipo do arquivo,
+// as 2 h da limpeza e o nome que o banco aceita são os de js/planilha-temporaria.js, e o pgTAP dela conta todas as
+// verificações no plano
+describe('O banco espelha o app: as planilhas temporárias', () => {
+  const MIGRACAO_DAS_PLANILHAS = ler('supabase/migrations/20261129200000_planilhas_temporarias.sql');
+  const TESTE = ler('supabase/tests/database/exportacoes.test.sql');
+  it('o bucket é o do app, privado, com o limite e o tipo do arquivo do app', async () => {
+    const { BUCKET, LIMITE_BYTES, MIME } = await import('../../js/planilha-temporaria.js');
+    const bucket = /insert into storage\.buckets \(id, name, public, file_size_limit, allowed_mime_types\)\s+values \('([^']+)', '([^']+)', (\w+), (\d+), array\['([^']+)'\]\)/.exec(MIGRACAO_DAS_PLANILHAS);
+    assert.ok(bucket, 'a migração cria o bucket');
+    assert.deepEqual(bucket.slice(1), [BUCKET, BUCKET, 'false', String(LIMITE_BYTES), MIME]);
+    for (const politica of [...MIGRACAO_DAS_PLANILHAS.matchAll(/create policy "([^"]+)" on storage\.objects[\s\S]*?;/g)]) {
+      assert.match(politica[0], new RegExp(`bucket_id = '${BUCKET}'`), politica[1]);
+      assert.ok(politica[1].startsWith(`${BUCKET}:`), politica[1]);
+    }
+  });
+
+  it('cada conta lê só as planilhas dela e apaga só as dela que passaram das horas do app; nenhuma política de troca', async () => {
+    const { LIMPEZA_DEPOIS_DE_H, VALIDADE_DO_LINK_S } = await import('../../js/planilha-temporaria.js');
+    const dona = /owner_id = \(select auth\.uid\(\)\)::text/;
+    const ler = /create policy "[^"]+" on storage\.objects for select to authenticated\s+using \(([\s\S]*?)\);/.exec(MIGRACAO_DAS_PLANILHAS);
+    assert.ok(ler);
+    assert.match(ler[1], dona, 'a leitura (listar e assinar) é só do dono');
+    assert.match(ler[1], /\(select public\.le_a_escala\(\)\)/);
+    const apagar = /create policy "[^"]+" on storage\.objects for delete to authenticated\s+using \(([\s\S]*?)\);/.exec(MIGRACAO_DAS_PLANILHAS);
+    assert.ok(apagar);
+    assert.match(apagar[1], new RegExp(`created_at < now\\(\\) - interval '${LIMPEZA_DEPOIS_DE_H} hours'`));
+    assert.match(apagar[1], dona);
+    assert.match(apagar[1], /\(select public\.le_a_escala\(\)\)/);
+    assert.ok(LIMPEZA_DEPOIS_DE_H * 3600 > VALIDADE_DO_LINK_S, 'a planilha só é apagada depois que o link dela venceu');
+    assert.doesNotMatch(MIGRACAO_DAS_PLANILHAS, /for update/, 'nenhuma política de troca');
+    assert.equal([...MIGRACAO_DAS_PLANILHAS.matchAll(/create policy /g)].length, 3);
+  });
+
+  it('o nome que o app dá à planilha é o que a migração aceita (e só ele)', async () => {
+    const { caminhoDaPlanilha } = await import('../../js/planilha-temporaria.js');
+    const [, padrao] = /and name ~ '([^']+)'\);/.exec(MIGRACAO_DAS_PLANILHAS);
+    const aceita = new RegExp(padrao);
+    for (let i = 0; i < 20; i++) assert.match(caminhoDaPlanilha('2026-11-30', crypto.randomUUID()), aceita);
+    for (const nome of ['x.xlsx', `../${caminhoDaPlanilha('2026-11-30', crypto.randomUUID())}`, caminhoDaPlanilha('2026-11-30', crypto.randomUUID()).replace('.xlsx', '.csv'),
+      `pasta/${caminhoDaPlanilha('2026-11-30', crypto.randomUUID())}`, caminhoDaPlanilha('2026-11-30', 'nao-e-uuid')]) {
+      assert.doesNotMatch(nome, aceita, nome);
+    }
+  });
+
+  it('o pgTAP das planilhas conta todas as verificações no plano', () => {
+    const verificacoes = [...TESTE.matchAll(/^select (?:is|ok|lives_ok|throws_ok)\(/gm)].length;
+    assert.equal(Number(/select plan\((\d+)\);/.exec(TESTE)[1]), verificacoes);
   });
 });

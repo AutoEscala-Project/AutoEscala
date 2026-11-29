@@ -13,25 +13,28 @@ const E2E = fileURLToPath(new URL('../e2e/', import.meta.url));
 // #dt, e que pega o seletor montado, como `#ag-${campo}`), os drivers onde ele pode aparecer e os testes da tela dona
 // dele. Um id também é achado quando o teste o lê pelo DOM (getElementById('dt'), activeElement.id === 'dt')
 const DONOS = [
-  // A casca (F1): a data, as abas, o Histórico e o menu da conta
-  { seletor: '#dt', achar: /#dt(?![\w-])/, drivers: ['casca.js'] },
-  { seletor: '#dt-ant', achar: /#dt-ant(?![\w-])/, drivers: ['casca.js'] },
-  { seletor: '#dt-prox', achar: /#dt-prox(?![\w-])/, drivers: ['casca.js'] },
-  { seletor: '#dt-rotulo', achar: /#dt-rotulo(?![\w-])/, drivers: ['casca.js'] },
-  { seletor: '#dt-rel', achar: /#dt-rel(?![\w-])/, drivers: ['casca.js'] },
-  { seletor: '#nav button', achar: /#nav button/, drivers: ['casca.js', 'invariantes.js'] },
+  // A casca (F1): a data (o trilho: o nome dela, o calendário e os botões que recolhem), a linha, o Histórico e o menu da conta
+  { seletor: '#trilho', achar: /#trilho(?![\w-])/, drivers: ['casca.js', 'invariantes.js'] },
+  { seletor: '.cal-dia', achar: /\.cal-dia(?![\w-])/, drivers: ['casca.js'] },
+  { seletor: '#trilho-rotulo', achar: /#trilho-rotulo(?![\w-])/, drivers: ['casca.js'] },
+  { seletor: '#trilho-rel', achar: /#trilho-rel(?![\w-])/, drivers: ['casca.js'] },
+  { seletor: '#btn-recolher-trilho', achar: /#btn-recolher-trilho(?![\w-])/, drivers: ['casca.js'] },
+  { seletor: '#btn-avisos', achar: /#btn-avisos(?![\w-])/, drivers: ['casca.js'] },
+  { seletor: ':is(#navegacao, #linha) a[data-nav]', achar: /:is\(#navegacao, #linha\) a\[data-nav\]/, drivers: ['casca.js'] },
   { seletor: '#btn-open-log', achar: /#btn-open-log(?![\w-])/, drivers: ['casca.js'] },
   { seletor: '#btn-menu-conta', achar: /#btn-menu-conta(?![\w-])/, drivers: ['casca.js'] },
-  // Recursos (B): a disponibilidade do dia e as janelas de operação
-  { seletor: '#eqs', achar: /#eqs(?![\w-])/, drivers: ['recursos.js'], testes: ['recursos.spec.js'] },
-  { seletor: '#wins', achar: /#wins(?![\w-])/, drivers: ['recursos.js'], testes: ['recursos.spec.js'] },
-  // Instrutores (C): a grade do dia e o "Vem"
-  { seletor: '#inst-dia', achar: /#inst-dia(?![\w-])/, drivers: ['instrutores.js'], testes: ['instrutores.spec.js'] },
-  { seletor: '#inst-dia-cab', achar: /#inst-dia-cab(?![\w-])/, drivers: ['instrutores.js'], testes: ['instrutores.spec.js'] },
+  // Recursos (B): a lista e o detalhe; os horários fechados da data, na Escala (o bloco é do B)
+  { seletor: '#rec', achar: /#rec(?![\w-])/, drivers: ['recursos.js'], testes: ['recursos.spec.js'] },
+  { seletor: '#det-rec', achar: /#det-rec(?![\w-])/, drivers: ['recursos.js'], testes: ['recursos.spec.js', 'revisao.spec.js', 'selos.spec.js'] },
+  { seletor: '#fechamentos', achar: /#fechamentos(?![\w-])/, drivers: ['recursos.js'], testes: ['recursos.spec.js', 'fechamentos.spec.js'] },
+  // INVAs (C): a lista, o instrutor aberto no detalhe (com os turnos e "Editar faixas") e o "Vem"
+  { seletor: '#ins', achar: /#ins(?![\w-])/, drivers: ['instrutores.js'], testes: ['instrutores.spec.js'] },
+  { seletor: '#det-ins*', achar: /#det-ins(?:[\w-]|\$\{|(?![\w-]))/, drivers: ['instrutores.js'], testes: ['instrutores.spec.js'] },
   { seletor: 'data-f="on"', achar: /data-f="on"/, drivers: ['instrutores.js'], testes: ['instrutores.spec.js'] },
-  // A Demanda (G1, G2): o "Voa" de cada pedido
-  { seletor: 'data-f="fly"', achar: /data-f="fly"/, drivers: ['demanda.js'], testes: ['demanda.spec.js'] },
-  { seletor: '#importar-agenda', achar: /#importar-agenda(?![\w-])/, drivers: ['demanda.js'], testes: ['demanda.spec.js'] },
+  // O Processamento (G2): "Atualizar a escala", a linha de estado das ações e "Recomeçar pelos pedidos"
+  { seletor: '#proc-atualizar', achar: /#proc-atualizar(?![\w-])/, drivers: ['processamento.js'], testes: ['processamento.spec.js', 'agenda-compartilhado.spec.js'] },
+  { seletor: '#proc-status', achar: /#proc-status(?![\w-])/, drivers: ['processamento.js'] },
+  { seletor: '#proc-recomecar', achar: /#proc-recomecar(?![\w-])/, drivers: ['processamento.js'], testes: ['processamento.spec.js', 'abertura.spec.js', 'cursos-no-dia.spec.js'] },
   // Os pedidos (D2): o formulário da Agenda
   { seletor: '#ag-*', achar: /#ag-(?:[\w-]|\$\{)/, drivers: ['pedidos.js'], testes: ['agenda.spec.js', 'agenda-compartilhado.spec.js'] },
   // A Escala e a aprovação (H)
@@ -39,7 +42,10 @@ const DONOS = [
   { seletor: '#btn-reabrir', achar: /#btn-reabrir(?![\w-])/, drivers: ['escala.js'], testes: ['aprovacao.spec.js'] },
   { seletor: '#exp', achar: /#exp(?![\w-])/, drivers: ['escala.js'] },
   { seletor: '#pdf', achar: /#pdf(?![\w-])/, drivers: ['escala.js'] },
-  { seletor: '#xlsx', achar: /#xlsx(?![\w-])/, drivers: ['escala.js'] }
+  { seletor: '#xlsx', achar: /#xlsx(?![\w-])/, drivers: ['escala.js'] },
+  { seletor: '#btn-fixar-novos', achar: /#btn-fixar-novos(?![\w-])/, drivers: ['escala.js'] },
+  { seletor: '#pendencias', achar: /#pendencias(?![\w-])/, drivers: ['escala.js'] },
+  { seletor: '#btn-share-link', achar: /#btn-share-link(?![\w-])/, drivers: ['escala.js'] }
 ];
 
 // O id lido pelo DOM, sem o "#": getElementById('dt'), el.id === 'dt'
@@ -60,7 +66,7 @@ const doE2E = arquivos(E2E).map(caminho => ({ nome: relative(E2E, caminho).split
 describe('Os donos dos seletores (os testes E2E passam pelos drivers)', () => {
   it('os nove drivers existem e test/e2e/fixtures.js reexporta todos', () => {
     const fixtures = doE2E.find(a => a.nome === 'fixtures.js').texto;
-    for (const tela of ['casca', 'invariantes', 'recursos', 'instrutores', 'alunos', 'demanda', 'pedidos', 'escala', 'cursos']) {
+    for (const tela of ['casca', 'invariantes', 'recursos', 'instrutores', 'alunos', 'processamento', 'pedidos', 'escala', 'cursos']) {
       assert.ok(doE2E.some(a => a.nome === `telas/${tela}.js`), `test/e2e/telas/${tela}.js`);
       assert.match(fixtures, new RegExp(`export \\* from '\\./telas/${tela}\\.js';`), `fixtures.js reexporta telas/${tela}.js`);
     }
@@ -75,6 +81,9 @@ describe('Os donos dos seletores (os testes E2E passam pelos drivers)', () => {
     assert.ok(dt.test('document.getElementById("dt")'));
     assert.ok(!dt.test("document.activeElement.id === 'dt-rotulo'"));
     assert.equal(lidoPeloDom('#ag-*'), null);
+    const det = DONOS.find(d => d.seletor === '#det-ins*').achar, lista = DONOS.find(d => d.seletor === '#ins').achar;
+    assert.ok(det.test("page.locator('#det-ins-turno-dia')") && det.test("page.locator('#det-ins .det')"));
+    assert.ok(lista.test("page.locator('#ins > li')") && !lista.test("page.locator('#ins-contagem')") && !lista.test("irPara(page, '#/ins')"));
   });
 
   for (const { seletor, achar, drivers, testes = [] } of DONOS) {

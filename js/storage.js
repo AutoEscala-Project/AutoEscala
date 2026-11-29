@@ -1,10 +1,11 @@
 // Camada de acesso a dados: estado inicial, migrações de schema e persistência por um backend (localStorage ou
 // Supabase).
-import { WIN } from './config.js';
+
+import { GROUND_REG } from './config.js';
 import { FROTA_INICIAL, normalizarFrota } from './frota.js';
-import { pad, LIMITE_DO_NOME, hojeISO } from './format.js';
+import { pad, LIMITE_DO_NOME, hojeISO, somarDias } from './format.js';
 import { normalizeMissionFields, proximoMid, pesoValido } from './rules.js';
-import { HORARIOS_INICIAIS, normalizarHorarios } from './horarios.js';
+import { HORARIOS_INICIAIS, normalizarHorarios, INICIOS_DOS_TEMPOS } from './horarios.js';
 import { backendLocal } from './backends/local.js';
 import { separar, juntar, diaPadrao, diaParaCopiar, converterLegado, biDosDias } from './dias.js';
 import { ESQUEMA, migrarCadastro, migrarDia, precisaMigrar, antesDosCursosProprios, renomearSimulador } from './migracoes.js';
@@ -15,12 +16,16 @@ import { normalizarEscalaGravada } from './escala-gravada.js';
 import { normalizarHangar } from './hangar.js';
 import { LIMITES_DA_LEI, normalizarLimites, comHorasExternas } from './limites.js';
 import { noturnosDaVespera, comRepousoDoNoturno, voltasConferem } from './noturno.js';
-import { normalizarFixos, normalizarAprovacao } from './fixos.js';
+import { normalizarFixos, normalizarAprovacao, pinosDoNoturno } from './fixos.js';
+import { normalizarExportacoes } from './exportacoes.js';
+import { normalizarLimitacoes } from './limitacoes.js';
 import { normalizarCriterios } from './criterios.js';
 import { normalizarPainel } from './config-do-painel.js';
 import { normalizarCursos, normalizarCursoDoAluno } from './cursos.js';
 import { normalizarProgramas, programaDoLegado } from './programa.js';
 import { inativo, inativoValeEm, ativosNaData } from './inativos.js';
+import { contagemPorDia } from './agenda.js';
+import { normalizarFaixas, normalizarPausas } from './disponibilidade.js';
 
 // A recusa de quem só consulta (o Gestor e a Secretaria no modo compartilhado, ou a tela travada depois de um
 // conflito), com o código do servidor
@@ -47,7 +52,7 @@ export const ApiClient = {
   createFreshState() {
     const state = {
       schemaVer: 4,
-      win: WIN.map(() => true),
+      win: INICIOS_DOS_TEMPOS.map(() => true),
       av: {},
       nid: 1000,
       // Sem cadastro: no modo compartilhado os instrutores e alunos vêm do servidor
@@ -57,6 +62,8 @@ export const ApiClient = {
       fObs: {},
       horas: {},
       importadas: [],
+      exportacoes: {},
+      reabertura: null,
       frota: FROTA_INICIAL.map(f => ({ ...f })),
       horarios: normalizarHorarios(HORARIOS_INICIAIS),
       hangar: normalizarHangar(null, FROTA_INICIAL),
@@ -79,12 +86,15 @@ export const ApiClient = {
     // Escala aprovada: os voos fixos e quem aprovou
     x.fixos = normalizarFixos(x.fixos);
     x.aprovacao = normalizarAprovacao(x.aprovacao);
+    // As exportações da data e quem reabriu a escala (formato 30; o H as escreve): só no formato
+    x.exportacoes = normalizarExportacoes(x.exportacoes);
+    x.reabertura = normalizarAprovacao(x.reabertura);
     // Critérios da compactação
     x.criterios = normalizarCriterios(x.criterios);
     if (!x.horas || typeof x.horas !== 'object' || Array.isArray(x.horas)) x.horas = {};
     x.horas = Object.fromEntries(Object.entries(x.horas).filter(([, h]) => typeof h === 'number' && Number.isFinite(h) && h >= 0 && h <= 60));
     x.importadas = Array.isArray(x.importadas) ? x.importadas.filter(id => Number.isInteger(id) && id > 0) : [];
-    x.win = Array.isArray(x.win) && x.win.length === WIN.length ? x.win.map(v => v !== false) : WIN.map(() => true);
+    x.win = Array.isArray(x.win) && x.win.length === INICIOS_DOS_TEMPOS.length ? x.win.map(v => v !== false) : INICIOS_DOS_TEMPOS.map(() => true);
     if (!x.nid || x.nid < 1000) x.nid = 1000;
     // A frota: disponibilidade e horas só dos recursos dela; um recurso que o dia não conhece começa disponível
     // (os simuladores com os nomes anteriores à versão 5 são renomeados antes)
@@ -114,6 +124,8 @@ export const ApiClient = {
     const naFrota = r => x.frota.some(f => f.reg === r);
     const av = Object.fromEntries(Object.entries(x.av && typeof x.av === 'object' ? x.av : {}).map(([r, v]) => [renomearSimulador(r), v]));
     x.av = Object.fromEntries(x.frota.map(f => [f.reg, typeof av[f.reg] === 'boolean' ? av[f.reg] : true]));
+    // A Sala Ground não é da frota: a chave dela fica só quando é booleana (S4; sem ela, a sala está disponível)
+    if (typeof av[GROUND_REG] === 'boolean') x.av[GROUND_REG] = av[GROUND_REG];
     x.horas = Object.fromEntries(Object.entries(x.horas).map(([r, h]) => [renomearSimulador(r), h]).filter(([r]) => naFrota(r)));
 
     if (!x.schemaVer || x.schemaVer < 3) {
@@ -124,7 +136,7 @@ export const ApiClient = {
         on: old.on !== false,
         lv: old.lv >= 1 && old.lv <= 9 ? old.lv : 1,
         kg: old.kg > 0 ? old.kg : 0,
-        aw: Array.isArray(old.aw) && old.aw.length === WIN.length ? old.aw : WIN.map(() => true),
+        aw: Array.isArray(old.aw) && old.aw.length === INICIOS_DOS_TEMPOS.length ? old.aw : INICIOS_DOS_TEMPOS.map(() => true),
         ...(Array.isArray(old.hab) ? { hab: old.hab } : {})
       }));
 
@@ -147,7 +159,10 @@ export const ApiClient = {
       Object.assign(i, { nm: nome(i.nm, `Instrutor ${i.id}`), on: i.on !== false, kg: pesoValido(i.kg) });
       // Inativo no cadastro (formato 26): só true fica
       if (i.inativo !== true) delete i.inativo;
-      i.aw = Array.isArray(i.aw) && i.aw.length === WIN.length ? i.aw.map(v => v === true) : WIN.map(() => true);
+      i.aw = Array.isArray(i.aw) && i.aw.length === INICIOS_DOS_TEMPOS.length ? i.aw.map(v => v === true) : INICIOS_DOS_TEMPOS.map(() => true);
+      // As faixas e as pausas da data (C, formato 29): só com a lista das faixas; sem ela, as duas saem (o aw vale)
+      if (Array.isArray(i.faixas)) Object.assign(i, { faixas: normalizarFaixas(i.faixas), pausas: normalizarPausas(i.pausas) });
+      else { delete i.faixas; delete i.pausas; }
     });
     x.stu = x.stu.filter(comId);
     x.stu.forEach(s => {
@@ -157,6 +172,10 @@ export const ApiClient = {
       const pares = Array.isArray(s.voaCom) ? [...new Set(s.voaCom.filter(id => Number.isInteger(id) && id > 0 && !s.bl.includes(id)))] : [];
       if (pares.length) s.voaCom = pares;
       else delete s.voaCom;
+      // As limitações (formato 31): só o que tem o formato; sem nenhuma, o campo sai (js/limitacoes.js)
+      const limitacoes = normalizarLimitacoes(s.limitacoes);
+      if (limitacoes) s.limitacoes = limitacoes;
+      else delete s.limitacoes;
       s.extra = Array.isArray(s.extra) ? s.extra.filter(ex => ex && typeof ex === 'object') : [];
     });
 
@@ -211,12 +230,29 @@ export const ApiClient = {
     // noturno dela não conferem com os noturnos de ontem (o noturno mudou depois): a calculada é gravada na próxima alteração
     const gravada = dia ? normalizarEscalaGravada(dia.resultado) : null;
     const escala = gravada && voltasConferem(gravada, noturnos) ? gravada : null;
+    // O dia gravado antes do pino do Noturno (os dias antigos e os da prévia): cada Noturno da escala gravada ganha o pino
+    // dele, no lugar da linha, antes de o motor rodar (js/fixos.js, pinosDoNoturno). Ele vai para o servidor na próxima
+    // gravação
+    if (gravada) estado.fixos = pinosDoNoturno(estado, gravada);
+    // As voltas da escala gravada que não conferem com os noturnos de ontem (o noturno de ontem mudou depois que esta data
+    // foi gravada): a tela grava a escala refeita, com as voltas de agora (js/actions.js, seguirAsVoltasDeOntem)
+    const voltasDeAntes = gravada && !escala ? gravada.out.filter(o => o.trecho === 'volta') : null;
     const resultados = lidos.resultados || { situacao: [], doDia: [] };
     // O programa dos cursos ainda no cadastro (programaNoCadastro): a tela diz por que a próxima missão e o progresso
     // ficam desligados
     const indisponiveis = [...(lidos.horasBase ? [] : ['horas']), ...(lidos.resultados ? [] : ['resultados']),
       ...(lidos.programa ? [] : ['cursos']), ...(programaNoCadastro(guardado) ? ['cursos-pendentes'] : [])];
-    return { estado, escala, novo: !dia, horasBase, horasDosInstrutores, resultados, programa: lidos.programa || [], indisponiveis };
+    return { estado, escala, novo: !dia, horasBase, horasDosInstrutores, resultados, programa: lidos.programa || [], indisponiveis, voltasDeAntes };
+  },
+
+  // A escala gravada da data (AAAA-MM-DD) tem as voltas do noturno de antes: o noturno gravado da véspera mudou depois dela
+  // (js/actions.js, avisarVoltaDoDiaSeguinte). Lê a véspera e a data sem guardar a versão: nada é gravado por esta leitura,
+  // e a gravação seguinte da data aberta continua com a versão que ela leu. Sem escala gravada na data, false
+  async voltasGravadasDeAntes(data) {
+    const vespera = somarDias(data, -1);
+    const [ontem, dia] = await Promise.all([vespera, data].map(d => this.backend.ler(`dia:${d}`, { guardarVersao: false })));
+    const gravada = dia ? normalizarEscalaGravada(migrarDia(dia).resultado) : null;
+    return Boolean(gravada) && !voltasConferem(gravada, noturnosDaVespera(ontem ? { data: vespera, conteudo: ontem } : null, data));
   },
 
   // O que vai à parte do dia (não é gravado nele): as horas de voo de cada instrutor antes da data (limites da lei), os
@@ -233,8 +269,11 @@ export const ApiClient = {
     return { horasBase, resultados, programa };
   },
 
+  // O dia gravado leva o pino de cada Noturno da escala (js/fixos.js, pinosDoNoturno): o estado também (a tela), para o
+  // motor não mudar o Noturno de lugar na alteração seguinte; a volta do dia seguinte sai desta escala gravada
   async salvarDia(data, estado, escala) {
     if (this.readOnly) return false;
+    estado.fixos = pinosDoNoturno(estado, escala);
     const partes = separar(estado);
     const cadastro = { ...partes.cadastro, esquema: ESQUEMA };
     const dia = { ...partes.dia, esquema: ESQUEMA };
@@ -288,6 +327,19 @@ export const ApiClient = {
     return this.backend.listarSolicitacoes(de, ate);
   },
 
+  // Os pedidos não cancelados de cada dia, de de a ate, e deles os que aguardam a aprovação: { 'AAAA-MM-DD': { pedidos,
+  // aguardando } } (o calendário do trilho e as outras datas de Pedidos), pela contagem do servidor (D2: sem baixar os
+  // pedidos do mês, e sem o limite de 1.000 linhas da leitura); o domingo não tem número
+  async contagemDaAgenda(de, ate) {
+    return contagemPorDia(await this.solicitacoesPorDia(de, ate));
+  },
+
+  // A escala gravada da data mudou em outro computador depois da leitura deste (D2: antes de um pedido aprovado entrar na
+  // demanda e antes de importar)? No modo local, nunca
+  diaMudou(data) {
+    return this.backend.diaMudou(data);
+  },
+
   registrarSolicitacao(dados) {
     return this.backend.registrarSolicitacao(dados);
   },
@@ -296,8 +348,23 @@ export const ApiClient = {
     return this.backend.cancelarSolicitacao(id, por);
   },
 
-  // Dados pessoais: fora do estado e do cadastro. No modo compartilhado o servidor decide quem lê e grava
-  // (operadores, administradores e a secretaria, que entra no modo só leitura da escala)
+  // A aprovação dos pedidos (o passo D1; a tela é do D2): no modo compartilhado, só os operadores, e o servidor guarda a
+  // conta; no modo local, opcoes.por é quem aprovou ou retirou a aprovação
+  aprovarSolicitacoes(ids, opcoes) {
+    return this.backend.aprovarSolicitacoes(ids, opcoes);
+  },
+
+  retirarAprovacaoDaSolicitacao(id, opcoes) {
+    return this.backend.retirarAprovacaoDaSolicitacao(id, opcoes);
+  },
+
+  // Os pedidos por data, de de a ate: { 'AAAA-MM-DD': { aguardando, aprovadas } }, sem os cancelados
+  solicitacoesPorDia(de, ate) {
+    return this.backend.solicitacoesPorDia(de, ate);
+  },
+
+  // Dados pessoais: fora do estado e do cadastro. No modo compartilhado o servidor decide quem lê (operadores,
+  // administradores e a secretaria, que entra no modo só leitura da escala) e quem grava (operadores e administradores)
   listarDadosPessoais(tipo) {
     return this.backend.listarDadosPessoais(tipo);
   },
@@ -306,8 +373,10 @@ export const ApiClient = {
     return this.backend.lerDadosPessoais(tipo, id);
   },
 
-  // Grava a partir da versão lida ao abrir o painel; o histórico da data (registrado junto) vem na resposta
+  // Grava a partir da versão lida; o histórico da data (registrado junto) vem na resposta. Quem só consulta (a
+  // Secretaria, o Gestor, a tela travada) não grava, como nos resultados
   salvarDadosPessoais(tipo, id, dados, { atualizadoEm = null, data = null } = {}) {
+    if (this.readOnly) return somenteLeitura();
     return this.backend.salvarDadosPessoais(tipo, id, dados, { autor: this.autorAtual || null, atualizadoEm, data });
   },
 
@@ -351,6 +420,14 @@ export const ApiClient = {
   // busca (o painel diz "Meteorologia indisponível")
   meteorologia() {
     return typeof this.backend.meteorologia === 'function' ? this.backend.meteorologia() : null;
+  },
+
+  // O Excel aberto numa aba nova (js/export.js): no modo compartilhado, a planilha vai para o servidor por pouco tempo e
+  // volta o link assinado ({ url, expiraEm }); sem servidor (este navegador), null. Cada conta limpa as planilhas antigas
+  // dela a cada envio (o servidor só lhe mostra as dela)
+  async publicarPlanilha(bytes, data) {
+    if (typeof this.backend.publicarPlanilha !== 'function') return null;
+    return this.backend.publicarPlanilha(bytes, data, { limpar: true });
   },
 
   async biDoPeriodo(de, ate) {

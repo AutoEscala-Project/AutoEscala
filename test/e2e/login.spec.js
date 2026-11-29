@@ -1,4 +1,4 @@
-import { test, expect, prepararContexto, vigiarErros, irPara, AMANHA, abrirMenuDaConta, preencherLogin, URL_APP } from './fixtures.js';
+import { test, expect, prepararContexto, vigiarErros, irPara, AMANHA, abrirMenuDaConta, preencherLogin, URL_APP, linhasDosInstrutores, botaoDoLink } from './fixtures.js';
 import { instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { estadoSintetico } from '../helpers/estado.js';
 
@@ -11,9 +11,9 @@ test.describe('Login e perfis (modo compartilhado)', () => {
     await instalarSupabaseFalso(context);
     await page.goto(URL_APP);
     await expect(page.locator('#form-login')).toBeVisible();
-    await expect(page.locator('#nav')).toBeHidden();
+    await expect(page.locator('#linha')).toBeHidden();
     await expect(page.locator('#s-rec')).toBeHidden();
-    await expect(page.locator('#btn-share-link')).toBeHidden();
+    await expect(botaoDoLink(page)).toBeHidden();
   });
 
   test('senha errada mostra o aviso e continua no login', async ({ browser }) => {
@@ -26,7 +26,7 @@ test.describe('Login e perfis (modo compartilhado)', () => {
     await preencherLogin(page, CONTAS.operador, 'senha-errada');
     await expect(page.locator('#login-erro')).toHaveText('E-mail ou senha incorretos.');
     await expect(page.locator('#form-login')).toBeVisible();
-    await expect(page.locator('#nav')).toBeHidden();
+    await expect(page.locator('#linha')).toBeHidden();
     // Para o leitor de tela, os dois campos ficam marcados com o erro, que é a descrição deles; o foco vai para a senha
     await expect(page.locator('#login-senha')).toBeFocused();
     for (const campo of ['#login-email', '#login-senha']) {
@@ -43,7 +43,7 @@ test.describe('Login e perfis (modo compartilhado)', () => {
     await preencherLogin(page, CONTAS.operador);
     await expect(page.locator('#s-esc')).toBeVisible();
     await expect(page.locator('#usuario')).toHaveText('Operador de Teste · Operador');
-    await expect(page.locator('#inst .cd')).toHaveCount(40);
+    await expect(linhasDosInstrutores(page)).toHaveCount(40);
     await expect(page.locator('#role-sel')).toBeHidden();
 
     await irPara(page, 'alu');
@@ -60,10 +60,10 @@ test.describe('Login e perfis (modo compartilhado)', () => {
     await preencherLogin(page, CONTAS.gestor);
     await expect(page.locator('#usuario')).toHaveText('Gestor de Teste · Gestor');
     await expect(page.locator('body')).toHaveAttribute('data-role', 'gestor');
-    await expect(page.locator('#inst .cd')).toHaveCount(40);
-    await irPara(page, 'dem');
-    // "Limpar demanda" fica no menu Mais, que o Gestor não tem (o item fica escondido até o menu abrir)
-    await expect(page.locator('#btn-mais-dem')).toBeHidden();
+    await expect(linhasDosInstrutores(page)).toHaveCount(40);
+    await irPara(page, 'proc');
+    // "Recomeçar pelos pedidos" fica no menu Mais, que o Gestor não tem (o item fica escondido até o menu abrir)
+    await expect(page.locator('#btn-mais-proc')).toBeHidden();
     await irPara(page, 'ins');
     await expect(page.locator('[data-act="addi"]')).toBeHidden();
     expect(servidor.gravacoes).toEqual([]);
@@ -76,7 +76,7 @@ test.describe('Login e perfis (modo compartilhado)', () => {
     await expect(page.locator('#sem-acesso')).toBeVisible();
     await expect(page.locator('#sem-acesso')).toContainText(CONTAS.semPerfil.email);
     await expect(page.locator('#form-login')).toBeHidden();
-    await expect(page.locator('#nav')).toBeHidden();
+    await expect(page.locator('#linha')).toBeHidden();
     await page.locator('#btn-sair-sem-acesso').click();
     await expect(page.locator('#form-login')).toBeVisible();
   });
@@ -89,9 +89,13 @@ test.describe('Login e perfis (modo compartilhado)', () => {
     await page.reload();
     await expect(page.locator('#usuario')).toHaveText('Operador de Teste · Operador');
     await expect(page.locator('#form-login')).toBeHidden();
+    // A tela aberta fica no endereço; "Sair" a tira de lá (a próxima conta abre na tela dela)
+    await irPara(page, 'alu');
+    await expect(page).toHaveURL(/#\/alu$/);
     await abrirMenuDaConta(page);
     await page.locator('#btn-sair').click();
     await expect(page.locator('#form-login')).toBeVisible();
+    expect(new URL(page.url()).hash).toBe('');
     expect(servidor.saidas, 'as sessões em outros aparelhos continuam').toEqual(['local']);
     await page.reload();
     await expect(page.locator('#form-login')).toBeVisible();

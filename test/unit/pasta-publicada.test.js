@@ -10,7 +10,7 @@ import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const PAGINAS = ['index.html', 'painel.html'];
+const PAGINAS = ['index.html', 'painel.html', 'planilha.html'];
 
 // Um endereço do próprio site (relativo), sem a âncora e a busca; null para os de fora (https:, data:, #…)
 function local(ref) {
@@ -71,7 +71,8 @@ describe('A pasta publicada', () => {
 
   it('acha o que as páginas carregam (as duas páginas, o CSS, os módulos, o logo e o modelo do Excel)', () => {
     const carregados = arquivosCarregados();
-    for (const esperado of ['index.html', 'painel.html', 'css/app.css', 'js/main.js', 'js/painel.js', 'js/engine.js',
+    for (const esperado of ['index.html', 'painel.html', 'planilha.html', 'css/app.css', 'css/visualizador.css', 'js/main.js', 'js/painel.js', 'js/engine.js',
+      'js/visualizador.js', 'js/leitor-da-planilha.js',
       'img/acpm-aguia.png', 'img/favicon-32.png', 'modelos/escala-cavok.xlsx']) {
       assert.ok(carregados.includes(esperado), esperado);
     }
@@ -90,6 +91,6 @@ describe('A pasta publicada', () => {
   // Exatamente o app: testes, migrações, documentos, scripts, .redesenho e a configuração nunca vão para o ar. Uma pasta
   // nova do app entra aqui e em scripts/pasta-publicada.mjs
   it('nada além do app vai para o ar', () => {
-    assert.deepEqual(readdirSync(pasta).sort(), ['css', 'img', 'index.html', 'js', 'modelos', 'painel.html']);
+    assert.deepEqual(readdirSync(pasta).sort(), ['css', 'img', 'index.html', 'js', 'modelos', 'painel.html', 'planilha.html']);
   });
 });

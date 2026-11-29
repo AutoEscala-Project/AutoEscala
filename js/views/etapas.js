@@ -1,12 +1,12 @@
-// A missão do curso no dia: a próxima missão de cada aluno e as outras do curso (para a Demanda), o progresso (para
+// A missão do curso no dia: a próxima missão de cada aluno e as outras do curso (para as restrições do pedido, G1), o progresso (para
 // Alunos), a fase de cada aluno (para a aba Cursos) e o resultado de cada voo (para a escala). Os resultados e o
 // programa dos cursos chegam com a data
 // (S.resultados: a situação de cada missão e os registros da data; S.programa: as tabelas dos cursos) e não são gravados
 // no dia. A próxima missão e o progresso seguem as regras do programa (js/progresso.js).
 import { MIS } from '../config.js';
 import { indiceDoPrograma, rotuloDaFase, rotuloDaMissao, percursoDoCurso, noturnosDoCurso } from '../programa.js';
-import { estadoDoAluno, proximasMissoes, progressoNoCurso, missoesDoDia, motivoDoBloqueio } from '../progresso.js';
-import { situacaoPorMissao, resultadoDoVoo } from '../resultados.js';
+import { estadoDoAluno, proximasMissoes, progressoNoCurso, missoesDoDia, motivoDoBloqueio, alvosDaColocacao, paraColocarNoCurso } from '../progresso.js';
+import { situacaoPorMissao, situacaoDa, resultadoDoVoo, ultimoResultadoDoAluno } from '../resultados.js';
 import { S, isGestor, stuBy, dadoIndisponivel, getMissionTarget } from '../state.js';
 import { esc, opts, fmtDurLabel } from '../format.js';
 import { duracaoFixaDaMissao } from '../rules.js';
@@ -52,7 +52,7 @@ export function proximaDoPedido(stu, mid) {
 const horasDoVoo = m => fmtDurLabel(duracaoFixaDaMissao(m.mis) || m.nb);
 const descricaoDaMissao = m => `${m.id}: ${m.nome} · ${m.mis} · ${MIS[m.mis].isGround ? '1h30' : horasDoVoo(m)}${MIS[m.mis].isGround ? '' : ` · ${m.eq}`}`;
 
-// As outras missões do curso do aluno para um pedido ("Outra missão do curso", na Demanda), na ordem do curso: as
+// As outras missões do curso do aluno para um pedido ("Trocar…", nas restrições do pedido), na ordem do curso: as
 // liberadas, que valem na hora (a que depende do resultado de um voo do dia diz de qual), e as fora da ordem, cada uma
 // com o motivo (motivoDoBloqueio), que pedem confirmação; a que não tem motivo não é escolhida sozinha e fica de fora. As
 // missões dos outros pedidos dele no dia contam como na próxima missão; a do próprio pedido não volta. O Noturno em
@@ -82,7 +82,7 @@ function outrasMissoes(stu, d, mid) {
   return { curso, liberadas, foraDaOrdem };
 }
 
-// A missão do curso escolhida em "Outra missão do curso" para o pedido: { missao, curso (a sigla), liberada, motivo,
+// A missão do curso escolhida em "Trocar…" (as restrições do pedido) para o pedido: { missao, curso (a sigla), liberada, motivo,
 // encerrado }. A liberada vale na hora; a fora da ordem pede confirmação, e no curso encerrado, todas pedem (desenho
 // §4.9, como no agendamento). null: ela não é uma das outras missões do pedido (o programa ou os resultados mudaram)
 export function outraMissaoDoPedido(stu, d, mid, codigo) {
@@ -109,15 +109,16 @@ export function confirmacaoDaMissao({ missao: { codigo }, curso, liberada, motiv
 const resumoDaMissao = (curso, m) => `${rotuloDaMissao(curso, m)} · ${m.mis} · ${MIS[m.mis].isGround ? '1h30' : `${m.eq} · ${horasDoVoo(m)}`}`;
 const emLista = codigos => (codigos.length > 1 ? `${codigos.slice(0, -1).join(', ')} e ${codigos.at(-1)}` : codigos[0]);
 
-// A lista "Outra missão do curso" do pedido: o primeiro item só dá nome à lista (escolher uma missão é que age)
-function outraMissaoNaDemanda(stu, outras) {
+// A lista "Trocar…" das restrições do pedido (as outras missões do curso; era "Outra missão…" na Demanda): o primeiro item
+// só dá nome à lista (escolher uma missão é que age)
+function outraMissaoNasRestricoes(stu, outras) {
   const { curso, liberadas, foraDaOrdem } = outras;
   if (!liberadas.length && !foraDaOrdem.length) return '';
   const grupo = (rotulo, itens) => (itens.length ? `<optgroup label="${esc(rotulo)}">${opts(itens)}</optgroup>` : '');
   // No curso encerrado, as liberadas também pedem confirmação
   const encerrado = curso.ativo === false ? ' (curso encerrado: pede confirmação)' : '';
-  return ` <select class="edit-only outra-missao" data-f="outra-missao" aria-label="Outra missão do curso para ${esc(stu.nm)}">`
-    + '<option value="" selected>Outra missão…</option>'
+  return ` <select class="edit-only outra-missao" data-f="outra-missao" aria-label="Trocar a missão do curso de ${esc(stu.nm)}">`
+    + '<option value="" selected>Trocar…</option>'
     + grupo(`Liberadas no ${curso.sigla}${encerrado}`, liberadas.map(({ missao: m, dependeDe }) =>
       [m.codigo, `${resumoDaMissao(curso, m)}${dependeDe.length ? ` — depende do resultado de ${emLista(dependeDe)}` : ''}`]))
     + grupo('Fora da ordem (pede confirmação)', foraDaOrdem.map(({ missao: m, motivo }) => [m.codigo, `${resumoDaMissao(curso, m)} (${motivo})`]))
@@ -125,7 +126,7 @@ function outraMissaoNaDemanda(stu, outras) {
 }
 
 // A missão escolhida para o pedido que pede confirmação (a fora da ordem; no curso encerrado, também a liberada) espera
-// neste botão, que aparece armado (js/eventos/demanda.js)
+// neste botão, que aparece armado (js/eventos/restricoes-do-voo.js)
 export const botaoForaDaOrdem = (stu, escolha) => {
   const { codigo } = escolha.missao;
   const { botao, motivos } = confirmacaoDaMissao(escolha);
@@ -133,28 +134,39 @@ export const botaoForaDaOrdem = (stu, escolha) => {
   return ` <button type="button" class="btn quiet edit-only usar-proxima" data-act="usar-fora-da-ordem" data-codigo="${esc(codigo)}" ${dica} data-dica-caso="${esc(`${codigo}: ${motivos}`)}" aria-label="${esc(`${botao} para ${stu.nm} (${motivos})`)}">${esc(botao)}</button>`;
 };
 
-// Na Demanda: o código do pedido (com o curso dele), ou o botão com a próxima missão do programa (no curso encerrado, ele
-// pede confirmação), e a lista das outras missões do curso
-export function etapaNaDemanda(stu, d, mid) {
+// Nas restrições do pedido (G1, js/views/restricoes-do-voo.js): a missão do curso do pedido, ou a próxima do programa com
+// "Usar a do programa" (no curso encerrado, ele pede confirmação), e "Trocar…", com as outras missões do curso. Quem só
+// consulta lê o código ou a próxima. Sem o programa do curso, nada
+export function missaoDoCursoNasRestricoes(stu, d, mid, { leitura = false } = {}) {
   const outras = outrasMissoes(stu, d, mid);
-  const lista = outras ? outraMissaoNaDemanda(stu, outras) : '';
-  if (d.etapa) return ` <span class="etapa" title="Missão do curso ${esc(d.cursoDaEtapa || stu.curso || '')}">${esc(d.etapa)}</span>${lista}`;
-  const proxima = proximaDoPedido(stu, mid);
+  const proxima = d.etapa ? null : proximaDoPedido(stu, mid);
+  if (!d.etapa && !proxima && !(outras && (outras.liberadas.length || outras.foraDaOrdem.length))) return '';
+  const lista = outras && !leitura ? outraMissaoNasRestricoes(stu, outras) : '';
   const titulo = proxima && `${descricaoDaMissao(proxima)}${proxima.encerrado ? ` (curso ${proxima.curso} encerrado: pede confirmação)` : ''}`;
-  return (proxima
-    ? ` <button type="button" class="btn quiet edit-only usar-proxima" data-act="usar-proxima" data-id="${esc(stu.id)}" data-mid="${esc(mid)}" title="${esc(titulo)}">Próxima: ${esc(proxima.rotulo)} · Usar</button>`
-    : '') + lista;
+  const atual = d.etapa
+    ? `<span class="etapa" title="Missão do curso ${esc(d.cursoDaEtapa || stu.curso || '')}">${esc(d.etapa)}</span>`
+    : proxima ? `<span class="restricao-proxima" title="${esc(titulo)}">Próxima do programa: ${esc(proxima.rotulo)}</span>` : '<span class="h">Nenhuma</span>';
+  const usar = proxima && !leitura
+    ? ` <button type="button" class="btn quiet edit-only usar-proxima" data-act="usar-proxima" title="${esc(titulo)}" aria-label="${esc(`Usar a do programa: ${proxima.rotulo}`)}">Usar a do programa</button>` : '';
+  return `<div class="campo restricao-missao"><span class="rotulo-campo">Missão do curso</span><span class="restricao-missao-linha">${atual}${usar}${lista}</span></div>`;
 }
 
 // Em Alunos: as aprovadas sobre as missões que contam (a dispensada não conta), a fase em que o aluno está (quando o
-// curso tem mais de uma) e a próxima missão
-export function progressoDoAluno(stu) {
+// curso tem mais de uma) e a próxima missão, como texto: { contagem: '13/46', resto: 'Fase 5 · próxima NAV-01' }. null sem
+// progresso (sem curso, sem os programas, com o progresso desligado: js/funcionalidades.js)
+export function progressoEmTexto(stu) {
   const curso = cursoDoAluno(stu);
-  if (!curso) return '';
+  if (!curso) return null;
   const { aprovadas, total, faseAtual, proxima } = progressoNoCurso(curso, situacao(), stu.id);
-  if (!total) return '';
-  const fase = faseAtual && indiceDoPrograma(programaParaInferir()).percurso(curso.sigla).fases.length > 1 ? ` · ${esc(rotuloDaFase(faseAtual))}` : '';
-  return `<small class="progresso" data-dica="progresso">${aprovadas}/${total}${fase}${proxima ? ` · próxima ${esc(rotuloDaMissao(curso, proxima))}` : ' · concluído'}</small>`;
+  if (!total) return null;
+  const fase = faseAtual && indiceDoPrograma(programaParaInferir()).percurso(curso.sigla).fases.length > 1 ? rotuloDaFase(faseAtual) : '';
+  return { contagem: `${aprovadas}/${total}`, resto: [fase, proxima ? `próxima ${rotuloDaMissao(curso, proxima)}` : 'concluído'].filter(Boolean).join(' · ') };
+}
+
+// O progresso numa linha (a lista dos alunos da aba Cursos)
+export function progressoDoAluno(stu) {
+  const p = progressoEmTexto(stu);
+  return p ? `<small class="progresso" data-dica="progresso">${p.contagem} · ${esc(p.resto)}</small>` : '';
 }
 
 // Na aba Cursos (os alunos por fase): a fase em que o aluno está no curso dele (a do progresso: a primeira fase aberta em
@@ -187,4 +199,48 @@ export function resultadoNaEscala(o) {
     return `<span class="resultado">${codigo}${atual !== 'pendente' ? ` <span class="res res-${atual}">${atual === 'aprovado' ? 'Aprovado' : 'Reprovado'}</span>` : ''}</span>`;
   }
   return `<span class="resultado">${codigo} <select class="res-sel res-${atual}" data-resultado="${esc(o.fKey)}" aria-label="Resultado de ${esc(o.s)} em ${esc(o.etapa)}" data-dica="resultado"${dadoIndisponivel('resultados') ? ' disabled' : ''}>${opts([['pendente', 'Resultado'], ['aprovado', 'Aprovado'], ['reprovado', 'Reprovado']], atual)}</select></span>`;
+}
+
+// Em Alunos ("Curso e missões"): a missão anterior (o último resultado do aluno no curso que vale: aprovado ou reprovado,
+// pela data), a atual (a primeira liberada, pela ordem do curso; o Noturno pela noite, com os translados no rótulo) e as
+// outras liberadas ao mesmo tempo. null sem progresso
+export function missoesDoAluno(stu) {
+  const curso = cursoDoAluno(stu);
+  if (!curso) return null;
+  const anterior = ultimoResultadoDoAluno(resultados().situacao || [], stu.id, curso.sigla);
+  const { candidatas } = proximasMissoes(curso, situacao(), stu.id);
+  return { curso, anterior, atual: candidatas[0] || null, tambem: candidatas.slice(1), rotulo: m => rotuloDaMissao(curso, m) };
+}
+
+// As missões para "Registrar resultado sem voo", na ordem do curso, sem os translados do Noturno (a noite responde por
+// eles) e sem as dispensadas: as liberadas (valem na hora), as fora da ordem (com o motivo: pedem confirmação) e as que já
+// têm resultado aprovado. null sem progresso
+export function missoesParaRegistrar(stu) {
+  const curso = cursoDoAluno(stu);
+  if (!curso) return null;
+  const mapa = situacao();
+  const { porMissao } = estadoDoAluno(curso, mapa, stu.id);
+  const liberadas = [], foraDaOrdem = [], comResultado = [];
+  for (const { missoes } of alvosDaColocacao(curso)) {
+    for (const m of missoes) {
+      const estado = porMissao.get(m.id);
+      if (['liberada', 'condicional'].includes(estado.estado)) liberadas.push(m);
+      else if (estado.estado === 'aprovada') comResultado.push(m);
+      else foraDaOrdem.push({ missao: m, motivo: motivoDoBloqueio(curso, m, estado, { mapa, aluno: stu.id }) });
+    }
+  }
+  return { curso, liberadas, foraDaOrdem, comResultado, rotulo: m => rotuloDaMissao(curso, m) };
+}
+
+// "Colocar no curso até…": as missões em que ela pode parar (por fase) e, para uma delas (o código), as que a colocação
+// aprova, com o resultado de cada uma antes (para desfazer). null sem progresso
+export function colocacaoDoAluno(stu, codigo = null) {
+  const curso = cursoDoAluno(stu);
+  if (!curso) return null;
+  const alvos = alvosDaColocacao(curso).map(({ fase, missoes }) => ({ fase: rotuloDaFase(fase), missoes: missoes.map(m => ({ codigo: m.codigo, rotulo: rotuloDaMissao(curso, m), nome: m.nome })) }));
+  const alvo = codigo ? curso.missoes.find(m => m.codigo === codigo && !m.removida) : null;
+  const mapa = situacao();
+  const aprovar = alvo ? paraColocarNoCurso(curso, mapa, stu.id, alvo.id).map(id => curso.missoes.find(m => m.id === id))
+    .map(m => ({ codigo: m.codigo, antes: situacaoDa(mapa, stu.id, curso.sigla, m.codigo) })) : [];
+  return { curso: curso.sigla, alvos, alvo: alvo ? alvo.codigo : null, aprovar };
 }

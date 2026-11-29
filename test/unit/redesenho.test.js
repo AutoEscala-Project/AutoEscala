@@ -28,7 +28,7 @@ describe('registrarDesenho', () => {
   it('um momento que não está na lista é erro (também o "solicitacoes" que ninguém criou)', async () => {
     const { registrarDesenho } = await registroNovo();
     assert.throws(() => registrarDesenho('pedidos', () => {}, { em: ['solicitacoes'] }), /momento que não existe/);
-    assert.throws(() => registrarDesenho('outro', () => {}, { em: ['dados', 'perfil'] }), /momento que não existe/);
+    assert.throws(() => registrarDesenho('outro', () => {}, { em: ['dados', 'trilho'] }), /momento que não existe/);
   });
 
   it('o desenho é uma função', async () => {
@@ -64,9 +64,21 @@ describe('redesenhar', () => {
     assert.deepEqual(feitos, ['escala', 'bi']);
   });
 
+  // A lista e o detalhe (F2) refazem tudo no 'consulta': o desenho com comMomento recebe o momento; os outros, nada
+  it('o desenho com comMomento recebe o momento; os outros são chamados sem nada', async () => {
+    const { registrarDesenho, redesenhar, redesenharPorNome } = await registroNovo();
+    const recebidos = [];
+    registrarDesenho('alunos', (...args) => recebidos.push(['alunos', ...args]), { em: ['dados', 'consulta'], comMomento: true });
+    registrarDesenho('escala', (...args) => recebidos.push(['escala', ...args]), { em: ['consulta'] });
+    redesenhar('consulta');
+    redesenhar('dados');
+    redesenharPorNome('alunos');
+    assert.deepEqual(recebidos, [['alunos', 'consulta'], ['escala'], ['alunos', 'dados'], ['alunos']]);
+  });
+
   it('um momento que não existe é erro', async () => {
     const { redesenhar } = await registroNovo();
-    assert.throws(() => redesenhar('pedidos'), /não existe/);
+    assert.throws(() => redesenhar('solicitacoes'), /não existe/);
   });
 
   it('um desenho que falha vai para o console, e os seguintes são feitos', async () => {

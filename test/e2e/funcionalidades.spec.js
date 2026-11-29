@@ -1,8 +1,8 @@
 // As funcionalidades que podem ficar desligadas (js/funcionalidades.js): o que sai das telas com o hangar e o progresso nos
 // cursos desligados, o que continua e o que fica guardado (ligar de novo traz tudo de volta). Com elas ligadas, os testes
 // de cada tela (hangar.spec.js, cursos-no-dia.spec.js, agendamento.spec.js, cursos.spec.js e os outros com comHangar ou
-// comProgresso)
-import { test, comTodasAsFuncionalidades, expect, irPara, abrirEscala, abrirHistorico, diaSeguinte, entrar, prepararContexto, appPronto, vigiarErros, tabelaDoDia, importarDaAgenda, alternarDisponivel, escreverData, AMANHA } from './fixtures.js';
+// comProgresso). A prioridade, desligada e ligada: prioridade.spec.js
+import { test, comTodasAsFuncionalidades, expect, irPara, abrirEscala, abrirHistorico, diaSeguinte, entrar, prepararContexto, appPronto, vigiarErros, atualizarAEscala, linhaDoProcessamento, alternarDisponivel, mudarData, trilho, avisosDaData, contagemNosAvisos, contagemDoDia, AMANHA, confirmarAgendamento, refazer, campoDoAluno, textoDoProgresso, abrirRecursos, abrirHangar, ordemNoHangar, itemDoHangar, primeiraDaLista, mostrarAvisos, linhasDosPedidos } from './fixtures.js';
 import { FRASES_DAS_FUNCIONALIDADES, FRASES_SEM_AS_FUNCIONALIDADES } from './manual-frases.js';
 import { instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { montarGlossario } from '../../js/glossario.js';
@@ -10,6 +10,7 @@ import { cursosIniciais, novoCurso } from '../../js/programa.js';
 import { MODELOS } from '../../js/modelos-de-curso.js';
 import { FROTA_INICIAL } from '../../js/frota.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
+import { abrirRestricoes, campoDasRestricoes, fecharRestricoes, proximaDoPrograma } from './telas/restricoes.js';
 
 const DEPOIS = '2026-11-12';
 // O PR-VOB na frente do hangar (a frota começa pelo PP-LJV)
@@ -50,46 +51,82 @@ async function abrirCom(page, documentos = docs(), url = './') {
   await page.goto(url);
   await appPronto(page);
 }
+// Um pedido da agenda para amanhã, na manhã
+const solicitacao = (id, stu, nome) => ({
+  id, data: AMANHA, aluno: stu, aluno_nome: nome, missao: 'Voo Local', janela: 'manha', horario: null, horas: null, observacao: null, excecao: false,
+  registrado_em: '2026-11-10T11:00:00.000Z', registrado_por: 'Secretaria', cancelada_em: null, cancelada_por: null
+});
 const gravado = (page, data = AMANHA) => page.evaluate(d => JSON.parse(localStorage.getItem(`acpm4_dia_${d}`) || 'null'), data);
 const doBanco = (page, chave) => page.evaluate(c => JSON.parse(localStorage.getItem(c)), chave);
-const pedido = (page, id, mid = 0) => page.locator(`#dem tr[data-k="d"][data-id="${id}"][data-mid="${mid}"]`);
+const pedido = (page, id, mid = 0) => linhaDoProcessamento(page, `${id}_${mid}_1`);
 const voo = (page, nome) => page.locator('#out tbody tr:not(.win)', { hasText: nome });
 const avioes = page => page.locator('#out tbody tr:not(.win) .c-aviao').evaluateAll(tds => tds.map(td => td.textContent.trim().split(/\s+/)[0]));
-// Uma alteração qualquer (grava o dia): a prioridade do João
+// Uma alteração qualquer (grava o dia): a prioridade do João, guardada com o valor (5 a mais alta), que a tela mostra ao
+// contrário (6 - valor: 1 a mais alta). Com a prioridade ligada, que estes testes ligam
 async function mudarAPrioridade(page, valor) {
-  await irPara(page, 'dem');
-  await pedido(page, 1001).locator('[data-f="pr"]').selectOption(String(valor));
+  await irPara(page, 'proc');
+  await abrirRestricoes(page, 1001);
+  await campoDasRestricoes(page, 'pr').selectOption(String(6 - valor));
   await expect.poll(async () => (await gravado(page)).pedidos[1001].pr).toBe(valor);
+  await fecharRestricoes(page);
 }
 const rotulosDosGrupos = page => page.locator('#agd-missao optgroup').evaluateAll(gs => gs.map(g => g.label));
 const textoDaPagina = page => page.evaluate(() => [...document.body.querySelectorAll(':scope > :not(script)')].map(el => el.textContent).join(' '));
 
 test('o padrão do app: o hangar e o progresso desligados; no localhost, ?funcionalidades= liga', async ({ page }) => {
   await abrirCom(page);
-  await irPara(page, 'rec');
-  await expect(page.locator('#hangar')).toHaveCount(0);
+  await abrirRecursos(page);
+  await expect(itemDoHangar(page)).toHaveCount(0);
+  await expect(ordemNoHangar(page)).toHaveCount(0);
   await irPara(page, 'alu');
-  await expect(page.locator('#alu .progresso')).toHaveCount(0);
+  await expect(page.locator('#alu .lista-meta')).toHaveCount(0);
 
   await page.goto('./?funcionalidades=hangar,progresso');
   await appPronto(page);
-  await irPara(page, 'rec');
-  await expect(page.locator('#hangar li').first()).toHaveAttribute('data-id', 'PR-VOB');
+  await abrirHangar(page);
+  await expect(ordemNoHangar(page).first()).toHaveAttribute('data-id', 'PR-VOB');
   await irPara(page, 'alu');
-  await expect(page.locator('#alu tr[data-id="1001"] .progresso')).toHaveText('1/46 · Fase 1 · próxima IN-02');
+  await expect.poll(() => textoDoProgresso(page, 1001)).toBe('1/46 · Fase 1 · próxima IN-02');
 });
 
-test.describe('O hangar desligado', () => {
-  test.use({ funcionalidades: '' });
+// A tela, Voltar e a data mudam o endereço (js/endereco.js) sem tirar dele a escolha
+test('?funcionalidades= fica no endereço ao trocar de tela e de data, ao voltar e ao recarregar', async ({ page }) => {
+  await abrirCom(page, docs(), './?funcionalidades=hangar');
+  const conferir = async (tela, data) => {
+    await expect(page).toHaveURL(new RegExp(`#/${tela}$`));
+    const { searchParams } = new URL(page.url());
+    expect([searchParams.get('funcionalidades'), searchParams.get('data')]).toEqual(['hangar', data]);
+  };
+  await conferir('esc', AMANHA);
+  await irPara(page, 'cur');
+  await irPara(page, 'rec');
+  await conferir('rec', AMANHA);
+  await diaSeguinte(page);
+  await expect(page).toHaveURL(new RegExp(`data=${DEPOIS}`));
+  await conferir('rec', DEPOIS);
+  await page.goBack();
+  await conferir('cur', DEPOIS);
+  await page.goForward();
+  await conferir('rec', DEPOIS);
+  await page.reload();
+  await appPronto(page);
+  await conferir('rec', DEPOIS);
+  await abrirHangar(page);
+  await expect(ordemNoHangar(page).first()).toHaveAttribute('data-id', 'PR-VOB');
+});
 
-  test('em Recursos, sem o painel, e a tabela fica com a largura toda, também no celular', async ({ page }) => {
+// Só com a prioridade ligada (a alteração que grava o dia é a prioridade: mudarAPrioridade)
+test.describe('O hangar desligado', () => {
+  test.use({ funcionalidades: 'prioridade' });
+
+  test('em Recursos, sem o item fixo "Ordem no hangar": a lista começa pela primeira categoria, também no celular', async ({ page }) => {
     await abrirCom(page);
-    await irPara(page, 'rec');
-    await expect(page.locator('#s-rec .rec-hangar, #hangar, [data-act^="hangar-"]')).toHaveCount(0);
+    await abrirRecursos(page);
+    await expect(itemDoHangar(page)).toHaveCount(0);
+    await expect(page.locator('#hangar, [data-act^="hangar-"]')).toHaveCount(0);
     for (const largura of [1440, 1100, 800, 390]) {
       await page.setViewportSize({ width: largura, height: 800 });
-      const [parte, tabela] = await Promise.all([page.locator('#s-rec .rec-dia').boundingBox(), tabelaDoDia(page).boundingBox()]);
-      expect(Math.round(tabela.width), `${largura} px`).toBe(Math.round(parte.width));
+      await expect(primeiraDaLista(page)).toHaveAttribute('data-chave', 'g:C152');
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${largura} px`).toBeLessThanOrEqual(largura);
     }
   });
@@ -99,7 +136,7 @@ test.describe('O hangar desligado', () => {
     await abrirEscala(page);
     await expect(page.locator('#tempo-parado > div')).toHaveCount(2);
     await expect(page.locator('#tempo-parado')).not.toContainText('hangar');
-    for (const aba of ['dem', 'age', 'rec', 'ins', 'alu', 'cur', 'rod', 'bi']) await irPara(page, aba);
+    for (const tela of ['age', 'proc', 'esc', 'apr', 'alu', 'ins', 'rec', 'cur', 'rod', 'analise']) await irPara(page, tela);
     expect(await textoDaPagina(page)).not.toMatch(/hangar/i);
     expect(await page.locator('[aria-label*="hangar" i], [title*="hangar" i]').count()).toBe(0);
     await expect(page.locator('#glossario-hangar')).toHaveCount(0);
@@ -130,7 +167,7 @@ test('a data feita na ordem da frota não muda de aviões ao ser alterada no dia
   const documentos = docs();
   documentos[`acpm4_dia_${AMANHA}`].hangar = [...FROTA].reverse();
   documentos[`acpm4_dia_${AMANHA}`].pedidos[1001].p1 = 390;
-  await abrirCom(page, documentos, './?funcionalidades=');
+  await abrirCom(page, documentos, './?funcionalidades=prioridade');
   await mudarAPrioridade(page, 5);
   const gravados = async () => (await gravado(page)).resultado.out.map(o => `${o.s} ${o.r} ${o.a}`).sort();
   const antes = await gravados();
@@ -138,10 +175,11 @@ test('a data feita na ordem da frota não muda de aviões ao ser alterada no dia
   await page.clock.setFixedTime(new Date('2026-11-12T12:00:00-03:00'));
   await page.reload();
   await appPronto(page);
-  await escreverData(page, AMANHA);
+  await mudarData(page, AMANHA);
   await expect(page.locator('#out')).toContainText('Maria');
   await abrirEscala(page);
   await voo(page, 'Maria').locator('select[data-f="fstatus"]').selectOption('Pousou');
+  await refazer(page);
   await expect.poll(async () => Object.values((await gravado(page)).fStatus)).toContain('Pousou');
   expect(await gravados()).toEqual(antes);
 });
@@ -165,52 +203,56 @@ test('no agendamento, o recurso sugerido também segue a ordem da frota', async 
 comTodasAsFuncionalidades('ligados, a ordem guardada vale na escala, e o progresso, a próxima missão e o resultado aparecem', async ({ page }) => {
   await abrirCom(page);
   await mudarAPrioridade(page, 5);
-  await expect(pedido(page, 1001).locator('[data-act="usar-proxima"]')).toHaveText('Próxima: IN-02 · Usar');
+  await expect(await proximaDoPrograma(page, 1001)).toHaveText('Próxima do programa: IN-02');
+  await fecharRestricoes(page);
   await abrirEscala(page);
   expect(await avioes(page)).toEqual(['PR-VOB', 'PR-VOB']);
   await expect(voo(page, 'Maria').locator('[data-resultado]')).toHaveValue('aprovado');
-  await irPara(page, 'rec');
-  await expect(page.locator('#hangar li').first()).toHaveAttribute('data-id', 'PR-VOB');
+  await abrirHangar(page);
+  await expect(ordemNoHangar(page).first()).toHaveAttribute('data-id', 'PR-VOB');
 });
 
+// Só com a prioridade ligada (a alteração que grava o dia é a prioridade: mudarAPrioridade)
 test.describe('O progresso nos cursos desligado', () => {
-  test.use({ funcionalidades: '' });
+  test.use({ funcionalidades: 'prioridade' });
 
-  test('na Demanda, só o código que o pedido já tem; ele fica guardado com uma alteração e depois de recarregar', async ({ page }) => {
+  test('no Processamento, só o código que o pedido já tem; ele fica guardado com uma alteração e depois de recarregar', async ({ page }) => {
     await abrirCom(page);
-    await irPara(page, 'dem');
-    if (await page.locator('#onlyfly').isChecked()) await page.locator('#onlyfly').uncheck();
+    await irPara(page, 'proc');
     await expect(pedido(page, 1000).locator('.etapa')).toHaveText('IN-01');
-    await expect(pedido(page, 1000).locator('.etapa')).toHaveAttribute('title', 'Missão do curso PP');
-    await expect(page.locator('#dem .etapa')).toHaveCount(1);
-    await expect(page.locator('#dem [data-act="usar-proxima"], #dem [data-f="outra-missao"], #dem [data-act="usar-fora-da-ordem"]')).toHaveCount(0);
-    await expect(page.locator('#s-dem')).not.toContainText('Próxima');
+    await expect(pedido(page, 1001).locator('.etapa')).toHaveCount(0);
+    await expect(page.locator('#proc [data-act="usar-proxima"], #proc [data-f="outra-missao"], #proc [data-act="usar-fora-da-ordem"]')).toHaveCount(0);
+    await expect(page.locator('#s-proc')).not.toContainText('Próxima');
+    // Nas restrições do pedido (G1), nem a missão do curso
+    await abrirRestricoes(page, 1000);
+    await expect(page.locator('#painel-restricoes .restricao-missao, #painel-restricoes [data-act="usar-proxima"], #painel-restricoes [data-f="outra-missao"]')).toHaveCount(0);
+    await fecharRestricoes(page);
     await mudarAPrioridade(page, 4);
-    await pedido(page, 1000).locator('[data-f="pr"]').selectOption('5');
+    await abrirRestricoes(page, 1000);
+    await campoDasRestricoes(page, 'pr').selectOption('1');
     await expect.poll(async () => (await gravado(page)).pedidos[1000].pr).toBe(5);
+    await fecharRestricoes(page);
     await page.reload();
     await appPronto(page);
     const { etapa, cursoDaEtapa } = (await gravado(page)).pedidos[1000];
     expect([etapa, cursoDaEtapa]).toEqual(['IN-01', 'PP']);
-    await irPara(page, 'dem');
+    await irPara(page, 'proc');
     await expect(pedido(page, 1000).locator('.etapa')).toHaveText('IN-01');
   });
 
   // Um botão ou uma lista que sobrou na tela (uma aba aberta antes) não muda nada
   test('os eventos da próxima missão, das outras e do resultado não fazem nada', async ({ page }) => {
     await abrirCom(page);
-    await irPara(page, 'dem');
+    await irPara(page, 'proc');
     const antes = [await gravado(page), await doBanco(page, 'acpm4_resultados')];
-    await pedido(page, 1001).evaluate(tr => {
-      const celula = tr.querySelector('td');
+    await pedido(page, 1001).evaluate(li => {
       for (const act of ['usar-proxima', 'usar-fora-da-ordem']) {
-        celula.insertAdjacentHTML('beforeend', `<button type="button" data-act="${act}" data-id="1001" data-mid="0" data-codigo="IN-02">x</button>`);
-        celula.lastElementChild.click();
+        li.insertAdjacentHTML('beforeend', `<button type="button" data-act="${act}" data-id="1001" data-mid="0" data-codigo="IN-02">x</button>`);
+        li.lastElementChild.click();
       }
-      celula.insertAdjacentHTML('beforeend', '<select data-f="outra-missao"><option value="IN-02" selected>IN-02</option></select>');
-      celula.lastElementChild.dispatchEvent(new Event('change', { bubbles: true }));
+      li.insertAdjacentHTML('beforeend', '<div data-k="d" data-id="1001" data-mid="0"><select data-f="outra-missao"><option value="IN-02" selected>IN-02</option></select></div>');
+      li.lastElementChild.firstElementChild.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    await expect(page.locator('#dem [data-f="outra-missao"]')).toHaveCount(0);
     await abrirEscala(page);
     await voo(page, 'Maria').locator('.c-status').evaluate(td => {
       td.insertAdjacentHTML('beforeend', '<select data-resultado="1000_0_1"><option value="reprovado" selected>Reprovado</option></select>');
@@ -234,14 +276,14 @@ test.describe('O progresso nos cursos desligado', () => {
     expect((await doBanco(page, 'acpm4_resultados')).map(r => r.resultado)).toEqual(['aprovado', 'aprovado']);
   });
 
-  test('em Alunos, o curso sem o progresso; em Cursos, a lista dos alunos pelo nome, e a aba funciona', async ({ page }) => {
+  test('em Alunos, o curso sem o progresso; em Cursos, a lista dos alunos pelo nome, e a tela funciona', async ({ page }) => {
     await abrirCom(page);
     await irPara(page, 'alu');
-    await expect(page.locator('#alu tr[data-id="1000"] [data-f="curso"]')).toHaveValue('PP');
-    await expect(page.locator('#alu .progresso')).toHaveCount(0);
+    await expect((await campoDoAluno(page, 1000, 'curso'))).toHaveValue('PP');
+    await expect(page.locator('#alu .lista-meta')).toHaveCount(0);
     // O curso continua a mudar em Alunos
-    await page.locator('#alu tr[data-id="1002"] [data-f="curso"]').selectOption('PC');
-    await page.locator('#alu tr[data-id="1002"] [data-f="curso"]').selectOption('PP');
+    await (await campoDoAluno(page, 1002, 'curso')).selectOption('PC');
+    await (await campoDoAluno(page, 1002, 'curso')).selectOption('PP');
 
     await irPara(page, 'cur');
     const pp = page.locator('#cursos .curso[data-curso="PP"]');
@@ -275,8 +317,7 @@ test.describe('O progresso nos cursos desligado', () => {
     await page.locator('#agd-missao').selectOption('tipo:Voo Local');
     await expect(page.locator('#agd-previa ul')).toContainText('Entra:');
     await expect(page.locator('#agd-conferencia .agd-bloqueios li, #agd-conferencia .agd-avisos li')).toHaveCount(0);
-    await page.locator('#agd-confirmar').click();
-    await expect(page.locator('#dlg-agendar')).toBeHidden();
+    await confirmarAgendamento(page);
     await expect(voo(page, 'Ana').locator('.fixo')).toHaveAttribute('aria-label', 'Voo fixo: agendado na escala');
     expect((await gravado(page)).pedidos[1002].etapa).toBeUndefined();
   });
@@ -295,7 +336,7 @@ test.describe('O progresso nos cursos desligado', () => {
     await page.locator('#agd-horario').selectOption('760');
     await expect(page.locator('#agd-previa ul')).not.toContainText('calculando');
     await expect(page.locator('#agd-conferencia .agd-bloqueios li, #agd-conferencia .agd-avisos li')).toHaveCount(0);
-    await page.locator('#agd-confirmar').click();
+    await confirmarAgendamento(page);
     await expect(voo(page, 'Maria').locator('.c-hr')).toContainText('12:40');
     await expect.poll(async () => (await gravado(page)).pedidos[1000].p1).toBe(760);
     await page.reload();
@@ -328,7 +369,7 @@ test.describe('O progresso nos cursos desligado', () => {
     await page.locator('#agd-aluno').selectOption('1002');
     await page.locator('#agd-missao').selectOption('tipo:Voo Local');
     await expect(page.locator('#agd-previa ul')).toContainText('Entra:');
-    await page.locator('#agd-confirmar').click();
+    await confirmarAgendamento(page);
     await expect(voo(page, 'Ana')).toHaveCount(1);
     await expect.poll(async () => (await gravado(page)).pedidos[1002].fly).toBe(true);
     // O resultado que o voo já tinha quando a funcionalidade foi desligada
@@ -343,6 +384,7 @@ test.describe('O progresso nos cursos desligado', () => {
     await page.keyboard.press('Escape');
     await expect(voo(page, 'Ana')).toHaveCount(1);
     await voo(page, 'Ana').getByRole('button', { name: 'Tirar Ana da escala' }).click();
+    await refazer(page);
     await expect(voo(page, 'Ana')).toHaveCount(0);
     expect(await doBanco(page, 'acpm4_resultados')).toEqual(registros);
   });
@@ -359,9 +401,12 @@ test.describe('O progresso nos cursos desligado', () => {
     const page = await contexto.newPage();
     const erros = vigiarErros(page, { statusEsperados: [503] });
     await entrar(page, CONTAS.operador);
-    const semProgramas = 'Não foi possível ler os programas dos cursos: a aba Cursos fica sem eles.';
+    const semProgramas = 'Não foi possível ler os programas dos cursos: a tela Cursos fica sem eles.';
     await expect(page.locator('#aviso-dados-texto')).toHaveText(
       `Não foi possível ler os resultados das missões dos cursos: o app não confere se um código do programa ou um voo agendado já tem resultado. ${semProgramas}`);
+    // Nos avisos da data, no trilho, o mesmo texto
+    await expect(avisosDaData(page, 'Não foi possível ler os resultados')).toHaveText(/o app não confere se um código do programa ou um voo agendado já tem resultado/);
+    await expect(avisosDaData(page, /próxima missão/)).toHaveCount(0);
     await irPara(page, 'cur');
     await expect(page.locator('#cursos')).toHaveText(semProgramas);
     await page.locator('#btn-tentar-dados').click();
@@ -375,17 +420,58 @@ test.describe('O progresso nos cursos desligado', () => {
     const documentos = docs();
     const dia = documentos[`acpm4_dia_${AMANHA}`];
     Object.assign(dia.pedidos[1001], { fly: false });
-    const solicitacao = (id, stu, nome) => ({
-      id, data: AMANHA, aluno: stu, aluno_nome: nome, missao: 'Voo Local', janela: 'manha', horario: null, horas: null, obs: null, anotado_por: 'Secretaria', excecao: false,
-      criada_em: '2026-11-10T11:00:00.000Z', criada_por: 'Secretaria', cancelada_em: null, cancelada_por: null
-    });
     documentos.acpm4_agenda = [solicitacao(1, 1000, 'Maria'), solicitacao(2, 1001, 'João')];
     await abrirCom(page, documentos);
-    await irPara(page, 'dem');
-    await importarDaAgenda(page);
+    await irPara(page, 'proc');
+    await atualizarAEscala(page);
     await expect.poll(async () => (await gravado(page)).pedidos[1001].fly).toBe(true);
     const { pedidos } = await gravado(page);
     expect([pedidos[1000].etapa, pedidos[1000].cursoDaEtapa, pedidos[1001].etapa]).toEqual(['IN-01', 'PP', undefined]);
+  });
+});
+
+// A linha das etapas (js/linha-do-dia.js), com as tarefas, e os endereços das telas
+test.describe('Os dois desligados, na linha, no trilho e no endereço', () => {
+  test.use({ funcionalidades: '' });
+
+  // O trilho (o calendário com os pedidos de cada dia, os avisos da data e quantos são) e a Agenda da data aberta. O código
+  // da missão que o pedido já tem continua (como na Escala)
+  test('o trilho e a Agenda da data aberta não falam deles', async ({ page }) => {
+    const documentos = docs();
+    documentos.acpm4_agenda = [solicitacao(1, 1000, 'Maria'), solicitacao(2, 1002, 'Ana')];
+    await abrirCom(page, documentos);
+    const dito = alvo => alvo.evaluate(el => [el.textContent, ...[...el.querySelectorAll('[title], [aria-label]')].flatMap(n => [n.title, n.getAttribute('aria-label')])].join(' '));
+    await mostrarAvisos(page);
+    await expect(trilho(page)).toBeVisible();
+    await expect(contagemDoDia(page, AMANHA)).toHaveText('2');
+    // Os pedidos de antes da aprovação, convertidos neste navegador: aprovados por quem anotou (D1, regra b)
+    await expect(avisosDaData(page, '2 pedidos aprovados fora da escala')).toHaveCount(1);
+    await expect(contagemNosAvisos(page)).toBeVisible();
+    for (const [nome, alvo] of [['trilho', trilho(page)]]) {
+      expect(await dito(alvo), nome).not.toMatch(/hangar|progresso|próxima|aprovado\b|reprovado/i);
+    }
+    await irPara(page, 'age');
+    await expect(linhasDosPedidos(page)).toHaveCount(2);
+    // "Aprovado" em Pedidos é o estado do pedido (D2), não o resultado da missão
+    expect(await dito(page.locator('#s-age'))).not.toMatch(/hangar|progresso|próxima|reprovado|IN-0/i);
+  });
+
+  test('a linha não fala deles, aberta ou recolhida, e um endereço não chega a eles', async ({ page }) => {
+    await abrirCom(page);
+    const linha = page.locator('#linha');
+    const dito = () => linha.evaluate(nav => [nav.textContent, ...[...nav.querySelectorAll('[title], [aria-label]')].flatMap(el => [el.title, el.getAttribute('aria-label')])].join(' '));
+    for (const estado of ['recolhida', 'aberta']) {
+      if (await linha.getAttribute('data-estado') !== estado) await page.locator('#btn-linha').click();
+      await expect(linha).toHaveAttribute('data-estado', estado);
+      expect(await dito(), estado).not.toMatch(/hangar|progresso|próxima|aprovado\b|reprovado|IN-0/i);
+    }
+    for (const [n, endereco] of ['#glossario-hangar', '#glossario-progresso', '#/rec/hangar', '#/alu/1001', '#/cur/PP'].entries()) {
+      // Um parâmetro diferente em cada um: só o fragmento diferente não abre o app de novo
+      await page.goto(`./?vez=${n}${endereco}`);
+      await appPronto(page);
+      await expect(page.locator('main#conteudo > section.on'), endereco).toHaveCount(1);
+      await expect(page.locator('#hangar, #glossario-hangar, #glossario-progresso, .progresso, .alunos-na-fase, .turma-da-fase'), endereco).toHaveCount(0);
+    }
   });
 });
 
@@ -403,11 +489,11 @@ test.describe('O Manual e o glossário', () => {
 
     test('desligados, o Manual não fala deles, nem em texto escondido', async ({ page }) => {
       const { texto, naPagina } = await manual(page);
-      for (const nome of ['hangar', 'progresso']) {
+      for (const nome of ['hangar', 'progresso', 'prioridade']) {
         for (const frase of FRASES_DAS_FUNCIONALIDADES[nome]) expect(naPagina, frase).not.toContain(frase);
         for (const frase of FRASES_SEM_AS_FUNCIONALIDADES[nome]) expect(texto, frase).toContain(frase);
       }
-      expect(naPagina).not.toMatch(/hangar|progresso|próxima missão/i);
+      expect(naPagina).not.toMatch(/hangar|progresso|próxima missão|prioridade/i);
       await expect(page.locator('[data-funcionalidade]')).toHaveCount(0);
       const glossario = montarGlossario(() => false);
       const termos = await page.locator('#manual-glossario-lista dt').allTextContents();
@@ -421,7 +507,7 @@ test.describe('O Manual e o glossário', () => {
 
   comTodasAsFuncionalidades('ligados, o Manual fala deles como antes', async ({ page }) => {
     const { texto, naPagina } = await manual(page);
-    for (const nome of ['hangar', 'progresso']) {
+    for (const nome of ['hangar', 'progresso', 'prioridade']) {
       for (const frase of FRASES_DAS_FUNCIONALIDADES[nome]) expect(texto, frase).toContain(frase);
       for (const frase of FRASES_SEM_AS_FUNCIONALIDADES[nome].filter(f => f !== 'e um clique leva à fase')) expect(naPagina, frase).not.toContain(frase);
     }

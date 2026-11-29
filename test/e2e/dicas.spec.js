@@ -1,7 +1,7 @@
 // As dicas: o balão que explica um termo da tela. Abre com o mouse parado no termo (depois de um
 // instante), na hora com o foco do teclado, e num toque no "?" ou na etiqueta; Esc, um toque fora e sair do termo
 // fecham. O texto vem do glossário.
-import { test, expect, abrir, abrirComExemplo, abrirEscala, irPara, AGORA, aprovar } from './fixtures.js';
+import { test, expect, abrir, abrirComExemplo, abrirEscala, AGORA, aprovar, caixaDe, abrirCriterios } from './fixtures.js';
 import { aluno, cenario, instrutor, apenas } from '../helpers/montar.js';
 import { GLOSSARIO } from '../../js/glossario.js';
 
@@ -71,10 +71,12 @@ test.describe('Dicas dos termos', () => {
   test('depois de mudar um status com o mouse, a dica do status não fica aberta e o clique no status de cima chega a ele', async ({ page }) => {
     await abrirComExemplo(page);
     await abrirEscala(page);
+    // Na escala aprovada o status muda sem a pergunta (F1g): o foco fica no status
+    await aprovar(page);
     await page.clock.install({ time: AGORA });
     const selects = page.locator('#out .tabela-escala select[data-f="fstatus"]');
     const fkeyCima = await selects.nth(3).getAttribute('data-fkey');
-    const caixa = await selects.nth(4).boundingBox();
+    const caixa = await caixaDe(selects.nth(4));
     await page.mouse.click(caixa.x + caixa.width / 2, caixa.y + caixa.height / 2);
     // A opção escolhida no menu do select: o valor muda e o change dispara, como no clique numa opção
     await selects.nth(4).evaluate(sel => { sel.value = 'Confirmado'; sel.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -84,7 +86,7 @@ test.describe('Dicas dos termos', () => {
     await page.clock.runFor(1000);
     await expect(dica(page)).toBeHidden();
     const cima = page.locator(`#out select[data-fkey="${fkeyCima}"]`);
-    const c = await cima.boundingBox();
+    const c = await caixaDe(cima);
     await page.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
     await expect(cima).toBeFocused();
   });
@@ -104,6 +106,7 @@ test.describe('Dicas dos termos', () => {
   test('pelo teclado: o foco no "?" abre na hora, Enter não fecha, Esc fecha e o foco fica', async ({ page }) => {
     await abrir(page, { estado: diaComHorarioLivre() });
     await abrirEscala(page);
+    await abrirCriterios(page);
     const botao = page.locator('#criterios .dica-btn[data-dica="buracos"]');
     await botao.focus();
     await page.keyboard.press('Shift+Tab');
@@ -146,6 +149,7 @@ test.describe('Dicas com a tela travada', () => {
   test('na escala aprovada, os critérios ficam travados e a dica diz por quê; o clique não muda nada', async ({ page }) => {
     await abrir(page, { estado: { ...diaComHorarioLivre(), aprovacao: { em: '2026-11-10T21:05:00.000Z', por: 'Operador 01' } } });
     await abrirEscala(page);
+    await abrirCriterios(page);
     const aviao = page.locator('#criterios [data-valor="aviao"]');
     await expect(aviao).toHaveAttribute('aria-disabled', 'true');
     await aviao.hover();
@@ -154,18 +158,6 @@ test.describe('Dicas com a tela travada', () => {
     await aviao.click({ force: true });
     await expect(aviao).toHaveAttribute('aria-pressed', 'false');
   });
-});
-
-// Os controles que aparecem com o mouse também aparecem com o foco na linha e no toque
-const opacidade = loc => loc.evaluate(el => getComputedStyle(el).opacity);
-test('o "+ missão" da Demanda aparece com o foco do teclado em qualquer campo da linha', async ({ page }) => {
-  await abrir(page, { estado: diaComHorarioLivre() });
-  await irPara(page, 'dem');
-  const linha = page.locator('#dem tr[data-id="1000"]');
-  await page.mouse.move(0, 0);
-  expect(await opacidade(linha.locator('.btn-add-mis'))).toBe('0');
-  await linha.locator('[data-f="pr"]').focus();
-  await expect.poll(() => opacidade(linha.locator('.btn-add-mis'))).toBe('1');
 });
 
 test.describe('Dicas no celular', () => {
@@ -182,11 +174,5 @@ test.describe('Dicas no celular', () => {
     expect(caixa.x + caixa.width).toBeLessThanOrEqual(360);
     await page.locator('#out .st').tap();
     await expect(dica(page)).toBeHidden();
-  });
-
-  test('na tela de toque, os controles que aparecem com o mouse ficam à vista', async ({ page }) => {
-    await abrir(page, { estado: diaComHorarioLivre() });
-    await irPara(page, 'dem');
-    expect(await opacidade(page.locator('#dem tr[data-id="1000"] .btn-add-mis'))).toBe('1');
   });
 });

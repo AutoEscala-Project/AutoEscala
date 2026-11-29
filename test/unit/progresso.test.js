@@ -5,16 +5,16 @@
 // missões depois das anteriores).
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { estadoDoAluno, proximasMissoes, progressoNoCurso, missoesDoDia, motivoDoBloqueio } from '../../js/progresso.js';
+import { estadoDoAluno, proximasMissoes, progressoNoCurso, missoesDoDia, motivoDoBloqueio, paraColocarNoCurso, alvosDaColocacao } from '../../js/progresso.js';
 import { programaDoLegado, percursoDoCurso, indiceDoPrograma, novoCurso } from '../../js/programa.js';
 import { MODELOS } from '../../js/modelos-de-curso.js';
 import { situacaoPorMissao, situacaoDa } from '../../js/resultados.js';
 import { normalizarCursos, codigoValido } from '../../js/cursos.js';
 import { MIS } from '../../js/config.js';
 import { setS } from '../../js/state.js';
-import { etapaNaDemanda, progressoDoAluno, outraMissaoDoPedido, cursoDoResultado, confirmacaoDaMissao, botaoForaDaOrdem } from '../../js/views/etapas.js';
+import { missaoDoCursoNasRestricoes, progressoDoAluno, outraMissaoDoPedido, cursoDoResultado, confirmacaoDaMissao, botaoForaDaOrdem } from '../../js/views/etapas.js';
 import { mulberry32 } from '../helpers/cenarios.js';
-import { importarSolicitacoes } from '../../js/processamento.js';
+import { importar } from '../helpers/importar.js';
 import { aluno as alunoDoCenario } from '../helpers/montar.js';
 import { ligarFuncionalidades } from '../helpers/funcionalidades.js';
 
@@ -212,7 +212,7 @@ describe('O progresso no curso', () => {
 });
 
 // O motivo de uma missão estar fora da ordem (a escolha dela pede confirmação; o histórico registra): a Demanda o mostra
-// em "Outra missão do curso"
+// em "Trocar…" (as restrições do pedido)
 describe('Por que a missão está fora da ordem', () => {
   const motivo = (mapa, codigo, opcoes, curso = PP) => {
     const m = curso.missoes.find(x => x.codigo === codigo);
@@ -290,10 +290,12 @@ describe('Na Demanda e em Alunos', () => {
   const pedido = (extra = {}) => ({ fly: true, mis: 'Voo Local', eq: 'C152', nb: 1, p1: 500, p2: -1, pr: 3, ss: 1, ...extra });
   const aluno = (extra = {}) => ({ id: ALUNO, nm: 'Aluno 1000', curso: 'PP', ...pedido(), extra: [], ...extra });
   const abrir = (estado = {}) => setS({ stu: [], fStatus: {}, resultados: { situacao: [], doDia: [] }, programa: [cursoPP()], ...estado });
-  const naDemanda = (stu, mid) => etapaNaDemanda(stu, mid ? stu.extra.find(x => x.mid === mid) : stu, mid);
+  const naDemanda = (stu, mid) => missaoDoCursoNasRestricoes(stu, mid ? stu.extra.find(x => x.mid === mid) : stu, mid);
   // O texto do botão Usar do pedido ('' sem ele)
-  const usar = (stu, mid = 0) => texto((/<button[^>]*data-act="usar-proxima".*?<\/button>/.exec(naDemanda(stu, mid)) || [''])[0]);
-  // A lista "Outra missão do curso" do pedido: cada grupo com o texto dos itens (sem a lista, null)
+  // A próxima do programa nas restrições do pedido (G1), com o botão "Usar a do programa" (sem o botão, '')
+  const proximaComUsar = html => (/data-act="usar-proxima"/.test(html) ? texto((/<span class="restricao-proxima".*?<\/span>/.exec(html) || [''])[0]) : '');
+  const usar = (stu, mid = 0) => proximaComUsar(naDemanda(stu, mid));
+  // A lista "Trocar…" do pedido (as restrições): cada grupo com o texto dos itens (sem a lista, null)
   const outras = (stu, mid = 0) => {
     const lista = /<select[^>]*data-f="outra-missao"[^>]*>(.*?)<\/select>/.exec(naDemanda(stu, mid));
     return lista && Object.fromEntries([...lista[1].matchAll(/<optgroup label="([^"]*)">(.*?)<\/optgroup>/g)]
@@ -304,7 +306,7 @@ describe('Na Demanda e em Alunos', () => {
   it('o progresso: as aprovadas sobre as que contam, a fase (quando o curso tem mais de uma) e a próxima', () => {
     abrir({ resultados: { situacao: dasFases(1, 2, 3, 4).map(c => reg(c)), doDia: [] } });
     assert.equal(texto(progressoDoAluno(aluno())), '13/46 · Fase 5 · próxima NAV-01');
-    assert.equal(usar(aluno()), 'Próxima: NAV-01 · Usar');
+    assert.equal(usar(aluno()), 'Próxima do programa: NAV-01');
     const plano = programaDoLegado(normalizarCursos({ PP: ['PP-01', 'PP-02'].map(c => ({ id: c, mis: 'Voo Local' })) }), (s, c) => `${s}:${c}`);
     abrir({ programa: plano, resultados: { situacao: [reg('PP-01')], doDia: [] } });
     assert.equal(texto(progressoDoAluno(aluno())), '1/2 · próxima PP-02', 'numa fase só, sem a fase');
@@ -318,15 +320,15 @@ describe('Na Demanda e em Alunos', () => {
       assert.equal(outraMissaoDoPedido(aluno(), aluno(), 0, 'IN-01'), null, parte);
     }
     abrir({ indisponiveis: ['horas'] });
-    assert.deepEqual([texto(progressoDoAluno(aluno())), usar(aluno())], ['0/46 · Fase 1 · próxima IN-01', 'Próxima: IN-01 · Usar']);
+    assert.deepEqual([texto(progressoDoAluno(aluno())), usar(aluno())], ['0/46 · Fase 1 · próxima IN-01', 'Próxima do programa: IN-01']);
   });
 
   it('na missão extra, a missão do pedido principal conta como feita; cancelado o voo, ela volta', () => {
     const comExtra = aluno({ etapa: 'IN-01', extra: [pedido({ mid: 1 })] });
     abrir();
-    assert.equal(usar(comExtra, 1), 'Próxima: IN-02 · Usar');
+    assert.equal(usar(comExtra, 1), 'Próxima do programa: IN-02');
     abrir({ fStatus: { '1000_0_1': 'Cancelado' } });
-    assert.equal(usar(comExtra, 1), 'Próxima: IN-01 · Usar');
+    assert.equal(usar(comExtra, 1), 'Próxima do programa: IN-01');
   });
 
   it('outra missão do curso: as liberadas, que valem na hora, e as fora da ordem, com o motivo; a do próprio pedido não volta', () => {
@@ -381,7 +383,7 @@ describe('Na Demanda e em Alunos', () => {
     abrir({ resultados: { situacao: ate('TMA-04').map(c => reg(c)), doDia: [] }, programa: [{ ...cursoPP(), ativo: false }] });
     const stu = aluno({ fly: false });
     const usarHtml = naDemanda(stu, 0);
-    assert.equal(usar(stu), 'Próxima: TMA-05 · Usar');
+    assert.equal(usar(stu), 'Próxima do programa: TMA-05');
     assert.match(usarHtml, /title="TMA-05: [^"]* \(curso PP encerrado: pede confirmação\)"/);
     assert.deepEqual(Object.keys(outras(stu)), ['Liberadas no PP (curso encerrado: pede confirmação)', FORA]);
     const liberada = outraMissaoDoPedido(stu, stu, 0, 'TMA-05');
@@ -516,43 +518,43 @@ describe('O Noturno em trechos: TSL-01, NOT e TSL-02 num voo só', () => {
 
   it('na Demanda e em Alunos: a próxima é o Noturno, com os translados no nome; o pedido vai como a noite', () => {
     const texto = html => html.replace(/<[^>]+>/g, '').trim();
-    // Na célula da Demanda: o texto do botão Usar e os itens do Noturno na lista "Outra missão do curso"
-    const usar = html => texto((/<button[^>]*data-act="usar-proxima".*?<\/button>/.exec(html) || [''])[0]);
+    // Nas restrições do pedido: a próxima do programa (com "Usar a do programa") e os itens do Noturno na lista "Trocar…"
+    const usar = html => (/data-act="usar-proxima"/.test(html) ? texto((/<span class="restricao-proxima".*?<\/span>/.exec(html) || [''])[0]) : '');
     const doNoturno = html => [...html.matchAll(/<option value="[^"]+">([^<]*)<\/option>/g)].map(o => o[1]).filter(t => /^(TSL|NOT)\b/.test(t));
     const stu = (extra = {}) => ({ id: ALUNO, nm: 'Aluno 1000', curso: 'PP', fly: true, mis: 'Voo Local', eq: 'C152', nb: 1, p1: 500, p2: -1, pr: 3, ss: 1, extra: [], ...extra });
     const abrir = programa => setS({ stu: [], fStatus: {}, resultados: { situacao: ATE_A_8.map(c => reg(c)), doDia: [] }, programa: [programa] });
     abrir(curso());
-    const celula = etapaNaDemanda(stu(), stu(), 0);
-    assert.equal(usar(celula), 'Próxima: NOT (com TSL-01 e TSL-02) · Usar');
+    const celula = missaoDoCursoNasRestricoes(stu(), stu(), 0);
+    assert.equal(usar(celula), 'Próxima do programa: NOT (com TSL-01 e TSL-02)');
     assert.match(celula, /title="NOT: NOT · Noturno · 4 h · C172"/);
     assert.equal(texto(progressoDoAluno(stu())), '6/10 · Fase 6 · próxima NOT (com TSL-01 e TSL-02)');
-    // A lista "Outra missão do curso" também oferece o Noturno uma vez, pela noite e com os translados no nome
+    // A lista "Trocar…" também oferece o Noturno uma vez, pela noite e com os translados no nome
     assert.deepEqual(doNoturno(celula), ['NOT (com TSL-01 e TSL-02) · Noturno · C172 · 4 h']);
     // Com o Noturno no pedido principal, a missão extra não recebe um translado: a próxima é a da Fase 9 (sob condição), e
     // a lista tem o Noturno só fora da ordem, pela noite
     const comNoturno = stu({ mis: 'Noturno', eq: 'C172', nb: 4, etapa: 'NOT', extra: [{ mid: 1, fly: true, mis: 'Voo Local', eq: 'C152', nb: 1, p1: 500, p2: -1, pr: 3, ss: 1 }] });
-    const extra = etapaNaDemanda(comNoturno, comNoturno.extra[0], 1);
-    assert.equal(usar(extra), 'Próxima: AVX-CQ · Usar');
+    const extra = missaoDoCursoNasRestricoes(comNoturno, comNoturno.extra[0], 1);
+    assert.equal(usar(extra), 'Próxima do programa: AVX-CQ');
     assert.deepEqual(doNoturno(extra), ['NOT (com TSL-01 e TSL-02) · Noturno · C172 · 4 h (já em outro voo do dia)']);
     // O translado dispensado não voa com a noite, e também não vai sozinho (antes, a lista o oferecia fora da ordem)
     abrir(curso({ mudar: { 'TSL-02': { dispensada: true } } }));
-    const semVolta = etapaNaDemanda(stu(), stu(), 0);
-    assert.equal(usar(semVolta), 'Próxima: NOT (com TSL-01) · Usar');
+    const semVolta = missaoDoCursoNasRestricoes(stu(), stu(), 0);
+    assert.equal(usar(semVolta), 'Próxima do programa: NOT (com TSL-01)');
     assert.deepEqual(doNoturno(semVolta), ['NOT (com TSL-01) · Noturno · C172 · 4 h']);
     assert.equal(outraMissaoDoPedido(stu(), stu(), 0, 'TSL-02'), null);
   });
 
   it('na agenda: o pedido Noturno entra como a noite do programa (a etapa NOT), nunca como um translado', () => {
     const solicitacao = (id, missao) => ({ id, data: '2026-11-11', aluno: ALUNO, aluno_nome: 'Aluno 1000', missao, janela: 'noite', horario: null, cancelada_em: null });
-    const importar = (situacao, missoes) => {
+    const importados = (situacao, missoes) => {
       const estado = { nid: 2000, importadas: [], stu: [alunoDoCenario(ALUNO, { fly: false }, { curso: 'PP' })] };
-      importarSolicitacoes(estado, missoes.map((m, i) => solicitacao(70 + i, m)), { situacao, programa: [curso()] });
+      importar(estado, missoes.map((m, i) => solicitacao(70 + i, m)), { situacao, programa: [curso()] });
       return [estado.stu[0], ...estado.stu[0].extra].map(p => [p.mis, p.etapa, p.eq, p.nb, p.p1]);
     };
     const ate4 = ['TMA-01', 'TMA-02'].map(c => reg(c));
-    assert.deepEqual(importar(ate4, ['Noturno', 'Navegação']), [['Noturno', 'NOT', 'C172', 4, 1050], ['Navegação', 'NAV-01', 'C152', 1.5, 500]]);
+    assert.deepEqual(importados(ate4, ['Noturno', 'Navegação']), [['Noturno', 'NOT', 'C172', 4, 1050], ['Navegação', 'NAV-01', 'C152', 1.5, 500]]);
     // Antes da Fase 4, o Noturno é fora da ordem: o pedido entra sem a missão do curso
-    assert.deepEqual(importar([], ['Noturno']).map(p => p.slice(0, 2)), [['Noturno', undefined]]);
+    assert.deepEqual(importados([], ['Noturno']).map(p => p.slice(0, 2)), [['Noturno', undefined]]);
   });
 });
 
@@ -623,5 +625,47 @@ describe('A paridade com a próxima missão de antes', () => {
       }
     }
     assert.deepEqual(falhas, []);
+  });
+});
+
+// "Colocar no curso até…" (Alunos, passo A): o aluno que chega no meio do curso. Todas as missões antes da escolhida, na
+// ordem do curso, que não estão aprovadas nem dispensadas, são aprovadas sem voo; o Noturno pela noite (nunca um
+// translado), e a noite da própria escolhida fica de fora
+describe('Colocar no curso até uma missão', () => {
+  const codigos = ids => ids.map(i => PP.missoes.find(m => m.id === i).codigo);
+
+  it('na ordem do curso: PE-04 aprova 19, NAV-01 13, SOLO-03 26 (a dispensada fica de fora), AVX-CQ 43', () => {
+    const contar = alvo => paraColocarNoCurso(PP, new Map(), ALUNO, id(alvo)).length;
+    assert.deepEqual(['PE-04', 'NAV-01', 'SOLO-03', 'AVX-CQ'].map(contar), [19, 13, 26, 43]);
+    assert.deepEqual(codigos(paraColocarNoCurso(PP, new Map(), ALUNO, id('NAV-01'))), ate('TMA-05'));
+    assert.ok(!codigos(paraColocarNoCurso(PP, new Map(), ALUNO, id('SOLO-03'))).includes('ADAPT-C152'), 'a dispensada não ganha resultado');
+  });
+
+  it('o Noturno pela noite: até o NOT, 42 missões sem a noite dele; depois dele, a noite uma vez e nenhum translado', () => {
+    const ateNot = codigos(paraColocarNoCurso(PP, new Map(), ALUNO, id('NOT')));
+    assert.equal(ateNot.length, 42);
+    assert.ok(!ateNot.some(c => ['TSL-01', 'NOT', 'TSL-02'].includes(c)), 'nem a noite escolhida, nem os translados');
+    const ateCheque = codigos(paraColocarNoCurso(PP, new Map(), ALUNO, id('AVX-CQ')));
+    assert.deepEqual(ateCheque.filter(c => ['TSL-01', 'NOT', 'TSL-02'].includes(c)), ['NOT']);
+  });
+
+  it('as já aprovadas ficam de fora (a reprovada entra); cada uma deixa a escolhida liberada e a próxima', () => {
+    const mapa = situacaoPorMissao([reg('IN-01'), reg('IN-02'), reg('CT-01', 'reprovado')]);
+    const ids = paraColocarNoCurso(PP, mapa, ALUNO, id('NAV-01'));
+    assert.deepEqual(codigos(ids), ate('TMA-05').filter(c => !['IN-01', 'IN-02'].includes(c)));
+    for (const alvo of ['PE-04', 'NAV-01', 'SOLO-03', 'NOT', 'AVX-CQ']) {
+      const depois = situacaoPorMissao(codigos(paraColocarNoCurso(PP, new Map(), ALUNO, id(alvo))).map(c => reg(c)));
+      assert.equal(estadoDoAluno(PP, depois, ALUNO).porMissao.get(id(alvo)).estado, 'liberada', alvo);
+      assert.equal(proximasMissoes(PP, depois, ALUNO).padrao.codigo, alvo === 'PE-04' ? 'PE-04' : alvo, alvo);
+    }
+  });
+
+  it('as missões que se escolhem: sem translados e sem dispensadas, agrupadas pela fase, na ordem do curso', () => {
+    const alvos = alvosDaColocacao(PP);
+    assert.deepEqual(alvos.map(g => g.fase.nome.split(' – ')[0]), ['Fase 1', 'Fase 2', 'Fase 3', 'Fase 4', 'Fase 5', 'Fase 7', 'Fase 8', 'Fase 6', 'Fase 9']);
+    const todas = alvos.flatMap(g => g.missoes.map(m => m.codigo));
+    assert.ok(!todas.some(c => ['TSL-01', 'TSL-02', 'ADAPT-C152'].includes(c)));
+    assert.deepEqual(alvos.find(g => g.fase.id === faseId(6)).missoes.map(m => m.codigo), ['NOT']);
+    assert.equal(todas.length, percursoDoCurso(PP).missoes.length - 3);
   });
 });

@@ -1,39 +1,50 @@
 // Regras das missões: Ground School, precedência Ground → voo
 // e normalização de pedidos (inclusive nomes de missão de versões anteriores).
-import { MIS, NI, T, PRE, GROUND_EQ_TYPE, GROUND_DURATION_H, DURACAO_MAXIMA_H } from './config.js';
+import { MIS, GROUND_EQ_TYPE, GROUND_DURATION_H, DURACAO_MAXIMA_H, MISSOES_LOCAIS } from './config.js';
 import { hm, lerHoras } from './format.js';
-import { periodoDoMinuto, minutoDaPreferencia, preferenciaValida, HORARIO_DO_SOLO } from './horarios.js';
+import { minutoDaPreferencia, preferenciaValida, HORARIO_DO_SOLO, HORARIO_DO_NOTURNO, HORARIOS_PADRAO } from './horarios.js';
 import { codigoValido, siglaValida } from './cursos.js';
 import { chaveDoVoo } from './voo.js';
 
-// Disponibilidade do aluno para o pedido (da agenda da secretaria ou escolhida na demanda): o voo só começa nesses
-// horários. "manha", "tarde" e "noite" valem por período (as janelas de operação de cada um); "h450" é um horário
-// exato (07:30, em minutos; "h5", dos dados antigos, é a janela 5). Sem disponibilidade, qualquer horário habilitado
-const PERIODOS = { manha: ['Manhã', PRE['Manhã']], tarde: ['Tarde', PRE['Tarde']], noite: ['Noite', PRE['Noturno']] };
+// Disponibilidade do aluno para o pedido (o horário da agenda da secretaria): o voo só começa nele. "h450" é um horário
+// exato (07:30, em minutos; "h5", dos dados antigos, é a janela 5); com a 2ª preferência (U1, a partir do E), dois:
+// "h500|h610", dois minutos diferentes, cada um válido, o 1º primeiro (a ordem do pedido). Sem disponibilidade, qualquer
+// horário da lista. Desde o J (N12, N13) não há período do dia: o "manha", o "tarde" e o "noite" de antes valem como
+// nenhum (o formato 28 os tira)
 function minutoExato(jan) {
   const horario = /^h(\d{1,4})$/.exec(jan);
   const minuto = horario ? minutoDaPreferencia(+horario[1]) : -1;
-  return minuto >= T[0] && minuto <= T[NI] ? minuto : null;
+  return minuto >= HORARIO_DO_SOLO && minuto <= HORARIO_DO_NOTURNO ? minuto : null;
 }
+// Os minutos exatos do pedido, na ordem dele: [] (nenhum: sem jan, um período de antes do J ou fora do formato), [m] ou
+// [m1, m2]
+export function minutosExatos(jan) {
+  if (typeof jan !== 'string') return [];
+  const partes = jan.split('|');
+  if (partes.length > 2) return [];
+  const minutos = partes.map(minutoExato);
+  if (minutos.includes(null) || (minutos.length === 2 && minutos[0] === minutos[1])) return [];
+  return minutos;
+}
+// O minuto em que o 7º voo local confirmado na Agenda (limiteConfirmado, Q8) passa do limite de 6: o horário exato do
+// pedido (jan; com dois, o 1º, o que o servidor contou); null no pedido não confirmado, sem horário exato ou que não é
+// local. O motor e as Sugestões contam assim
+export const minutoConfirmado = d => (Boolean(d) && MISSOES_LOCAIS.includes(d.mis) && d.limiteConfirmado === true ? minutosExatos(d.jan)[0] ?? null : null);
 // O que a disponibilidade permite: uma função do horário de início, ou null (sem disponibilidade: qualquer horário)
 export function disponibilidadeDoAluno(jan) {
-  if (typeof jan !== 'string') return null;
-  if (Object.hasOwn(PERIODOS, jan)) {
-    const periodos = PERIODOS[jan][1];
-    return minuto => periodos.includes(periodoDoMinuto(minuto));
-  }
-  const exato = minutoExato(jan);
-  return exato === null ? null : minuto => minuto === exato;
+  const minutos = minutosExatos(jan);
+  return minutos.length ? minuto => minutos.includes(minuto) : null;
 }
 export const disponibilidadeValida = jan => disponibilidadeDoAluno(jan) !== null;
-// A disponibilidade no formato atual ("h5" vira "h820"); inválida: undefined
-export const disponibilidadeAtual = jan =>
-  (typeof jan === 'string' && Object.hasOwn(PERIODOS, jan) ? jan : minutoExato(jan) !== null ? `h${minutoExato(jan)}` : undefined);
-export const rotuloDaDisponibilidade = jan =>
-  (Object.hasOwn(PERIODOS, jan) ? PERIODOS[jan][0] : minutoExato(jan) !== null ? `às ${hm(minutoExato(jan))}` : 'Qualquer horário');
-// Opções da Demanda: os períodos e os horários da lista do pedido
-export const opcoesDeDisponibilidade = horarios => [['', 'Qualquer horário'], ...Object.keys(PERIODOS).map(j => [j, PERIODOS[j][0]]),
-  ...horarios.map(m => [`h${m}`, `Só às ${hm(m)}`])];
+// A disponibilidade no formato atual ("h5" vira "h820"; os dois minutos, "h500|h610"); inválida: undefined
+export function disponibilidadeAtual(jan) {
+  const minutos = minutosExatos(jan);
+  return minutos.length ? minutos.map(m => `h${m}`).join('|') : undefined;
+}
+export const rotuloDaDisponibilidade = jan => {
+  const minutos = minutosExatos(jan);
+  return minutos.length ? minutos.map(m => `às ${hm(m)}`).join(' ou ') : 'Qualquer horário';
+};
 
 // Regra da missão pelo nome, somente entre as missões cadastradas (nomes como "constructor" não contam)
 const missionRule = mis => (Object.hasOwn(MIS, mis) ? MIS[mis] : null);
@@ -79,13 +90,35 @@ export const duracaoPadraoDaMissao = mis => (isGroundMission(mis) ? GROUND_DURAT
 export const duracaoFixaDaMissao = mis => (isGroundMission(mis) ? GROUND_DURATION_H
   : Object.hasOwn(MIS, mis) && MIS[mis].duracaoFixaH ? MIS[mis].duracaoFixaH : null);
 
-export const blank = () => ({ fly: false, mis: 'Voo Local', eq: 'C152', p1: T[1], p2: T[2], nb: 1, ss: 1, pr: 3 });
+// A prioridade do pedido (pr): guardada de 1 a 5, com 5 a mais alta (o formato dos dados não muda); a tela mostra e escolhe
+// ao contrário, com 1 a mais alta (6 - pr, nos dois sentidos). O padrão, 3, é o mesmo nas duas
+export const PRIORIDADE_PADRAO = 3;
+export const prioridadeNaTela = pr => 6 - pr;
+export const prioridadeGuardada = naTela => 6 - naTela;
+
+// O estado com todos os pedidos (os principais e as missões extras) na prioridade padrão: o que o motor recebe com a
+// prioridade desligada (js/funcionalidades.js; js/state.js, estadoDaEscala). Não muda o estado: o aluno e a missão extra
+// que já têm a padrão continuam os mesmos objetos, e, com todos nela, devolve o próprio estado
+export function comAPrioridadePadrao(estado) {
+  const naPadrao = p => (p.pr === PRIORIDADE_PADRAO ? p : { ...p, pr: PRIORIDADE_PADRAO });
+  let mudou = false;
+  const stu = estado.stu.map(s => {
+    const extra = Array.isArray(s.extra) ? s.extra.map(naPadrao) : null;
+    const extraMudou = Boolean(extra) && extra.some((ex, i) => ex !== s.extra[i]);
+    if (s.pr === PRIORIDADE_PADRAO && !extraMudou) return s;
+    mudou = true;
+    return { ...s, pr: PRIORIDADE_PADRAO, ...(extraMudou ? { extra } : {}) };
+  });
+  return mudou ? { ...estado, stu } : estado;
+}
+
+export const blank = () => ({ fly: false, mis: 'Voo Local', eq: 'C152', p1: HORARIOS_PADRAO[1], p2: HORARIOS_PADRAO[2], nb: 1, ss: 1, pr: PRIORIDADE_PADRAO });
 // O pedido em branco, sem nada do voo de antes: saem a disponibilidade, a missão do curso (o código e o curso), o pedido
-// da agenda e o instrutor escolhido. Assim ficam o pedido que a agenda reaproveita (alvoDoNovoPedido) e o pedido limpo
-// por "Limpar demanda" (js/fixos.js). Muda o pedido e o devolve
+// da agenda e o instrutor escolhido. Assim ficam o pedido que a agenda reaproveita (alvoDoNovoPedido) e o registro que
+// "Recomeçar pelos pedidos" devolve ao pedido ou deixa em branco (js/processamento.js). Muda o pedido e o devolve
 export function deixarEmBranco(pedido) {
   Object.assign(pedido, blank());
-  for (const campo of ['jan', 'etapa', 'cursoDaEtapa', 'solicitacao', 'insId']) delete pedido[campo];
+  for (const campo of ['jan', 'etapa', 'cursoDaEtapa', 'etapaDoPrograma', 'solicitacao', 'insId', 'limiteConfirmado']) delete pedido[campo];
   return pedido;
 }
 
@@ -94,7 +127,7 @@ export function deixarEmBranco(pedido) {
 // do aluno. O pedido que não voa e tem sobras fica como está: voltando a voar, volta para o mesmo lugar
 export function alvoDoNovoPedido(estado, aluno) {
   if (!aluno.fly && !chaveTemSobras(estado, chaveDoVoo(aluno.id, 0))) return deixarEmBranco(aluno);
-  const extra = { mid: proximoMid(estado, aluno), ...blank(), pr: aluno.pr || 3 };
+  const extra = { mid: proximoMid(estado, aluno), ...blank(), pr: aluno.pr || PRIORIDADE_PADRAO };
   aluno.extra = [...(aluno.extra || []), extra];
   return extra;
 }
@@ -152,7 +185,7 @@ const CAMPOS_CONVERTIDOS = ['mis', 'nb', 'pr', 'jan'];
 export function normalizeMissionFields(target) {
   for (const campo of CAMPOS_CONVERTIDOS) {
     if (Object.hasOwn(target, campo) && !valorSimples(target[campo])) {
-      if (campo === 'pr') target.pr = 3;
+      if (campo === 'pr') target.pr = PRIORIDADE_PADRAO;
       else delete target[campo];
     }
   }
@@ -168,8 +201,8 @@ export function normalizeMissionFields(target) {
   }
   target.p1 = preferenciaValida(target.p1);
   target.p2 = preferenciaValida(target.p2);
-  // Prioridade de 1 a 5 e "voa" sim ou não (valores gravados fora do formato voltam ao padrão)
-  if (Object.hasOwn(target, 'pr')) target.pr = Number.isInteger(+target.pr) && +target.pr >= 1 && +target.pr <= 5 ? +target.pr : 3;
+  // Prioridade de 1 a 5 (a guardada: 5 a mais alta) e "voa" sim ou não (valores gravados fora do formato voltam ao padrão)
+  if (Object.hasOwn(target, 'pr')) target.pr = Number.isInteger(+target.pr) && +target.pr >= 1 && +target.pr <= 5 ? +target.pr : PRIORIDADE_PADRAO;
   if (Object.hasOwn(target, 'fly')) target.fly = Boolean(target.fly);
   // O código da missão do curso, quando o pedido veio do programa
   if (Object.hasOwn(target, 'etapa') && !(typeof target.etapa === 'string' && codigoValido(target.etapa))) delete target.etapa;
@@ -180,16 +213,20 @@ export function normalizeMissionFields(target) {
   if (Object.hasOwn(target, 'solicitacao') && !(Number.isInteger(target.solicitacao) && target.solicitacao > 0)) delete target.solicitacao;
   // O instrutor escolhido pelo operador para o pedido
   if (Object.hasOwn(target, 'insId') && !(Number.isInteger(target.insId) && target.insId > 0)) delete target.insId;
+  // O 7º voo local no horário confirmado na Agenda (formato 27): só true fica
+  if (Object.hasOwn(target, 'limiteConfirmado') && target.limiteConfirmado !== true) delete target.limiteConfirmado;
+  // A missão do curso dada pelo programa na entrada do pedido (formato 30): só true, e só com a missão do curso
+  if (Object.hasOwn(target, 'etapaDoPrograma') && !(target.etapaDoPrograma === true && Object.hasOwn(target, 'etapa'))) delete target.etapaDoPrograma;
   const mRule = missionRule(target.mis) || MIS['Voo Local'];
   if (!mRule.eq.includes(target.eq)) target.eq = mRule.defEq;
   if (mRule.isGround) {
     target.eq = GROUND_EQ_TYPE;
     target.nb = GROUND_DURATION_H;
-    if (target.p1 === T[NI]) target.p1 = T[0];
-    if (target.p2 === T[NI]) target.p2 = T[1];
+    if (target.p1 === HORARIO_DO_NOTURNO) target.p1 = HORARIO_DO_SOLO;
+    if (target.p2 === HORARIO_DO_NOTURNO) target.p2 = HORARIOS_PADRAO[1];
   } else {
     target.nb = duracaoFixaDaMissao(target.mis) || duracaoValida(target.nb);
   }
   // Missão de horário fixo (o Noturno às 17:30; o Voo Solo às 06:30): a preferência é ele
-  if (target.mis === 'Noturno' || target.mis === 'Voo Solo') { target.p1 = target.mis === 'Noturno' ? T[NI] : HORARIO_DO_SOLO; target.p2 = -1; }
+  if (target.mis === 'Noturno' || target.mis === 'Voo Solo') { target.p1 = target.mis === 'Noturno' ? HORARIO_DO_NOTURNO : HORARIO_DO_SOLO; target.p2 = -1; }
 }

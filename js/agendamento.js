@@ -12,33 +12,39 @@
 // do aluno também é agendado: o que está na escala muda de lugar ("Mover"), e o que ficou fora entra ("Encaixar"), com o
 // mesmo pedido. No Ground, o aluno entra numa turma do dia ou abre uma turma nova. Tudo aqui é puro: a tela só desenha o
 // que sai daqui.
-import { MIS, T, NI, DAY, GROUND_EQ_TYPE, GROUND_REG, GROUND_DURATION_MIN, DEFAULT_LIM, MINUTOS_DO_DIA, NOTURNO, MISSOES_LOCAIS, LIMITE_DE_VOOS_LOCAIS } from './config.js';
+import { MIS, GROUND_EQ_TYPE, GROUND_REG, GROUND_DURATION_MIN, DEFAULT_LIM, MINUTOS_DO_DIA, NOTURNO, MISSOES_LOCAIS, LIMITE_DE_VOOS_LOCAIS } from './config.js';
 import {
   alvoDoNovoPedido, normalizeMissionFields, duracaoFixaDaMissao, duracaoPadraoDaMissao, duracaoValida, duracaoDigitada, isGroundMission,
-  disponibilidadeDoAluno, rotuloDaDisponibilidade, pesoDigitado, ERRO_DA_DURACAO, ERRO_DO_PESO
+  disponibilidadeDoAluno, disponibilidadeValida, rotuloDaDisponibilidade, pesoDigitado, ERRO_DA_DURACAO, ERRO_DO_PESO
 } from './rules.js';
-import { horariosDaMissao, periodoDoMinuto, paraMinuto } from './horarios.js';
+import { horariosDaMissao, horariosDoTipo, periodoDoMinuto, paraMinuto, INICIOS_DOS_TEMPOS } from './horarios.js';
 import { ocupacaoDaEscala, avioesQueServem, instrutoresQueServem, problemaDoRecurso, problemaDoAluno } from './candidatos.js';
 import { estadoDoAluno, proximasMissoes, progressoNoCurso, missoesDoDia } from './progresso.js';
 import { indiceDoPrograma, percursoDoCurso, rotuloDaFase, rotuloDaMissao, noturnosDoCurso } from './programa.js';
 import { chaveDoVoo, statusDoVoo, pedidoDoAluno, ocupacaoDoVoo } from './voo.js';
 import { CAMPOS_DO_PEDIDO } from './dias.js';
 import { runAllocationEngine } from './engine.js';
-import { CODIGOS_DO_AGENDADO, GRUPO_DO_CONFLITO } from './conflitos.js';
+import { foraDoPriorizarCom } from './conferencia.js';
+import { naOrdemDoMotor, rejeicoesDosPedidos } from './rejeicoes.js';
+import { CODIGOS_DO_AGENDADO, GRUPO_DO_CONFLITO, FORA_DA_ESCALA } from './conflitos.js';
+import { tipoPermitido, inicioPermitido } from './limitacoes.js';
 import { fixoPeloStatus, motivoDoFixo } from './fixos.js';
 import { STATUS_EM_ANDAMENTO, rotuloDoStatus, intervaloEfetivo } from './status.js';
 import { pesoECombustivel, textoDoCombustivel } from './combustivel.js';
 import { NOTA_DO_PROBLEMA } from './instrutor-escolhido.js';
 import { sobrepoe } from './viabilidade.js';
+import { faixasDe, comOIntervalo } from './disponibilidade.js';
 import { hm, fmtH, numeroBr, rotuloDaData, somarDias, duracaoHm } from './format.js';
 import { normalizarLimites } from './limites.js';
 import { repousoAntesDaVolta } from './noturno.js';
-import { nomeDoRecurso } from './categorias.js';
+import { nomeDoRecurso, categoriaDoTipo } from './categorias.js';
+import { fechamentosDoEstado, horarioAberto } from './fechamentos.js';
 import { CATEGORIAS_DO_RODIZIO, categoriaDoRodizio, ajustarFilas } from './rodizio.js';
 import { FROTA_INICIAL, recursoDaFrota, motivoDoAviao } from './frota.js';
 import { podeFazer, nomeDaHabilitacao, PREFIXO_DA_HABILITACAO_DO_AVIAO } from './habilitacoes.js';
 import { ehDomingo } from './agenda.js';
 import { inativoNoEstado } from './inativos.js';
+import { semAlmocoComAMudanca } from './almoco.js';
 
 const frotaDo = estado => (Array.isArray(estado.frota) ? estado.frota : FROTA_INICIAL);
 const ativo = (o, fStatus) => statusDoVoo(o, fStatus) !== 'Cancelado';
@@ -54,7 +60,7 @@ const rotuloDoVoo = o => (o.mid ? `${o.s} (${o.mis})` : o.s);
 // Onde o voo está: "no PR-VOB", ou "na sala de Ground"; os horários do tipo: "horários do C152", ou "horários das aulas de
 // Ground"
 const noRecurso = r => (r === GROUND_REG ? 'na sala de Ground' : `no ${nomeDoRecurso(r)}`);
-const horariosDoTipo = tipo => (tipo === GROUND_EQ_TYPE ? 'horários das aulas de Ground' : `horários do ${tipo}`);
+const nomeDosHorariosDoTipo = tipo => (tipo === GROUND_EQ_TYPE ? 'horários das aulas de Ground' : `horários do ${tipo}`);
 
 // A data aberta nos textos do diálogo, pelo nome certo: hoje, amanhã (a data que o operador costuma montar) ou a data
 // ("12/11"; em outro ano, com o ano). Três formas: depois de "de" ("Na demanda de amanhã"), depois de um verbo ("voa
@@ -73,7 +79,7 @@ const naDataAs = (dia, verbo, horarios) => [verbo, dia.quando, `às ${horarios}`
 // O contexto e os horários
 
 // O contexto de onde o diálogo abriu (data-agendar): a barra da Escala ('dia'), a linha de um recurso ('r:PR-VOB') ou de
-// um instrutor ('i:7') no mapa, um horário da lista ('w:2'), a turma de Ground ('t:<turma>'), ou o clique no mapa
+// um instrutor ('i:7') no mapa, um horário da lista ('h:610', o início do grupo), a turma de Ground ('t:<turma>'), ou o clique no mapa
 // ({ r ou insId, minuto }). minuto: de onde a busca do horário parte; desde e ate: os limites dela (null: sem limite);
 // perto: o horário mais perto do minuto (o clique), senão o primeiro livre a partir dele. Na data de hoje, a partir de agora
 export function contextoInicial(valor, { data, hoje, agora = 0 } = {}) {
@@ -92,20 +98,20 @@ export function contextoInicial(valor, { data, hoje, agora = 0 } = {}) {
   const arg = resto.join(':');
   if (tipo === 'r' && arg) return { ...contexto, origem: 'recurso', r: arg };
   if (tipo === 'i' && /^\d+$/.test(arg) && +arg > 0) return { ...contexto, origem: 'instrutor', insId: +arg };
-  if (tipo === 'w' && /^[0-8]$/.test(arg)) {
-    const w = +arg;
-    return { ...contexto, origem: 'periodo', w, minuto: T[w], desde: T[w], ate: w < NI ? T[w + 1] : MINUTOS_DO_DIA };
-  }
+  // O "+" de um grupo da Lista (J, S1): a busca parte do horário de início dele, sem limite até o grupo seguinte
+  if (tipo === 'h' && /^\d{1,4}$/.test(arg) && +arg < MINUTOS_DO_DIA) return { ...contexto, origem: 'horario', minuto: +arg, desde: +arg };
   if (tipo === 't' && arg) return { ...contexto, origem: 'turma', classKey: arg };
   return contexto;
 }
 
-// Os horários de decolagem do agendamento: o Ground, só nas janelas do dia (T[0] a T[7]); o resto, os da missão no tipo
-// (o Noturno às 17:30, o Voo Solo às 06:30, o PA-34 de 30 em 30 minutos, os outros, a lista da categoria). Só os que caem
-// numa janela de operação aberta nesta data
+// Os horários de decolagem do agendamento: o Ground, os da Sala Ground; o resto, os da missão no tipo
+// (o Noturno às 17:30, o Voo Solo às 06:30, o PA-34 de 30 em 30 minutos, os outros, a lista da categoria). Só os que estão
+// abertos nesta data para a categoria (js/fechamentos.js)
 export function horariosDoAgendamento(estado, { mis, tipo }) {
-  const lista = isGroundMission(mis) ? DAY.map(w => T[w]) : horariosDaMissao(estado.horarios, mis, tipo);
-  return lista.filter(m => !Array.isArray(estado.win) || estado.win[periodoDoMinuto(m)]);
+  const lista = isGroundMission(mis) ? horariosDoTipo(estado.horarios, GROUND_EQ_TYPE) : horariosDaMissao(estado.horarios, mis, tipo);
+  const fechamentos = fechamentosDoEstado(estado);
+  const categoria = categoriaDoTipo(isGroundMission(mis) ? GROUND_EQ_TYPE : tipo);
+  return lista.filter(m => horarioAberto(fechamentos, m, categoria));
 }
 
 // O horário da lista mais perto do minuto em que a linha (o recurso ou o instrutor) está livre (livre(horário)); no
@@ -126,35 +132,6 @@ export function duracaoDoAgendamento({ mis, missao = null, pedido = null }) {
 // ---------------------------------------------------------------------------------------------------------------------
 // A ocupação do dia: os voos fixos (que o agendamento não tira do lugar) e todos (os outros, o motor reorganiza)
 
-// Os voos da escala na ordem em que o motor confere os fixos (js/engine.js): a volta do noturno de ontem, os fixos pelo
-// status, pela escala aprovada e pelo instrutor escolhido, os agendados e os outros; em cada grupo, a ordem dos pedidos do
-// motor (o Ground antes, o instrutor escolhido, a prioridade, o "Priorizar com", a agenda, o cadastro e a missão). A turma
-// de Ground ocupa a sala e o instrutor pelo primeiro aluno dela que o motor confere (js/candidatos.js)
-export function naOrdemDoMotor(estado, out) {
-  const fixos = estado.fixos || {};
-  const alunos = new Map(estado.stu.map((s, i) => [s.id, { s, i }]));
-  const noCadastro = new Set(estado.ins.map(x => x.id));
-  const chave = o => {
-    const { s, i } = alunos.get(o.stuId) || {};
-    const ref = s && !o.trecho ? pedidoDoAluno(s, o.mid || 0) : null;
-    if (!ref) return [o.trecho ? 0 : 4];
-    const pino = fixos[o.fKey];
-    return [
-      !pino ? 3 : pino.agendado ? 2 : 1, isGroundMission(ref.mis) ? 0 : 1, ref.insId && noCadastro.has(ref.insId) ? 0 : 1, -(ref.pr || 3),
-      (s.voaCom || []).length ? 0 : 1, Number.isInteger(ref.solicitacao) ? ref.solicitacao : Infinity, i,
-      o.mid ? (s.extra || []).findIndex(ex => ex.mid === o.mid) + 1 : 0
-    ];
-  };
-  const comparar = (p, q) => {
-    for (let k = 0; k < Math.max(p.length, q.length); k++) {
-      const x = p[k] ?? 0, y = q[k] ?? 0;
-      if (x !== y) return x < y ? -1 : 1;
-    }
-    return 0;
-  };
-  return out.map((o, k) => ({ o, k, c: chave(o) })).sort((p, q) => comparar(p.c, q.c) || p.k - q.k).map(p => p.o);
-}
-
 // Calculada uma vez por escala (a base do diálogo) e voo que muda de lugar. exceto: as chaves dos voos que não contam (o
 // voo movido não ocupa o lugar de onde sai)
 const ocupacoesDaBase = new WeakMap();
@@ -171,13 +148,13 @@ function ocupacoes(estado, base, exceto = []) {
 
 // O horário s serve ao voo de minutos no recurso r, com o instrutor x (sem ele, qualquer um) e para o aluno, contra os
 // voos fixos (sem os de exceto): o recurso, o aluno e o instrutor livres (a volta do noturno ocupa até as 10:10)
-function livreNosFixos(estado, base, { stu, r, x, mis, tipo, minutos, ground, stuKg, curso, exceto = [] }) {
+function livreNosFixos(estado, base, { stu, r, x, mis, tipo, minutos, ground, stuKg, curso, exige = [], exceto = [] }) {
   const { fixos } = ocupacoes(estado, base, exceto);
   return s => {
     if (r && problemaDoRecurso(estado, fixos, r, { a: s, b: s + minutos, ground })) return false;
     if (problemaDoAluno(fixos, stu.id, { a: s, b: s + minutos })) return false;
     if (!x) return true;
-    const doInstrutor = instrutoresQueServem(estado, fixos, { mis, tipo, a: s, b: s + minutos, alunos: [stu], stuKg, curso, r }).find(c => c.x === x);
+    const doInstrutor = instrutoresQueServem(estado, fixos, { mis, tipo, a: s, b: s + minutos, alunos: [stu], stuKg, curso, r, exige }).find(c => c.x === x);
     return Boolean(doInstrutor) && !doInstrutor.problemas.length;
   };
 }
@@ -220,20 +197,15 @@ function missoesNoDia(estado, base, curso, stu, a, mid = null) {
   };
 }
 
-// O motivo curto de o pedido ter ficado fora da escala, pelo código da rejeição do motor
-const FORA_DA_ESCALA = {
-  'equipamento-da-missao': 'a missão não voa nesse tipo de avião', 'ground-pendente': 'o Ground antes dele ficou fora',
-  'ground-antes-do-voo-fixo': 'sem horário antes do voo fixo', 'so-parafuso': 'sem o avião do Parafuso', 'sem-aviao': 'sem avião disponível',
-  'sem-instrutor-habilitado': 'sem instrutor habilitado', 'disponibilidade-do-aluno': 'fora da disponibilidade do aluno',
-  'depois-do-ground': 'sem horário depois do Ground', 'sem-horario': 'sem horário aberto', 'aluno-ocupado': 'o aluno já voa nos horários',
-  'avioes-ocupados': 'sem avião livre', 'sala-ocupada': 'a sala de Ground ocupada', revisao: 'sem saldo até a revisão de 50 h',
-  'instrutores-indisponiveis': 'sem instrutor disponível', 'instrutores-ocupados': 'sem instrutor livre', bloqueio: 'em Não escalar com',
-  'limite-da-lei': 'o limite da lei', peso: 'o peso acima do limite', 'limite-de-locais': 'o limite de voos locais no horário',
-  'instrutor-escolhido': 'o instrutor escolhido não serve', 'habilitacao-do-aviao': 'sem a habilitação própria do avião'
+// As recusas da base ligadas aos pedidos (js/rejeicoes.js), uma vez por base
+const recusasDaBase = new WeakMap();
+const recusasDe = (estado, base) => {
+  if (!recusasDaBase.has(base)) recusasDaBase.set(base, rejeicoesDosPedidos(estado, base));
+  return recusasDaBase.get(base);
 };
-// Por que o pedido ficou fora da escala (a rejeição do motor na base, pelo nome do voo)
-function motivoDeFora(base, stu, p) {
-  const err = base.al.find(al => al.t === 'err' && al.s === (p.mid ? `${stu.nm} (${p.mis})` : stu.nm));
+// Por que o pedido ficou fora da escala: a recusa do motor ligada a ele (dois alunos de mesmo nome não se confundem)
+function motivoDeFora(estado, base, stu, p) {
+  const err = recusasDe(estado, base).get(chaveDoVoo(stu.id, p.mid || 0));
   return (err && FORA_DA_ESCALA[err.codigo]) || 'sem lugar na escala';
 }
 
@@ -270,7 +242,7 @@ function voosDeHoje(estado, base, ambiente, stu, a) {
     const travado = [...STATUS_EM_ANDAMENTO, 'Cancelado'].includes(status) ? status : null;
     const doCurso = missaoDoPedido(estado, base, ambiente, stu, p, a);
     const nome = `${doCurso ? doCurso.rotulo : p.etapa || ''}${p.etapa ? ' · ' : ''}${p.mis}`;
-    const texto = `${voo ? `Mover ${nome} (${naData(dia, voo.a)}, ${nomeDoRecurso(voo.r)})` : `Encaixar ${nome} (ficou fora: ${motivoDeFora(base, stu, p)})`}`
+    const texto = `${voo ? `Mover ${nome} (${naData(dia, voo.a)}, ${nomeDoRecurso(voo.r)})` : `Encaixar ${nome} (ficou fora: ${motivoDeFora(estado, base, stu, p)})`}`
       + (travado ? ` — ${rotuloDoStatus(travado, voo).toLowerCase()}` : '');
     return {
       valor: `pedido:${mid}`, texto, desligada: Boolean(travado),
@@ -296,7 +268,8 @@ function preferenciaDoContexto(estado, contexto, curso) {
   }
   if (contexto.insId) {
     const x = estado.ins.find(i => i.id === contexto.insId);
-    return m => (x && podeFazer(x, m.mis, isGroundMission(m.mis) ? GROUND_EQ_TYPE : m.eq, { curso }) ? 2 : 0);
+    // A missão do curso também com o que ela exige do INVA
+    return m => (x && podeFazer(x, m.mis, isGroundMission(m.mis) ? GROUND_EQ_TYPE : m.eq, { curso, exige: m.exige }) ? 2 : 0);
   }
   return () => 2;
 }
@@ -345,7 +318,7 @@ export function opcoesDeAluno(estado, base, ambiente, contexto = {}) {
   const naEscala = new Set(base.out.map(o => o.fKey));
   const instrutor = contexto.insId ? estado.ins.find(x => x.id === contexto.insId) : null;
   const dia = nomeDaData(ambiente);
-  const grupos = [['Ficaram fora da escala', []], [`Na demanda ${dia.de}`, []], ['Outros alunos', []]];
+  const grupos = [['Ficaram fora da escala', []], [`Na escala ${dia.de}`, []], ['Outros alunos', []]];
   for (const stu of [...estado.stu].sort(porNome)) {
     const pedidos = pedidosQueVoam(stu);
     const curso = ambiente.inferir ? cursoDoAluno(ambiente, stu) : null;
@@ -497,6 +470,7 @@ function textoDoRecurso(problema, { mis, instrutor }) {
     'aviao-indisponivel': () => 'em manutenção',
     'aviao-ocupado': () => textoDoVooFixo(problema.voo),
     'sala-ocupada': () => textoDoVooFixo(problema.voo),
+    'sala-indisponivel': () => 'indisponível nesta data',
     revisao: () => 'sem saldo até a revisão de 50 h',
     'so-parafuso': () => (mis === 'Parafuso' ? 'não é Só Parafuso' : 'só Parafuso'),
     'so-vfr': () => 'só VFR (o voo é IFR)',
@@ -553,12 +527,12 @@ function rodizioDoDia(estado, base, categoria, exceto = []) {
 // acima do limite mesmo com o mínimo de combustível), com os textos curtos da Escala. Na ordem: o tanque cheio; nas
 // categorias do rodízio, menos voos da categoria no dia e a fila; menos horas no dia, menos habilitações, o id. exceto: o
 // voo que muda de lugar (não ocupa o instrutor no horário de onde sai, nem conta no rodízio)
-export function opcoesDeInstrutor(estado, base, { mis, tipo, a, b, stu, stuKg = 0, curso, r = null, exceto = [] }) {
+export function opcoesDeInstrutor(estado, base, { mis, tipo, a, b, stu, stuKg = 0, curso, r = null, exige = [], exceto = [] }) {
   const { fixos, todos } = ocupacoes(estado, base, exceto);
   const categoria = categoriaDoRodizio(mis, tipo);
   const { naCategoria, posicao } = rodizioDoDia(estado, base, categoria, exceto);
   const pares = new Set(stu.voaCom || []);
-  const lista = instrutoresQueServem(estado, fixos, { mis, tipo, a, b, alunos: [stu], stuKg, curso, r })
+  const lista = instrutoresQueServem(estado, fixos, { mis, tipo, a, b, alunos: [stu], stuKg, curso, r, exige })
     .map((c, k) => ({ ...c, k }))
     .sort((p, q) => (p.reducao > 0) - (q.reducao > 0)
       || (categoria ? (naCategoria.get(p.x.id) || 0) - (naCategoria.get(q.x.id) || 0) || (posicao(p.x.id) === posicao(q.x.id) ? 0 : posicao(p.x.id) - posicao(q.x.id)) : 0)
@@ -653,6 +627,8 @@ export function formularioDoAgendamento(estado, base, ambiente, contexto, escolh
   }
   const { mis } = info;
   const ground = isGroundMission(mis);
+  // O que a missão do curso exige do INVA: a escolhida, ou a do pedido que muda de lugar (o estado da escala a deriva)
+  const exige = info.tipo === 'missao' ? (info.missao.exige || []) : movido && movido.pedido ? (movido.pedido.exige || []) : [];
 
   // A duração (o Ground e o Noturno: fixa; a do programa; a do pedido que muda de lugar)
   const padraoDaDuracao = duracaoDoAgendamento({ mis, missao: info.tipo === 'missao' ? info.missao : null, pedido: movido ? movido.pedido : null });
@@ -679,7 +655,7 @@ export function formularioDoAgendamento(estado, base, ambiente, contexto, escolh
   };
   // Algum instrutor serve no recurso no horário, contra os voos fixos (o avião com habilitação própria pede a dele)
   const algumInstrutorServe = (a, r) => instrutoresQueServem(estado, ocupacoes(estado, base, exceto).fixos, {
-    mis, tipo: tipoDe(r), a, b: a + minutos, alunos: [stu], stuKg: alunoKg || 0, curso, r
+    mis, tipo: tipoDe(r), a, b: a + minutos, alunos: [stu], stuKg: alunoKg || 0, curso, r, exige
   }).some(c => !c.problemas.length);
   // O recurso que o operador escolheu (ou o do contexto) fica enquanto serve à missão. Sem ele, o do voo que muda de
   // lugar, quando está livre no horário; senão o primeiro que serve; sem o instrutor escolhido, o primeiro do mesmo tipo
@@ -702,7 +678,7 @@ export function formularioDoAgendamento(estado, base, ambiente, contexto, escolh
   // "Priorizar com" do aluno que serve; o do voo que muda de lugar, quando serve; a ordem da lista
   const doPedido = movido && movido.pedido.insId ? movido.pedido.insId : null;
   const escolherInstrutor = (a, r) => {
-    const grupos = opcoesDeInstrutor(estado, base, { mis, tipo: tipoDe(r), a, b: a + minutos, stu, stuKg: alunoKg || 0, curso, r, exceto });
+    const grupos = opcoesDeInstrutor(estado, base, { mis, tipo: tipoDe(r), a, b: a + minutos, stu, stuKg: alunoKg || 0, curso, r, exige, exceto });
     const todas = grupos.flatMap(g => g.opcoes);
     const habilitadas = todas.filter(o => !o.desligada);
     const servem = (grupos.find(g => g.rotulo === 'Servem neste horário') || { opcoes: [] }).opcoes;
@@ -738,7 +714,7 @@ export function formularioDoAgendamento(estado, base, ambiente, contexto, escolh
     // lugar sai do horário em que está, no mesmo recurso
     lista = listaDoTipo(tipoDe(rec.r));
     const instrutor = estado.ins.find(i => i.id === ins.insId) || null;
-    const livreAgora = livreNosFixos(estado, base, { stu, r: rec.r, x: instrutor, mis, tipo: tipoDe(rec.r), minutos, ground, stuKg: alunoKg || 0, curso, exceto });
+    const livreAgora = livreNosFixos(estado, base, { stu, r: rec.r, x: instrutor, mis, tipo: tipoDe(rec.r), minutos, ground, stuKg: alunoKg || 0, curso, exige, exceto });
     const livre = s => !(doVoo && s === doVoo.a && rec.r === doVoo.r) && livreAgora(s);
     const naJanela = lista.filter(s => (ctx.desde === null || s >= ctx.desde) && (ctx.ate === null || s < ctx.ate));
     a = ctx.perto || !naJanela.length ? encaixarHorario(ancora, lista, livre) : encaixarHorario(naJanela[0], naJanela, livre);
@@ -823,7 +799,8 @@ export function formularioDoAgendamento(estado, base, ambiente, contexto, escolh
 
   f.proposta = {
     stuId: stu.id, mis, eq: ground ? GROUND_EQ_TYPE : tipo, nb: ground ? GROUND_DURATION_MIN / 60 : horas, a, b, r: rec.r, insId: x.id,
-    missao: info.tipo === 'missao' ? { sigla: info.sigla, codigo: info.missao.codigo } : null,
+    // exige (quando há): o que a missão do curso exige do INVA, só para a simulação (aplicarAgendamento não o grava)
+    missao: info.tipo === 'missao' ? { sigla: info.sigla, codigo: info.missao.codigo, ...(exige.length ? { exige: [...exige] } : {}) } : null,
     pesos: lim ? { aluno: alunoKg, instrutor: insKg } : null,
     disponibilizar: escolhas.disponibilizar === x.id ? { insId: x.id } : null,
     // O voo de hoje do aluno que muda de lugar (de onde: o horário e o recurso de agora) ou entra na escala
@@ -833,7 +810,7 @@ export function formularioDoAgendamento(estado, base, ambiente, contexto, escolh
   };
   f.selecao = {
     stu, x, r: rec.r, tipo, a, b, mis, info, ground, horas, fixa: padraoDaDuracao.fixa, minutos: b - a, lista, exceto, turma, movido,
-    stuKg: alunoKg || 0, curso
+    stuKg: alunoKg || 0, curso, exige
   };
   return f;
 }
@@ -866,8 +843,8 @@ function textoDoContexto(contexto, ambiente, { r = null, tipo = null, a, recurso
   if (turma) partes = [`Turma de ${turma.mis} das ${hm(turma.a)} com ${turma.ins}`];
   else if (contexto.origem === 'mapa') {
     const clique = `clique perto das ${hm(contexto.minuto)}`;
-    partes = [com, onde, !comAluno ? clique : quando ? `${clique} → ${quando} (${horariosDoTipo(tipo)})` : horario(clique)];
-  } else if (contexto.origem === 'periodo') partes = [onde, horario(`o primeiro horário livre a partir das ${hm(contexto.desde)}`)];
+    partes = [com, onde, !comAluno ? clique : quando ? `${clique} → ${quando} (${nomeDosHorariosDoTipo(tipo)})` : horario(clique)];
+  } else if (contexto.origem === 'horario') partes = [onde, horario(`o primeiro horário livre a partir das ${hm(contexto.desde)}`)];
   else if (contexto.origem === 'recurso') partes = [onde, horario('o primeiro horário livre')];
   else if (contexto.origem === 'instrutor') partes = [com, horario('o primeiro horário livre')];
   else {
@@ -890,7 +867,7 @@ function textoDoContexto(contexto, ambiente, { r = null, tipo = null, a, recurso
 function chaveDaTurmaNova(fixos, fKey, { mis, a, insId }) {
   const usadas = new Set(Object.entries(fixos).filter(([chave]) => chave !== fKey).map(([, p]) => p.classKey).filter(Boolean));
   if (!usadas.has(fKey)) return null;
-  const base = `GND_${mis}_${T.includes(a) ? T.indexOf(a) : periodoDoMinuto(a)}_${insId}`;
+  const base = `GND_${mis}_${INICIOS_DOS_TEMPOS.includes(a) ? INICIOS_DOS_TEMPOS.indexOf(a) : periodoDoMinuto(a)}_${insId}`;
   let chave = base;
   for (let n = 2; usadas.has(chave); n++) chave = `${base}_${n}`;
   return chave;
@@ -920,11 +897,21 @@ export function aplicarAgendamento(estado, base, proposta) {
   Object.assign(alvo, { fly: true, eq: proposta.eq, nb: proposta.nb, p1: proposta.a, p2: -1, insId: proposta.insId });
   if (!movido) {
     alvo.mis = proposta.mis;
+    // O que a missão do curso exige do INVA é derivado no estado da escala (comExigenciasDasMissoes): o de antes vai com a
+    // missão de antes (no estado do app ele nunca está; na cópia da simulação, simularAgendamento põe o da missão nova)
+    delete alvo.exige;
+    // A missão escolhida pelo operador não é a que o programa deu na entrada do pedido (formato 30)
+    delete alvo.etapaDoPrograma;
     if (proposta.missao) Object.assign(alvo, { etapa: proposta.missao.codigo, cursoDaEtapa: proposta.missao.sigla });
     else { delete alvo.etapa; delete alvo.cursoDaEtapa; }
   }
+  // O horário exato do pedido que não inclui o horário novo passa a ser ele (N14: a mudança do operador substitui o
+  // horário; fora dos exatos do dia, das 06:30 às 17:30, ele sai); o outro dos dois horários do pedido (U1) o deixa como está
   const permitidas = disponibilidadeDoAluno(alvo.jan);
-  if (permitidas && !permitidas(proposta.a)) delete alvo.jan;
+  if (permitidas && !permitidas(proposta.a)) {
+    if (disponibilidadeValida(`h${proposta.a}`)) alvo.jan = `h${proposta.a}`;
+    else delete alvo.jan;
+  }
   normalizeMissionFields(alvo);
   const ground = isGroundMission(alvo.mis);
   const classKey = !ground ? null : proposta.turma ? proposta.turma.classKey : chaveDaTurmaNova(estado.fixos || {}, fKey, { mis: alvo.mis, a: proposta.a, insId: proposta.insId });
@@ -943,9 +930,11 @@ export function aplicarAgendamento(estado, base, proposta) {
   }
   let disponibilidade = null;
   if (proposta.disponibilizar && x) {
-    disponibilidade = { insId: x.id, on: x.on, aw: [...x.aw] };
-    x.on = true;
-    x.aw = x.aw.map((v, k) => v || sobrepoe(proposta.a, proposta.b, T[k], k < NI ? T[k + 1] : MINUTOS_DO_DIA));
+    // As faixas da data (C, "tela"): o voo entra numa faixa e sai das pausas que toca; desfazer devolve as de antes. Quem
+    // ainda não tinha faixas (lido pelo aw) passa a ter as do aw, com o voo; o aw não muda
+    const deAntes = faixasDe(x);
+    disponibilidade = { insId: x.id, on: x.on, ...deAntes };
+    Object.assign(x, { on: true, ...comOIntervalo(deAntes, proposta.a, proposta.b) });
   }
   return {
     stuId: aluno.id, mid, criado: !movido, pedido: movido ? doMovido : mid === 0 ? principal : null, fixo, disponibilidade, pesos, criadoComo: camposDoPedido(alvo)
@@ -966,14 +955,18 @@ export function comPesos(estado, proposta) {
   };
 }
 
-// A simulação: a mesma função que grava, numa cópia do estado, e o motor nela (a escala que fica se o operador confirmar)
+// A simulação: a mesma função que grava, numa cópia do estado, e o motor nela (a escala que fica se o operador confirmar).
+// O pedido que recebe o voo novo leva o que a missão do curso escolhida exige do INVA (proposta.missao.exige, do programa
+// do formulário), como o estado da escala o derivaria depois de gravar; o pedido que muda de lugar fica com o dele
 export function simularAgendamento(estado, base, proposta, motor = runAllocationEngine) {
   const copia = {
     ...estado, stu: structuredClone(estado.stu), ins: structuredClone(estado.ins), fixos: { ...(estado.fixos || {}) },
     fStatus: { ...(estado.fStatus || {}) }, fObs: { ...(estado.fObs || {}) }
   };
   const antes = aplicarAgendamento(copia, base, proposta);
-  return { sim: motor(copia), antes, fKey: chaveDoVoo(antes.stuId, antes.mid) };
+  const exige = proposta.missao && Array.isArray(proposta.missao.exige) ? proposta.missao.exige : [];
+  if (!proposta.pedido && exige.length) pedidoDoAluno(copia.stu.find(s => s.id === antes.stuId), antes.mid).exige = [...exige];
+  return { sim: motor(copia), estadoDaSim: copia, antes, fKey: chaveDoVoo(antes.stuId, antes.mid) };
 }
 
 // O campo do diálogo de cada grupo de conflito (o foco vai para ele)
@@ -981,7 +974,7 @@ const CAMPO_DO_GRUPO = { instrutor: 'agd-instrutor', aviao: 'agd-recurso', horar
 // O resumo de cada aviso confirmado, para o histórico
 const RESUMO_DO_AVISO = {
   'fora-dos-horarios': 'fora dos horários de decolagem', 'depois-das-17h30': 'depois das 17:30', 'limite-de-locais': 'acima do limite de voos locais no horário',
-  'antes-do-ground': 'antes do Ground', 'sem-peso': 'sem peso'
+  'antes-do-ground': 'antes do Ground', 'sem-peso': 'sem peso', 'fora-do-priorizar': 'fora do Priorizar com', 'sem-almoco': 'sem almoço'
 };
 
 // As alternativas de cada bloqueio (os botões com o que está livre), até ALTERNATIVAS de cada: os horários, os recursos e
@@ -997,19 +990,22 @@ const ALTERNATIVAS_DO_GRUPO = { instrutor: ['instrutores', 'horarios'], aviao: [
 // instrutores que servem no horário (na ordem da lista); no peso, os que servem com peso informado (o peso deles cabe no
 // avião). Na turma de Ground, o horário e o instrutor são os da turma: sem alternativas deles
 function alternativasDoVoo(estado, base, selecao) {
-  const { stu, x, r, tipo, a, b, mis, ground, lista, exceto, turma, stuKg, curso } = selecao;
+  const { stu, x, r, tipo, a, b, mis, ground, lista, exceto, turma, stuKg, curso, exige } = selecao;
   const minutos = b - a;
-  const servem = () => ((opcoesDeInstrutor(estado, base, { mis, tipo, a, b, stu, stuKg, curso, r, exceto })
+  const servem = () => ((opcoesDeInstrutor(estado, base, { mis, tipo, a, b, stu, stuKg, curso, r, exige, exceto })
     .find(g => g.rotulo === 'Servem neste horário') || { opcoes: [] }).opcoes.filter(o => o.valor !== x.id));
+  // As limitações do aluno (L): nenhuma alternativa fora dos horários dele; no tipo em que ele não voa, nenhum recurso do
+  // mesmo tipo (o conflito continuaria)
+  const doAluno = stu.limitacoes;
   return {
     horarios: () => {
       if (turma) return [];
-      const livre = livreNosFixos(estado, base, { stu, r, x, mis, tipo, minutos, ground, stuKg, curso, exceto });
-      return lista.filter(s => s !== a && s + minutos <= MINUTOS_DO_DIA && livre(s))
+      const livre = livreNosFixos(estado, base, { stu, r, x, mis, tipo, minutos, ground, stuKg, curso, exige, exceto });
+      return lista.filter(s => s !== a && s + minutos <= MINUTOS_DO_DIA && inicioPermitido(doAluno, s) && livre(s))
         .sort((p, q) => Math.abs(p - a) - Math.abs(q - a) || p - q).slice(0, ALTERNATIVAS).sort((p, q) => p - q)
         .map(s => ({ opcao: `horario:${s}`, texto: hm(s) }));
     },
-    recursos: () => (ground ? [] : opcoesDeRecurso(estado, base, { mis, eq: tipo, curso, a, b, instrutor: x, exceto })
+    recursos: () => (ground || !tipoPermitido(doAluno, tipo) ? [] : opcoesDeRecurso(estado, base, { mis, eq: tipo, curso, a, b, instrutor: x, exceto })
       .filter(o => !o.desligada && o.valor !== r && o.tipo === tipo).slice(0, ALTERNATIVAS).map(o => ({ opcao: `recurso:${o.valor}`, texto: nomeDoRecurso(o.valor) }))),
     instrutores: () => (turma ? [] : servem().slice(0, ALTERNATIVAS).map(o => ({ opcao: `instrutor:${o.valor}`, texto: o.x.nm }))),
     maisLeves: () => servem().filter(o => o.x.kg > 0).slice(0, ALTERNATIVAS).map(o => ({ opcao: `instrutor:${o.valor}`, texto: `${o.x.nm} (${numeroBr(o.x.kg)} kg)` }))
@@ -1037,9 +1033,10 @@ export function escolhasDaAlternativa(formulario, escolhas, tocados, valor) {
   return { escolhas: novas, tocados: novos };
 }
 
-// Por que o voo saiu da escala na simulação (a rejeição do motor, pelo nome do voo): ' (o motivo)', ou ''
-function motivoDaSaida(sim, o) {
-  const err = sim.al.find(al => al.t === 'err' && al.s === rotuloDoVoo(o));
+// Por que o voo saiu da escala na simulação: a recusa do motor ligada ao pedido dele (js/rejeicoes.js), no estado da
+// simulação: ' (o motivo)', ou ''
+function motivoDaSaida(estadoDaSim, sim, o) {
+  const err = estadoDaSim ? recusasDe(estadoDaSim, sim).get(o.fKey) : null;
   return err ? ` (${minuscula(err.m.replace(/^Rejeitado: /, '').replace(/\.$/, ''))})` : '';
 }
 
@@ -1047,7 +1044,7 @@ function motivoDaSaida(sim, o) {
 // em até LINHAS_DA_PREVIA linhas, cada voo que muda de horário, recurso ou instrutor ("Aluno 1003: 10:10 → 11:30, PR-VOB →
 // PR-VOC"), sai da escala (com o motivo do motor) ou entra nela (estava fora e agora cabe), mais "e mais N"
 const LINHAS_DA_PREVIA = 8;
-function linhasDaPrevia({ novo, movidos, saem, entram }, { antes, sim, movido }) {
+function linhasDaPrevia({ novo, movidos, saem, entram }, { antes, sim, estadoDaSim, movido }) {
   const recurso = o => nomeDoRecurso(o.r);
   const de = !movido ? '' : movido.voo ? ` (era ${hm(movido.voo.a)} ${noRecurso(movido.voo.r)})` : ' (estava fora da escala)';
   const mudancas = o => {
@@ -1057,7 +1054,7 @@ function linhasDaPrevia({ novo, movidos, saem, entram }, { antes, sim, movido })
   };
   const outras = [
     ...movidos.map(o => `${rotuloDoVoo(o)}: ${mudancas(o)}`),
-    ...saem.map(o => `Sai: ${rotuloDoVoo(o)}${motivoDaSaida(sim, o)}`),
+    ...saem.map(o => `Sai: ${rotuloDoVoo(o)}${motivoDaSaida(estadoDaSim, sim, o)}`),
     ...entram.map(o => `Entra: ${rotuloDoVoo(o)} · ${hm(o.a)}–${hm(o.b)} · ${recurso(o)}`)
   ];
   return [
@@ -1067,9 +1064,6 @@ function linhasDaPrevia({ novo, movidos, saem, entram }, { antes, sim, movido })
   ];
 }
 
-// A disponibilidade do aluno em palavras: "de manhã", "à tarde", "à noite" ou "às 07:30"
-const QUANDO_DISPONIVEL = { manha: 'de manhã', tarde: 'à tarde', noite: 'à noite' };
-const quandoDisponivel = jan => QUANDO_DISPONIVEL[jan] || rotuloDaDisponibilidade(jan);
 
 // A conferência do agendamento (formulario, a simulação sim e a chave fKey do voo novo; baseComPesos: a escala com os
 // pesos digitados, sem o agendamento):
@@ -1084,7 +1078,7 @@ const quandoDisponivel = jan => QUANDO_DISPONIVEL[jan] || rotuloDaDisponibilidad
 // - notas (só informação), com a vez na fila do rodízio e, no Noturno, a volta e o repouso do instrutor até ela.
 // Cada item: { codigo, texto, campo?, opcoes?, alternativas?, resumo? (o texto curto do histórico) }. previa: o voo novo,
 // os voos que mudam de lugar, saem ou entram, e as linhas que a tela mostra
-export function avaliarAgendamento({ estado, baseComPesos, base = baseComPesos, sim, fKey, formulario, ambiente = {} }) {
+export function avaliarAgendamento({ estado, baseComPesos, base = baseComPesos, sim, estadoDaSim = null, fKey, formulario, ambiente = {} }) {
   const bloqueios = [...formulario.formato], avisos = [], notas = [...formulario.notas];
   if (bloqueios.length || !sim || !formulario.selecao) return { bloqueios, avisos, notas, previa: null };
   const { stu, x, r, tipo, a, b, mis, info, horas, fixa, ground, movido, exceto } = formulario.selecao;
@@ -1100,20 +1094,23 @@ export function avaliarAgendamento({ estado, baseComPesos, base = baseComPesos, 
     if (grupos.length) item.alternativas = grupos;
     return item;
   };
+  // Um conflito avisa e pede "Agendar mesmo assim", nunca bloqueia (decisão 4, F1g): o voo fica fixo onde o operador o pôs e
+  // a Escala marca o conflito, como em qualquer voo fixo; o editor do voo pergunta do mesmo jeito
   if (!novo) bloqueios.push({ codigo: 'sem-voo', texto: 'O voo não entrou na escala.', campo: 'agd-horario' });
   else {
     (novo.conflitoCodigos || []).forEach((codigo, i) => {
       const grupo = GRUPO_DO_CONFLITO[codigo];
-      const item = { codigo, texto: `${maiuscula(novo.conflito[i])}.`, campo: CAMPO_DO_GRUPO[grupo] || 'agd-horario' };
+      const item = { codigo, texto: `${maiuscula(novo.conflito[i])}.`, resumo: novo.conflito[i], campo: CAMPO_DO_GRUPO[grupo] || 'agd-horario', conflito: true };
       if (codigo === 'instrutor-indisponivel') item.opcoes = [{ opcao: 'disponibilizar', texto: `Marcar ${x.nm} disponível às ${hm(a)}` }];
-      else comAlternativas(item, codigo === 'peso' ? ['maisLeves'] : ALTERNATIVAS_DO_GRUPO[grupo] || []);
-      bloqueios.push(item);
+      // (o tipo em que o aluno não voa, L: nenhuma alternativa do mesmo tipo resolve; o tipo é do operador)
+      else comAlternativas(item, codigo === 'peso' ? ['maisLeves'] : codigo === 'limitacao-de-recurso' ? [] : ALTERNATIVAS_DO_GRUPO[grupo] || []);
+      avisos.push(item);
     });
   }
   const antes = new Map(baseComPesos.out.map(o => [o.fKey, o]));
   for (const o of sim.out) {
     if (o.fKey === fKey || !o.conflito || (antes.get(o.fKey) || {}).conflito) continue;
-    bloqueios.push(comAlternativas({ codigo: 'conflito-em-outro-voo', texto: `Agendar aqui deixa o voo de ${rotuloDoVoo(o)} em conflito: ${o.conflito.join('; ')}.`, campo: 'agd-horario' },
+    avisos.push(comAlternativas({ codigo: 'conflito-em-outro-voo', texto: `Agendar aqui deixa o voo de ${rotuloDoVoo(o)} em conflito: ${o.conflito.join('; ')}.`, resumo: `conflito no voo de ${rotuloDoVoo(o)}`, campo: 'agd-horario', conflito: true },
       ['horarios', 'recursos', 'instrutores']));
   }
 
@@ -1140,17 +1137,18 @@ export function avaliarAgendamento({ estado, baseComPesos, base = baseComPesos, 
       avisos.push({ codigo: 'recurso-do-programa', texto: `O programa faz ${m.codigo} no ${m.eq}; o voo vai no ${tipo}, e a missão continua ${m.codigo}.`, resumo: `${m.codigo} no ${tipo}`, campo: 'agd-recurso' });
     }
   }
-  // O voo de hoje que muda de lugar: a disponibilidade do aluno que não inclui o horário novo sai do pedido; o voo fixo
-  // pela escala aprovada (ou pelo status) deixa o lugar em que estava fixo
+  // O voo de hoje que muda de lugar: o horário exato do pedido que não inclui o horário novo passa a ser ele (N14); o voo fixo
+  // pela escala aprovada (ou pelo status, ou o Noturno) deixa o lugar em que estava fixo
   if (movido) {
     const { jan } = movido.pedido;
     const permitidas = disponibilidadeDoAluno(jan);
     if (permitidas && !permitidas(a)) {
-      avisos.push({ codigo: 'disponibilidade-do-aluno', texto: `${stu.nm} está disponível só ${quandoDisponivel(jan)}: agendado às ${hm(a)}, o pedido fica sem a disponibilidade.`, resumo: 'fora da disponibilidade do aluno', campo: 'agd-horario' });
+      const depois = disponibilidadeValida(`h${a}`) ? `o pedido passa a ser às ${hm(a)}` : 'o pedido fica sem o horário';
+      avisos.push({ codigo: 'disponibilidade-do-aluno', texto: `${stu.nm} pediu o horário ${rotuloDaDisponibilidade(jan)}: agendado às ${hm(a)}, ${depois}.`, resumo: 'fora da disponibilidade do aluno', campo: 'agd-horario' });
     }
     const pino = (estado.fixos || {})[fKey];
     const muda = movido.voo && (movido.voo.a !== a || movido.voo.r !== r || movido.voo.insId !== x.id);
-    if (muda && pino && !pino.agendado && (estado.aprovacao || fixoPeloStatus(fKey, estado.fStatus))) {
+    if (muda && pino && !pino.agendado && (estado.aprovacao || fixoPeloStatus(fKey, estado.fStatus) || pino.noturno)) {
       const porque = motivoDoFixo(fKey, { fStatus: estado.fStatus, aprovacao: estado.aprovacao, voo: movido.voo, fixos: estado.fixos }).replace(/^Voo fixo: /, '');
       avisos.push({
         codigo: 'fixo-muda', texto: `O voo de ${stu.nm} está fixo (${porque}): ele sai das ${hm(movido.voo.a)} ${noRecurso(movido.voo.r)} e fica fixo no horário novo.`,
@@ -1165,6 +1163,9 @@ export function avaliarAgendamento({ estado, baseComPesos, base = baseComPesos, 
       : al.codigo === 'antes-do-ground' ? 'agd-horario' : al.codigo === 'depois-das-17h30' ? 'agd-horas' : 'agd-horario';
     avisos.push({ codigo: al.codigo, texto: al.m, resumo: RESUMO_DO_AVISO[al.codigo], campo });
   }
+  // O almoço (#104): o INVA do voo que fica sem a hora livre de 11:00 a 14:00 com o agendamento (quem já estava sem ela não
+  // avisa de novo)
+  for (const texto of semAlmocoComAMudanca(estado, baseComPesos.out, sim.al, new Set([x.id]))) avisos.push({ codigo: 'sem-almoco', texto, resumo: RESUMO_DO_AVISO['sem-almoco'], campo: 'agd-horario' });
   // O limite de voos locais no horário: o motor avisa o agendado que ele confere depois do 6º, e ele confere os agendados
   // na ordem dos pedidos (o aluno que vem antes no cadastro, ou com mais prioridade, é conferido antes dos agendados de
   // antes): o aviso dele pode ficar num voo agendado antes. O voo novo que deixa mais de 6 voos locais saindo no horário
@@ -1184,7 +1185,7 @@ export function avaliarAgendamento({ estado, baseComPesos, base = baseComPesos, 
   const saem = baseComPesos.out.filter(o => o.fKey !== fKey && !naSim.has(o.fKey));
   if (saem.length) {
     avisos.push({
-      codigo: 'saem', texto: `Agendar aqui tira da escala: ${saem.slice(0, 8).map(o => `${rotuloDoVoo(o)}${motivoDaSaida(sim, o)}`).join('; ')}${saem.length > 8 ? ` e mais ${saem.length - 8}` : ''}.`,
+      codigo: 'saem', texto: `Agendar aqui tira da escala: ${saem.slice(0, 8).map(o => `${rotuloDoVoo(o)}${motivoDaSaida(estadoDaSim, sim, o)}`).join('; ')}${saem.length > 8 ? ` e mais ${saem.length - 8}` : ''}.`,
       resumo: `tira ${saem.length} ${saem.length === 1 ? 'voo' : 'voos'} da escala`
     });
   }
@@ -1194,6 +1195,12 @@ export function avaliarAgendamento({ estado, baseComPesos, base = baseComPesos, 
       if (!o.conflito || (daBase.get(o.fKey) || {}).conflito) continue;
       avisos.push({ codigo: 'peso-muda-outro-voo', texto: `Com o peso digitado, o voo de ${rotuloDoVoo(o)} fica em conflito: ${o.conflito.join('; ')}.`, resumo: `o peso muda o voo de ${rotuloDoVoo(o)}`, campo: 'agd-kg-aluno' });
     }
+  }
+  // O instrutor fora do “Priorizar com” do aluno (N9, F1h): o operador agenda contra a limitação do aluno, confirma, e a
+  // Escala guarda a observação (voa-com, o voo posto à mão). Sem nenhum do “Priorizar com” que possa dar o voo (não vem, sem
+  // a habilitação, em “Não escalar com”), o outro não vai contra ela
+  if (foraDoPriorizarCom(estado, stu, { mis, tipo: ground ? GROUND_EQ_TYPE : tipo, exige: formulario.selecao.exige }, x.id)) {
+    avisos.push({ codigo: 'fora-do-priorizar', texto: `${x.nm} está fora do Priorizar com de ${stu.nm}.`, resumo: RESUMO_DO_AVISO['fora-do-priorizar'], campo: 'agd-instrutor' });
   }
   // A data e o horário
   if (ambiente.data && ambiente.hoje && ambiente.data < ambiente.hoje) avisos.push({ codigo: 'data-passada', texto: 'A data já passou.', resumo: 'data passada' });
@@ -1209,14 +1216,13 @@ export function avaliarAgendamento({ estado, baseComPesos, base = baseComPesos, 
     notas.push({ codigo: 'duracao-do-programa', texto: `A duração (${fmtH(horas)}) é diferente da do programa para ${info.missao.codigo} (${fmtH(info.missao.nb)}).` });
   }
   if (novo && novo.comb) notas.push({ codigo: 'reduzir-combustivel', texto: `O avião sai com menos combustível: reduzir ${novo.comb.reduzirGal} gal.` });
-  if ((stu.voaCom || []).length && !stu.voaCom.includes(x.id)) notas.push({ codigo: 'fora-do-priorizar', texto: `${x.nm} está fora do Priorizar com de ${stu.nm}.` });
   if (formulario.proposta.disponibilizar) notas.push({ codigo: 'disponibilizar', texto: `${x.nm} fica disponível às ${hm(a)} com o agendamento.` });
   // A vez na fila do rodízio da categoria (o voo da categoria vai para quem tem menos voos dela no dia, depois para o
   // primeiro da fila), entre os instrutores que servem no horário
   const categoria = ground ? null : categoriaDoRodizio(mis, tipo);
   if (categoria) {
     const { naCategoria, posicao } = rodizioDoDia(estado, base, categoria, exceto);
-    const vez = instrutoresQueServem(estado, ocupacoes(estado, base, exceto).fixos, { mis, tipo, a, b, alunos: [stu], stuKg: formulario.selecao.stuKg, curso: formulario.selecao.curso, r })
+    const vez = instrutoresQueServem(estado, ocupacoes(estado, base, exceto).fixos, { mis, tipo, a, b, alunos: [stu], stuKg: formulario.selecao.stuKg, curso: formulario.selecao.curso, r, exige: formulario.selecao.exige })
       .filter(c => !c.problemas.length).map(c => c.x)
       .sort((p, q) => (naCategoria.get(p.id) || 0) - (naCategoria.get(q.id) || 0) || (posicao(p.id) === posicao(q.id) ? 0 : posicao(p.id) - posicao(q.id)) || p.id - q.id)[0];
     if (vez) notas.push({ codigo: 'rodizio', texto: `Na fila do rodízio (${CATEGORIAS_DO_RODIZIO.find(c => c.id === categoria).nome}), a vez é de ${vez.nm}.` });
@@ -1250,7 +1256,7 @@ export function avaliarAgendamento({ estado, baseComPesos, base = baseComPesos, 
   });
   const entram = sim.out.filter(o => o.fKey !== fKey && !antes.has(o.fKey));
   const previa = { novo, movidos, saem, entram, r, a, b };
-  return { bloqueios, avisos, notas, previa: { ...previa, linhas: linhasDaPrevia(previa, { antes, sim, movido }) } };
+  return { bloqueios, avisos, notas, previa: { ...previa, linhas: linhasDaPrevia(previa, { antes, sim, estadoDaSim, movido }) } };
 }
 
 // A assinatura dos avisos: a confirmação vale para estes avisos; outro conjunto pede outra

@@ -8,11 +8,11 @@ import assert from 'node:assert/strict';
 import { runAllocationEngine } from '../../js/engine.js';
 import { compactar, custoDaEscala } from '../../js/compactar.js';
 import { CRITERIOS_PADRAO, normalizarCriterios } from '../../js/criterios.js';
-import { AIRCRAFT_EQ_TYPES, T, NI } from '../../js/config.js';
+import { AIRCRAFT_EQ_TYPES } from '../../js/config.js';
 import { categoriaDoRodizio } from '../../js/rodizio.js';
 import { LIMITES_DA_LEI, dentroDosLimites } from '../../js/limites.js';
 import { disponibilidadeDoAluno } from '../../js/rules.js';
-import { minutoDaPreferencia } from '../../js/horarios.js';
+import { minutoDaPreferencia, HORARIO_DO_NOTURNO } from '../../js/horarios.js';
 import { metricasDaEscala } from '../../js/metricas.js';
 import { hm } from '../../js/format.js';
 import { aluno, cenario, instrutor, missaoExtra, apenas } from '../helpers/montar.js';
@@ -47,8 +47,8 @@ describe('Compactação: os horários', () => {
     assert.deepEqual([voo.baseTag, voo.tag], ['Horário ajustado', 'Horário ajustado']);
   });
 
-  it('a disponibilidade de cada aluno vale: quem só pode à tarde vem para as 12:40, e o das 06:30 continua às 06:30', () => {
-    const { out } = runAllocationEngine(buraco({ jan: 'tarde' }));
+  it('a disponibilidade de cada aluno vale: quem pediu as 12:40 vem para as 12:40, e o das 06:30 continua às 06:30', () => {
+    const { out } = runAllocationEngine(buraco({ jan: 'h760' }));
     assert.deepEqual(out.map(o => [o.stuId, o.a]), [[1000, 390], [1001, 760]]);
   });
 
@@ -86,7 +86,7 @@ describe('Compactação: os horários', () => {
       ['241 com escolhas', comEscolhas(gerarCenario(241), 241)], ['277', gerarCenario(277)], ['277 com atributos', comAtributos(gerarCenario(277), 277)]];
     for (const [seed, estado] of dias) {
       const comNoturno = new Set(estado.stu.filter(s => [s, ...s.extra].some(p => p.fly && p.mis === 'Noturno')).map(s => s.id));
-      const depois = runAllocationEngine(estado).out.filter(o => comNoturno.has(o.stuId) && o.mis !== 'Noturno' && o.b > T[NI]);
+      const depois = runAllocationEngine(estado).out.filter(o => comNoturno.has(o.stuId) && o.mis !== 'Noturno' && o.b > HORARIO_DO_NOTURNO);
       assert.deepEqual(depois.map(o => `${o.fKey} ${o.mis} ${hm(o.a)}–${hm(o.b)}`), [], `seed ${seed}`);
     }
   });
@@ -236,9 +236,11 @@ describe('Compactação: em dias gerados', async () => {
     }
   });
 
+  // Sem o almoço do motor (#104): a hora livre de 11:00 a 14:00 que ele guarda é um buraco que nenhum critério fecha, e
+  // a comparação é a dos critérios
   it('em média, o critério escolhido é o que mais reduz o que ele mede', () => {
     const soma = (buracos, campo) => execucoes.filter(e => e.criterios.buracos === buracos && e.criterios.horarios === 'disponibilidade')
-      .reduce((total, e) => total + campo(metricasDaEscala(e.depois.out)), 0);
+      .reduce((total, e) => total + campo(metricasDaEscala(runAllocationEngine(e.estado, { almoco: false }).out)), 0);
     const parados = b => soma(b, m => m.instrutoresParadoMin), saidas = b => soma(b, m => m.saidasDoHangar);
     assert.ok(parados('inva') < parados('aviao'), `INVAs parados: ${parados('inva')} x ${parados('aviao')}`);
     assert.ok(saidas('aviao') < saidas('inva'), `saídas: ${saidas('aviao')} x ${saidas('inva')}`);

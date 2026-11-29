@@ -1,39 +1,30 @@
 // Ações que alteram o estado: perfil de acesso, data da escala, histórico de alterações, geração da escala e BI.
-import { somarDias, fimDoMes, rotuloDaData, hojeISO, LIMITE_DO_NOME } from './format.js';
+import { escreverDataNoEndereco } from './endereco.js';
+import { somarDias, fimDoMes, LIMITE_DO_NOME, hojeISO } from './format.js';
 import { aplicarSomenteLeitura } from './somente-leitura.js';
-import { runAllocationEngine } from './engine.js';
+import { escalaDaAlteracao } from './edicao-do-voo.js';
+import { normalizarEscalaGravada } from './escala-gravada.js';
+import { pinosDoNoturno } from './fixos.js';
 import { ligada } from './funcionalidades.js';
 import { ApiClient } from './storage.js';
-import { S, RES, AUDIT_LOG, BI_HISTORY, DATA, setS, setRES, setAuditLog, setBIHistory, setData, isGestor, dadoIndisponivel, modoCompartilhado, estadoDaEscala } from './state.js';
-import { $, mostrarAviso, avisoAberto, showToast } from './dom.js';
+import { S, RES, AUDIT_LOG, BI_HISTORY, DATA, setS, setRES, setAuditLog, setBIHistory, setData, isGestor, dadoIndisponivel, estadoDaEscala, comOsMotivosDaTela, escalaDoMotor } from './state.js';
+import { $, mostrarAviso, fecharAviso, avisoAberto, showToast } from './dom.js';
 import { comHorasExternas } from './limites.js';
-import { comRepousoDoNoturno } from './noturno.js';
+import { comRepousoDoNoturno, voltasQueMudaram, assinaturaDosNoturnos } from './noturno.js';
 import { redesenhar, redesenharPorNome } from './redesenho.js';
 import { SEM_OS_PROGRAMAS } from './views/cursos.js';
 import { podeEditarAgenda } from './views/agenda.js';
-import { atualizarSeloDaAgenda, lerPedidosDaData } from './views/selos.js';
+import { lerSolicitacoesDaData } from './solicitacoes-da-data.js';
 
-// Abre uma data na tela (a data da escala e a data base do BI)
-export function abrirData(data) {
+// Abre uma data: a única que escreve a data aberta e o ?data= do endereço (recarregar continua nela). Não lê nada e não
+// desenha: quem mostra a data (o nome no alto do trilho, o calendário, a data base do BI) se redesenha no momento 'data-aberta'
+// naoEscolhida: a data que aparece enquanto o app abre (o login, os dados chegando) ainda não é a da abertura e não vai para o
+// endereço (recarregar ali a tomaria pela do link)
+export function abrirData(data, { naoEscolhida = false } = {}) {
   setData(data);
-  // A data fica no endereço: recarregar a página continua nela
-  try {
-    const url = new URL(window.location.href);
-    if (url.searchParams.get('data') !== data) {
-      url.searchParams.set('data', data);
-      window.history.replaceState(window.history.state, '', url);
-    }
-  } catch {
-    // O navegador que não deixa mudar o endereço (a página dentro de um iframe, por exemplo): a data só não vai para o link
-  }
-  $('#dt').value = data;
-  $('#bi-dt').value = data;
-  // No topo: "quarta-feira, 11/11" e "amanhã"; na tela estreita, "qua., 11/11" (o CSS mostra um dos dois nomes)
-  const { semana, semanaCurta, data: diaMes, relativo } = rotuloDaData(data, hojeISO());
-  const parte = (classe, texto) => Object.assign(document.createElement('span'), { className: classe, textContent: texto });
-  $('#dt-rotulo').replaceChildren(parte('dt-semana', semana), parte('dt-semana-curta', semanaCurta), `, ${diaMes}`);
-  $('#dt-rel').textContent = relativo;
-  $('#dt-rel').hidden = !relativo;
+  if (!naoEscolhida) escreverDataNoEndereco(data);
+  document.body.dataset.data = data;
+  redesenhar('data-aberta');
 }
 
 // somenteConsulta: daqui em diante nada é gravado (o Gestor e a Secretaria no modo compartilhado, ou depois de um conflito)
@@ -46,15 +37,10 @@ export function setRole(role, somenteConsulta = false) {
     sel.value = validRole;
     sel.disabled = ApiClient.readOnly;
   }
-  // No modo compartilhado o gestor navega entre as datas (somente leitura)
-  const dtInput = $('#dt');
-  if (dtInput) {
-    dtInput.disabled = isGestor() && !modoCompartilhado();
-    $('#dt-ant').disabled = $('#dt-prox').disabled = dtInput.disabled;
-  }
   // Agenda: quem pode registrar pedidos (operadores e secretaria; no modo local, fora do perfil Gestor)
   document.body.dataset.agenda = podeEditarAgenda() ? 'edita' : 'consulta';
-  atualizarSeloDaAgenda();
+  // A linha, os selos e o que muda com o perfil
+  redesenhar('perfil');
   // Os campos da tela, desligados ou ligados conforme o perfil
   aplicarSomenteLeitura();
 }
@@ -63,7 +49,7 @@ export function setRole(role, somenteConsulta = false) {
 // no cadastro, esperando a conversão): o aviso fica até a leitura dar certo, e o que depende disso fica desligado
 // (Aprovar escala; a próxima missão, o progresso e o resultado, com o progresso ligado: js/funcionalidades.js). Os textos
 // dos programas são os que a aba Cursos mostra no lugar deles
-const SEM_OS_DADOS = {
+export const SEM_OS_DADOS = {
   horas: 'Não foi possível ler as horas de voo dos instrutores: os limites do mês e do ano não estão sendo conferidos, e Aprovar escala fica desligado.',
   resultados: ligada('progresso')
     ? 'Não foi possível ler os resultados das missões dos cursos: a próxima missão e o registro de resultados ficam desligados.'
@@ -105,18 +91,55 @@ export async function lerDadosDeNovo() {
   redesenhar('releitura');
 }
 
+// A gravação recusada de vez (C13, Pedro, 29/11: "show an error saying something is wrong with the server and to try again
+// later"): a faixa do alto diz, em português simples, que a alteração não foi salva e para tentar de novo mais tarde, e a
+// tela volta ao que está gravado (a data é lida de novo: a aprovação recusada não deixa "Reabrir a escala" nem os pinos).
+// O conflito (409: outra pessoa gravou antes) é outro caminho (aposConflito)
+const ALGO_DEU_ERRADO = 'Algo deu errado no servidor: a alteração não foi salva. Tente de novo mais tarde.';
+const ALGO_DEU_ERRADO_NO_NAVEGADOR = 'Algo deu errado ao salvar neste navegador (o espaço de armazenamento pode ter acabado): a alteração não foi salva. Tente de novo mais tarde.';
+
 // Uma gravação que não deu certo. Sem conexão, o aviso conta as alterações esperando (as entradas "gravando…" do
-// histórico), que são gravadas sozinhas; uma recusa definitiva do servidor pede para recarregar
+// histórico), que são gravadas sozinhas; a recusa definitiva do servidor, a faixa de que algo deu errado, e a tela volta
+// ao que está gravado (a do registro no histórico só diz: a alteração foi gravada)
 export function avisarFalhaDeGravacao(erro, documento, { definitivo = false } = {}) {
   if (avisoAberto() === 'conflito') return;
   if (definitivo) {
-    const motivo = erro && erro.code === '42501' ? 'a sua conta não tem permissão' : (erro && erro.message) || 'erro desconhecido';
-    mostrarAviso('erro', documento === 'historico'
-      ? `O servidor recusou o registro da última alteração no histórico (${motivo}).`
-      : `O servidor recusou a última alteração (${motivo}): ela não foi salva. Recarregue a página para voltar à escala gravada.`);
+    if (documento === 'historico') {
+      mostrarAviso('erro', 'Algo deu errado no servidor: a última alteração foi salva, mas não entrou no Histórico. Tente de novo mais tarde.', { recarregar: false, fechar: true });
+      return;
+    }
+    voltarAoQueEstaGravado(ALGO_DEU_ERRADO);
     return;
   }
   avisarAlteracoesEsperando();
+}
+
+// Neste navegador (sem servidor), a gravação recusada pelo armazenamento (o espaço pode ter acabado: js/backends/local.js,
+// aoErro): como a recusa do servidor. A recusa por outra aba ter gravado antes é o conflito (aposConflito), como no servidor
+export function avisarFalhaNoNavegador() {
+  if (avisoAberto() === 'conflito') return;
+  voltarAoQueEstaGravado(ALGO_DEU_ERRADO_NO_NAVEGADOR);
+}
+
+// A faixa na hora; depois da gravação que falhou (o backend ainda está nela), a data aberta é lida de novo e redesenhada,
+// e a faixa continua. A leitura que falha deixa a faixa pedindo para recarregar. Antes de a data abrir (a conversão dos
+// dados antigos, a abertura), não há tela para voltar: a abertura diz o que fazer
+function voltarAoQueEstaGravado(texto) {
+  mostrarAviso('erro', texto, { recarregar: !dadosLidos, fechar: dadosLidos });
+  if (!dadosLidos) return;
+  const data = DATA;
+  setTimeout(async () => {
+    try {
+      if (data !== DATA || !dadosLidos || !await lerData(data)) return;
+    } catch {
+      mostrarAviso('erro', `${texto} Recarregue a página para voltar à escala gravada.`);
+      return;
+    }
+    $('#escala-atualizada').hidden = true;
+    redesenhar('dados');
+    lerSolicitacoesDaData({ dataLida: true });
+    if (avisoAberto() !== 'conflito') mostrarAviso('erro', texto, { recarregar: false, fechar: true });
+  });
 }
 
 function avisarAlteracoesEsperando() {
@@ -132,13 +155,58 @@ function avisarAlteracoesEsperando() {
   { recarregar: false });
 }
 
-// Depois de um conflito nada mais é gravado: a tela fica só para consulta até recarregar, com o aviso
-export function travarAposConflito({ formato = false } = {}) {
+// Um conflito na gravação (js/backends/supabase.js, aoConflito). No cadastro (outra pessoa mudou um aluno, um instrutor, a
+// frota), com a data já lida e sem ser pelo formato: a data é lida de novo, sem travar a tela, e o aviso diz o que não foi
+// gravado (responde 'releitura', e o backend continua gravando depois da leitura). Os outros (o dia, o formato, um conflito
+// enquanto a data abre) travam a tela, como sempre
+// outraAba: no modo local (js/backends/local.js), quem gravou antes foi outra aba deste navegador, e o aviso diz isso
+export function aposConflito(documento, { formato = false, outraAba = false } = {}) {
+  if (documento !== 'cadastro' || formato || !dadosLidos) {
+    travarAposConflito({ formato, outraAba });
+    return 'travar';
+  }
+  // As alterações cuja gravação não foi confirmada: as entradas "gravando…" do histórico sem a marca da gravação que deu
+  // certo (uma alteração já gravada cuja entrada ainda vai para o servidor não está perdida)
+  const perdidas = AUDIT_LOG.filter(e => e.estado === 'gravando' && !e.alteracaoGravada).map(e => e.desc);
+  setTimeout(() => relerAposConflito(perdidas, { outraAba }));
+  return 'releitura';
+}
+
+// Quem alterou antes: outra pessoa (o servidor) ou outra aba deste navegador (o modo local)
+const quemAlterou = outraAba => (outraAba ? 'Outra aba deste navegador' : 'Outra pessoa');
+
+// O texto do aviso depois do conflito no cadastro: até cinco alterações (os textos do histórico, sem dado pessoal), e o
+// número das outras
+function avisoDaReleitura(perdidas, { outraAba = false } = {}) {
+  const inicio = `${quemAlterou(outraAba)} alterou o cadastro enquanto você editava: a tela mostra a versão atual`;
+  if (!perdidas.length) return `${inicio}, e a sua última alteração não foi gravada. Refaça o que ainda for preciso.`;
+  const lista = perdidas.slice(0, 5).join('; ') + (perdidas.length > 5 ? `; e mais ${perdidas.length - 5}` : '');
+  return `${inicio}, e ${perdidas.length > 1 ? 'estas alterações não foram gravadas' : 'esta alteração não foi gravada'}: ${lista}. Refaça o que ainda for preciso.`;
+}
+
+// Lê a data aberta de novo (o cadastro e o dia, com as versões de agora: nada é gravado até chegarem) e avisa. A leitura
+// que falha trava a tela, como o conflito de antes
+async function relerAposConflito(perdidas, { outraAba = false } = {}) {
+  try {
+    if (!await lerData(DATA)) return;
+  } catch {
+    travarAposConflito({ outraAba });
+    return;
+  }
+  $('#escala-atualizada').hidden = true;
+  redesenhar('dados');
+  lerSolicitacoesDaData({ dataLida: true });
+  mostrarAviso('refazer', avisoDaReleitura(perdidas, { outraAba }), { recarregar: false, fechar: true });
+}
+
+// Depois de um conflito nada mais é gravado: a tela fica só para consulta até recarregar, com o aviso. No modo local
+// (outraAba), o aviso pede também para editar numa aba só
+export function travarAposConflito({ formato = false, outraAba = false } = {}) {
   setRole('gestor', true);
   redesenhar('consulta');
   mostrarAviso('conflito', formato
     ? 'O app foi atualizado. Recarregue a página para continuar (a sua última alteração não foi salva).'
-    : 'Outra pessoa alterou a escala enquanto você editava. A tela ficou só para consulta: recarregue para ver a versão atual e continuar (a sua última alteração não foi salva).');
+    : `${quemAlterou(outraAba)} alterou a escala enquanto você editava. A tela ficou só para consulta: recarregue para ver a versão atual e continuar (a sua última alteração não foi salva)${outraAba ? ', e edite numa aba só' : ''}.`);
 }
 
 // Os dados da data aberta foram lidos (setS com os dados dela, em lerData)? Até lá nada é gravado: na abertura do app S
@@ -158,53 +226,131 @@ export function aindaNaoAbriu() {
 // grava os dados e a escala juntos. Ao abrir a aba Escala, ela já está pronta
 // A gravação mais recente da escala: as entradas do histórico esperam por ela
 let gravacaoAtual = Promise.resolve(true);
+// A gravação mais recente, para quem espera a alteração que acabou de fazer (o aluno novo fica "novo" no endereço até ela;
+// os dados pessoais dele esperam por ela): responde se deu certo
+export const ultimaGravacao = () => gravacaoAtual;
+// O aviso de que deu certo espera a gravação: a recusada pelo servidor já tem a faixa do alto, que diz que não foi salva (sem
+// conexão, ele vem quando a gravação sair). Aprovar, Reabrir, Fixar (js/eventos/aprovar.js), Soltar e Automático
+// (js/eventos/restricoes-da-data.js)
+export const avisarSeGravou = texto => ultimaGravacao().then(gravou => { if (gravou) showToast(texto, 'ok'); });
 
 // Refaz e grava a escala; responde se a gravação deu certo. Os eventos da tela gravam por gravarAlteracao
 // A ordem: a escala é refeita com os dados da tela (sem desenhar), gravada, e só então redesenhada. salvarDia copia os dados
 // antes de esperar o servidor (js/storage.js), e um desenho que falha (js/redesenho.js, semFalhar) não impede a gravação
 // nem a entrada do histórico que vem depois dela
-function save() {
+// resultado: a escala que a alteração deixou sem o motor (a escala aprovada, gravarAlteracao); sem ela, a escala refeita
+// marcar: a marca "Atualizada às" da barra (a escala refeita); o registro de uma exportação não a refaz (marcar: false)
+function save(resultado = null, { marcar = true } = {}) {
   if (isGestor() || !dadosLidos) return Promise.resolve(false);
-  setRES(escalaCalculada());
+  if (resultado) setRES(resultado);
+  else calcularComOsNoturnosFixos();
   syncBIHistoryForCurrentDate();
   gravacaoAtual = ApiClient.salvarDia(DATA, S, RES);
-  // Neste navegador (sem servidor), a gravação só falha quando o armazenamento recusa (o espaço pode ter acabado)
-  if (!modoCompartilhado()) {
-    gravacaoAtual.then(gravou => {
-      if (!gravou) mostrarAviso('erro', 'Não foi possível salvar neste navegador (o espaço de armazenamento pode ter acabado): a última alteração não foi salva. Exporte o CSV para não perder a escala.', { recarregar: false });
-    });
-  }
+  diaGravado = true;
+  avisarVoltaDoDiaSeguinte(gravacaoAtual);
   escalaSoCalculada = false;
   // A escala refeita e o que depende dela (a revisão de 50 horas, o hangar, a grade dos instrutores, o Histórico, o BI e
   // os selos)
   redesenhar('escala');
   // A barra da escala mostra quando ela foi refeita (sem a barra na página, só não mostra)
   const agora = new Date(), texto = $('#escala-atualizada-texto'), marca = $('#escala-atualizada');
-  if (texto && marca) {
+  if (marcar && texto && marca) {
     texto.textContent = `Atualizada às ${String(agora.getHours()).padStart(2, '0')}:${String(agora.getMinutes()).padStart(2, '0')}`;
     marca.hidden = false;
   }
   return gravacaoAtual;
 }
 
+// A volta do dia seguinte sai da escala gravada desta data (js/noturno.js, noturnosDaVespera). Quando a gravação muda os
+// Noturnos dela (o editor, a escolha do instrutor, o pedido tirado, o cancelamento, o primeiro Noturno gravado) e o dia
+// seguinte, de hoje em diante, já tem escala gravada com as voltas de antes, essa escala só é refeita quando alguém que pode
+// alterar abre a data (seguirAsVoltasDeOntem). Até lá, o painel da TV, o BI e as horas da data seguinte leem a volta de
+// antes: o aviso diz isso logo depois da gravação, sem gravar nada na outra data. noturnosGravados: os Noturnos da última
+// escala gravada da data aberta (null: não se sabe; a data abriu sem escala gravada que valha)
+let noturnosGravados = null;
+function avisarVoltaDoDiaSeguinte(gravacao) {
+  const assinatura = assinaturaDosNoturnos(RES, S.fStatus);
+  if (assinatura === noturnosGravados) return;
+  const data = DATA, seguinte = somarDias(DATA, 1);
+  gravacao.then(async gravou => {
+    if (!gravou || data !== DATA) return;
+    noturnosGravados = assinatura;
+    if (seguinte < hojeISO()) return;
+    const deAntes = await ApiClient.voltasGravadasDeAntes(seguinte).catch(() => false);
+    if (!deAntes || data !== DATA || avisoAberto()) return;
+    const dia = `${seguinte.slice(8, 10)}/${seguinte.slice(5, 7)}`;
+    mostrarAviso('volta-do-noturno', `A escala gravada de ${dia} ainda tem a volta do Noturno de antes. Abra ${dia} para ela ser refeita e gravada com a volta de agora (até lá, o painel da TV, a Análise e as horas da data seguinte leem a volta de antes).`, { recarregar: false, fechar: true });
+  });
+}
+
 // Uma alteração do operador nos dados da data: grava (a escala é refeita) e registra no histórico, nesta ordem e no
-// mesmo evento (a entrada do histórico espera pela gravação que leva a alteração). É o único jeito de os eventos da
-// tela mudarem os dados. Sem descrição, só grava (as janelas de um instrutor, por exemplo, não entram no histórico); com
+// mesmo evento (a entrada do histórico espera pela gravação que leva a alteração). É o jeito de os eventos da tela
+// mudarem os dados (fora ele, só gravarSemOMotor, que grava um registro que não muda a escala, como o das exportações). Sem descrição, só grava (as janelas de um instrutor, por exemplo, não entram no histórico); com
 // uma lista, registra uma entrada por item (a importação da Agenda, um aluno por entrada). Quem só consulta não grava, e
-// nada é gravado antes de a escala abrir
-export function gravarAlteracao(tipo, descricao, reverter = null, reverte = null) {
-  if (isGestor() || aindaNaoAbriu()) return;
-  save();
+// nada é gravado antes de a escala abrir. Responde se gravou.
+// { resultado }: a alteração de um voo na escala aprovada, sem o motor (F1g): a escala que ela deixou é gravada como
+// está. Só vale na data aprovada, para a escala da data aberta e no formato da escala gravada (normalizarEscalaGravada);
+// fora disso nada é gravado, S volta como estava (foto: o dia antes da alteração, fotoDaEscalaTravada) e a escala da tela
+// também
+export function gravarAlteracao(tipo, descricao, reverter = null, reverte = null, { resultado = null, foto = null } = {}) {
+  if (isGestor() || aindaNaoAbriu()) return false;
+  if (resultado) {
+    const escala = S.aprovacao && resultado.data === DATA ? normalizarEscalaGravada(resultado) : null;
+    if (!escala) {
+      if (foto) setS(foto.S);
+      showToast('A alteração não pôde ser gravada; recarregue a página.');
+      redesenhar('escala');
+      return false;
+    }
+    save(escala);
+  } else save();
   for (const texto of Array.isArray(descricao) ? descricao : [descricao]) {
     if (texto) logChange(tipo, texto, reverter, reverte);
   }
+  return true;
 }
+
+// A escala aprovada não é refeita por uma alteração de voo feita na Escala (o editor, o instrutor, o status, o "✕", as
+// Sugestões, o agendamento e as reversões deles): antes de mudar S, a foto do dia (para voltar se a gravação for
+// recusada), o estado que fez a escala da tela (para ligar as recusas aos pedidos) e a data. Fora da escala aprovada, null
+export function fotoDaEscalaTravada() {
+  return S.aprovacao ? fotoDaEscala() : null;
+}
+
+// A foto do dia antes de uma mudança que vai gravar a escala da tela sem o motor, também na data ainda não aprovada (H: a
+// aprovação, que passa a valer com a mudança). Sem a escala da tela, null
+export function fotoDaEscala() {
+  if (!RES) return null;
+  return { S: structuredClone(S), estado: structuredClone(estadoDaEscala()), data: DATA };
+}
+
+// Grava uma alteração de voo feita na Escala. Com a foto (a escala aprovada), sem o motor: a escala da tela conferida de
+// novo (js/edicao-do-voo.js); o pedido que entra no dia (sem pino, linha nem recusa) pede o motor, em volta dos voos
+// fixos (R5). Sem a foto, como as outras alterações (o motor refaz a escala). recusas: as que a reversão devolve
+export function gravarNaEscala(foto, tipo, descricao, reverter = null, reverte = null, { recusas = [] } = {}) {
+  if (!foto) return gravarAlteracao(tipo, descricao, reverter, reverte);
+  const { resultado, motor } = escalaDaAlteracao(estadoDaEscala(), { ...RES, data: foto.data }, { aprovada: true, antes: foto.estado, recusas, motor: () => null });
+  return gravarAlteracao(tipo, descricao, reverter, reverte, motor ? {} : { resultado, foto });
+}
+
+// A data aberta já tem dia gravado (D2: um pedido aprovado só entra na demanda na hora numa data já gravada; a aprovação
+// nunca cria a data): false para a data lida sem dia gravado, true desde a primeira gravação dela neste navegador
+let diaGravado = false;
+export const diaJaGravado = () => diaGravado;
 
 // Escala só calculada (data aberta ainda sem escala gravada): é gravada na primeira alteração ou quando é exportada
 // (CSV ou PDF), para entrar no BI e nas horas e no rodízio da data seguinte. Abrir uma data não grava nada
 let escalaSoCalculada = false;
-export function gravarEscalaCalculada() {
-  if (escalaSoCalculada) save();
+export function gravarEscalaCalculada({ marcar = true } = {}) {
+  if (escalaSoCalculada) save(null, { marcar });
+}
+
+// Grava o dia com a escala da tela como está, sem o motor (H: o registro das exportações, que não muda a escala): quem só
+// consulta não grava, e nada é gravado antes de a escala abrir. Sem a escala da tela, nada
+export function gravarSemOMotor() {
+  if (isGestor() || aindaNaoAbriu() || !RES) return false;
+  save(RES, { marcar: false });
+  return true;
 }
 
 // A descrição de uma entrada do histórico tem até 500 caracteres, ao gravar e ao abrir
@@ -234,6 +380,8 @@ export function logChange(type, texto, revertAction = null, reverte = null) {
   if (avisoAberto() === 'espera') avisarAlteracoesEsperando();
   const data = DATA;
   queueMicrotask(() => gravacaoAtual.then(async gravou => {
+    // A alteração foi gravada: a entrada não é mais uma alteração perdida, mesmo esperando o registro no servidor
+    if (gravou) entry.alteracaoGravada = true;
     const id = gravou ? await ApiClient.registrarHistorico(data, { tipo: type, descricao: desc, reverter: revertAction, reverte }) : null;
     if (id === null || id === undefined) entry.estado = 'nao-gravada';
     else {
@@ -301,7 +449,7 @@ export async function lerData(data) {
     await dadosProntos;
     await anterior;
     if (pedido !== pedidoDeData) return false;
-    const { estado, escala, horasBase, horasDosInstrutores, resultados, programa, indisponiveis } = await ApiClient.carregarDia(data);
+    const { estado, escala, novo, horasBase, horasDosInstrutores, resultados, programa, indisponiveis, voltasDeAntes } = await ApiClient.carregarDia(data);
     const historico = await historicoParaPainel(data);
     const maisNova = pedido === pedidoDeData;
     if (!maisNova && data !== DATA) return false;
@@ -312,24 +460,50 @@ export async function lerData(data) {
     avisarDadosIndisponiveis();
     // Data sem escala gravada (por exemplo, uma data nova, copiada da anterior): a escala calculada aparece na hora
     // e é gravada junto com a primeira alteração
-    setRES(escala || escalaCalculada());
+    if (escala) setRES(comOsMotivosDaTela(escala));
+    else calcularComOsNoturnosFixos();
     escalaSoCalculada = !escala;
+    diaGravado = !novo;
+    noturnosGravados = escala ? assinaturaDosNoturnos(escala, estado.fStatus) : null;
     setAuditLog(historico);
     dadosLidos = maisNova;
+    voltasParaSeguir = maisNova && voltasDeAntes ? { data, deAntes: voltasDeAntes } : null;
+    // A volta que mudou é gravada logo depois: na abertura do app, depois do perfil do endereço (js/main.js, setRole) e do
+    // desenho; numa troca de data, depois do desenho (carregarData). Um temporizador, para js/main.js não precisar chamar
+    if (voltasParaSeguir) setTimeout(seguirAsVoltasDeOntem, 0);
     return true;
   } finally {
     terminou();
   }
 }
 
+// O noturno de ontem mudou depois que a data aberta foi gravada (o operador levou o Noturno para outro avião ou outro INVA,
+// tirou o pedido, ou ele foi cancelado): a escala gravada tem a volta de antes, e a tela mostra a refeita
+// (ApiClient.carregarDia: as voltas não conferem). Quem pode alterar grava a refeita logo depois de a data abrir, com a
+// entrada no histórico, para a escala gravada (o painel da TV, o BI, as horas da data seguinte) não ficar com a volta de
+// antes. Só de hoje em diante: a data passada fica como foi gravada até a próxima alteração nela. Responde se gravou
+let voltasParaSeguir = null;
+function seguirAsVoltasDeOntem() {
+  const pendente = voltasParaSeguir;
+  voltasParaSeguir = null;
+  if (!pendente || pendente.data !== DATA || !dadosLidos || isGestor() || ApiClient.readOnly || DATA < hojeISO()) return false;
+  const texto = voltasQueMudaram(pendente.deAntes, S.noturnosDaVespera);
+  if (!texto || !gravarAlteracao('mod', texto)) return false;
+  showToast('A volta do Noturno mudou com o Noturno de ontem: a escala desta data foi refeita e gravada (veja o Histórico).');
+  return true;
+}
+
 // Abre a escala de outra data. As abas são refeitas com os dados dela, também a do Rodízio: aberta, ela mostraria as
-// filas da data anterior, e o clique agiria sobre uma fila que a pessoa não está vendo
+// filas da data anterior, e o clique agiria sobre uma fila que a pessoa não está vendo. A data está aberta com os dados na
+// tela: os pedidos dela e o BI do período chegam depois, sem segurar quem a abriu. A volta do noturno que mudou é gravada
+// logo depois (lerData agenda seguirAsVoltasDeOntem)
 export async function carregarData(data) {
   if (!await lerData(data)) return;
+  fecharAviso('volta-do-noturno');
   $('#escala-atualizada').hidden = true;
   redesenhar('dados');
-  lerPedidosDaData();
-  await carregarBI();
+  lerSolicitacoesDaData({ dataLida: true });
+  carregarBI();
 }
 
 // BI das escalas guardadas no mês da data base (e nos 7 dias até ela), com a escala da tela já incluída.
@@ -368,6 +542,19 @@ function syncBIHistoryForCurrentDate() {
 }
 
 // Escala da data calculada a partir dos dados da tela (sem os inativos do cadastro, de hoje em diante: estadoDaEscala). Ela
-// guarda a data para a qual foi feita (no modo compartilhado, todos veem essa data)
-const escalaCalculada = () => ({ ...runAllocationEngine(estadoDaEscala()), data: DATA });
+// guarda a data para a qual foi feita (no modo compartilhado, todos veem essa data). Os motivos são os da tela
+// (escalaDoMotor, como os da escala gravada)
+const escalaCalculada = () => ({ ...escalaDoMotor(estadoDaEscala()), data: DATA });
+// A escala calculada, com o pino de cada Noturno dela (js/fixos.js, pinosDoNoturno): o Noturno que o motor acabou de pôr
+// ganha o pino dele, e a escala é refeita com ele. Na gravação (save: a escala gravada é a que o motor refaz nas alterações
+// seguintes) e já ao abrir a data sem escala gravada (lerData, sem gravar nada): o pino existe antes da primeira alteração,
+// e a reversão dela (a escolha do instrutor, as Sugestões) devolve o Noturno como estava, em vez de deixar o pino que a
+// gravação dela poria
+function calcularComOsNoturnosFixos() {
+  setRES(escalaCalculada());
+  const fixos = pinosDoNoturno(S, RES);
+  if (fixos === S.fixos) return;
+  S.fixos = fixos;
+  setRES(escalaCalculada());
+}
 

@@ -11,6 +11,10 @@
   cursor: pointer;
   user-select: none;
 }
+/* A data base (o rótulo e o campo numa caixa só): da altura dos outros controles da barra (css/base.css: --ctl-h), com o
+   campo sem a borda dele */
+.chip:has(> input) { padding: 0 0 0 9px; min-height: var(--ctl-h); }
+.chip > input { min-height: calc(var(--ctl-h) - 2px); border: 0; background: transparent; }
 .bi-bar-wrap { width: 130px; background: var(--bg); height: 10px; border-radius: 5px; overflow: hidden; border: 1px solid var(--ln); display: inline-block; vertical-align: middle; margin-right: 6px; }
 .bi-bar-fill { height: 100%; background: var(--ac); }
 .bi-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 14px; }

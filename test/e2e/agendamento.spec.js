@@ -1,13 +1,14 @@
 // Agendar um voo na Escala ("+ Agendar voo"): o diálogo sugere a missão do curso, o recurso, o instrutor, o horário e o
 // peso; a conferência roda o motor numa cópia da escala (o conflito não deixa agendar; a regra do curso pede "Agendar
-// mesmo assim"). O voo agendado fica fixo (o cadeado), o pedido aparece na Demanda com a missão do curso, o peso
+// mesmo assim"). O voo agendado fica fixo (o cadeado), o pedido aparece no Processamento com a missão do curso, o peso
 // digitado vai para o cadastro e o Histórico desfaz
-import { test, expect, abrir, irPara, abrirEscala, entrar, AMANHA, abrirHistorico, aprovar, caixaVem, caixaVoa, linhaDoInstrutor, reabrir, relativoDaData } from './fixtures.js';
+import { test, expect, abrir, irPara, abrirEscala, entrar, AMANHA, abrirHistorico, aprovar, caixaVem, linhaDoProcessamento, linhaDoInstrutor, reabrir, relativoDaData, confirmarAgendamento, refazer, campoDoAluno, textosDaEscala, abrirInstrutor, campoDoInstrutor } from './fixtures.js';
 import { instalarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
 import { aluno, cenario, instrutor, GROUND_C152 } from '../helpers/montar.js';
 import { FROTA_INICIAL } from '../../js/frota.js';
 import { normalizarHorarios } from '../../js/horarios.js';
 import { normalizarLimites } from '../../js/limites.js';
+import { abrirRestricoes, campoDasRestricoes, fecharRestricoes } from './telas/restricoes.js';
 
 // Com o progresso nos cursos ligado (desligado: funcionalidades.spec.js)
 test.use({ funcionalidades: 'progresso' });
@@ -39,7 +40,7 @@ async function abrirComCurso(page, estado = dia()) {
 
 const dialogo = page => page.locator('#dlg-agendar');
 const voo = (page, nome) => page.locator('#out tbody tr:not(.win)', { hasText: nome });
-const pedido = (page, id, mid = 0) => page.locator(`#dem tr[data-k="d"][data-id="${id}"][data-mid="${mid}"]`);
+const pedido = (page, id, mid = 0) => linhaDoProcessamento(page, `${id}_${mid}_1`);
 // A conferência terminou: a prévia diz o voo que entra
 const conferido = page => expect(page.locator('#agd-previa ul')).toContainText('Entra:');
 
@@ -53,10 +54,8 @@ async function abrirDialogo(page, stuId = 1001) {
   }
 }
 
-async function agendar(page) {
-  await page.locator('#agd-confirmar').click();
-  await expect(dialogo(page)).toBeHidden();
-}
+// Fora da escala aprovada, a confirmação pede o segundo clique (F1g: a escala inteira será refeita)
+const agendar = confirmarAgendamento;
 
 const historico = async page => {
   if (await page.locator('#historico').isHidden()) await abrirHistorico(page);
@@ -64,7 +63,7 @@ const historico = async page => {
 };
 
 test.describe('Agendar um voo na Escala', () => {
-  test('pela barra: a próxima missão do curso, o recurso e o instrutor livres e o primeiro horário; o voo fica fixo, vai para a Demanda e o Histórico desfaz', async ({ page }) => {
+  test('pela barra: a próxima missão do curso, o recurso e o instrutor livres e o primeiro horário; o voo fica fixo, vai para o Processamento e o Histórico desfaz', async ({ page }) => {
     await abrirComCurso(page);
     await abrirDialogo(page);
     await expect(dialogo(page)).toHaveAccessibleName('Agendar voo');
@@ -89,11 +88,13 @@ test.describe('Agendar um voo na Escala', () => {
     await expect(linha).toContainText(recurso);
     await expect(linha).toContainText('PP-02');
 
-    // Na Demanda: o pedido voa, com a missão do curso e o instrutor escolhido
-    await irPara(page, 'dem');
-    await expect(caixaVoa(pedido(page, 1001))).toBeChecked();
+    // No Processamento: o voo está na escala, com a missão do curso e o instrutor escolhido
+    await irPara(page, 'proc');
+    await expect(pedido(page, 1001).locator('.lista-l3')).toHaveText(/^Na escala 06:30/);
     await expect(pedido(page, 1001).locator('.etapa')).toHaveText('PP-02');
-    await expect(pedido(page, 1001).locator('[data-f="insId"]')).toHaveValue('2');
+    await abrirRestricoes(page, 1001);
+    await expect(campoDasRestricoes(page, 'insId')).toHaveValue('2');
+    await fecharRestricoes(page);
 
     // O Histórico desfaz: o pedido volta a não voar, e o cadeado sai com o voo
     const lista = await historico(page);
@@ -101,7 +102,7 @@ test.describe('Agendar um voo na Escala', () => {
     await expect(entrada.locator('.audit-desc')).toHaveText(`Agendado na escala: Maria Silva · PP-02 (Voo Local) · 06:30–07:30 · ${recurso} · Instrutor 02`);
     await entrada.getByRole('button', { name: '↶ Desfazer' }).click();
     await expect(lista).toContainText(`Revertido: Agendado na escala: Maria Silva`);
-    await expect(caixaVoa(pedido(page, 1001))).not.toBeChecked();
+    await expect(pedido(page, 1001)).toHaveCount(0);
     await page.locator('#btn-fechar-historico').click();
     await abrirEscala(page);
     await expect(voo(page, 'Maria Silva')).toHaveCount(0);
@@ -117,7 +118,7 @@ test.describe('Agendar um voo na Escala', () => {
     await expect(page.locator('#agd-conferencia .agd-avisos li')).toHaveText(['PP-03 fora da ordem: falta PP-02.']);
     await page.locator('#agd-confirmar').click();
     await expect(page.locator('#agd-confirmar')).toHaveText('Agendar mesmo assim');
-    await expect(page.locator('#agd-erro')).toHaveText('Confira o aviso acima; para agendar assim mesmo, clique em “Agendar mesmo assim”.');
+    await expect(page.locator('#agd-erro')).toHaveText('A escala de qua 11/11 não está aprovada. Com esta alteração, a escala inteira será refeita, e outros voos podem mudar de horário, de recurso ou de INVA. Confira o aviso acima; para agendar assim mesmo, clique em “Agendar mesmo assim”.');
     await expect(dialogo(page)).toBeVisible();
     // Outra missão (liberada) desarma a confirmação; de volta à fora da ordem, pede de novo
     await page.locator('#agd-missao').selectOption({ label: 'PP-02 · Voo Local · C152 · 1 h' });
@@ -130,6 +131,43 @@ test.describe('Agendar um voo na Escala', () => {
     await expect(voo(page, 'Maria Silva').locator('.fixo')).toHaveAttribute('aria-label', 'Voo fixo: agendado na escala');
     await expect((await historico(page)).locator('.audit-desc', { hasText: 'Agendado na escala' })).toContainText('PP-03 (Navegação) · 06:30–08:00 · ');
     await expect((await historico(page)).locator('.audit-desc', { hasText: 'Agendado na escala' })).toContainText('· confirmado: fora da ordem (falta PP-02)');
+  });
+
+  // F1h (N9): o instrutor fora do “Priorizar com” da aluna era uma nota; agora é um aviso, que pede a confirmação, e a Escala
+  // guarda a observação do voo posto à mão
+  test('o instrutor fora do “Priorizar com” pede "Agendar mesmo assim"; agendado, a Escala tem a observação', async ({ page }) => {
+    // O Aluno 1000 voa às 14:30: às 06:30 os dois instrutores estão livres, e o do “Priorizar com” vem antes
+    const estado = dia();
+    Object.assign(estado.stu[0], { p1: 870 });
+    estado.stu[1].voaCom = [1];
+    await abrirComCurso(page, estado);
+    await abrirDialogo(page);
+    await expect(page.locator('#agd-instrutor option:checked')).toHaveText('Instrutor 01 · Priorizar com');
+    await expect(page.locator('#agd-conferencia .agd-avisos li')).toHaveCount(0);
+    await page.locator('#agd-instrutor').selectOption('2');
+    await expect(page.locator('#agd-conferencia .agd-avisos li')).toHaveText(['Instrutor 02 está fora do Priorizar com de Maria Silva.']);
+    await expect(page.locator('#agd-conferencia .agd-notas li', { hasText: 'Priorizar com' })).toHaveCount(0);
+    await page.locator('#agd-confirmar').click();
+    await expect(page.locator('#agd-confirmar')).toHaveText('Agendar mesmo assim');
+    await agendar(page);
+    await expect((await historico(page)).locator('.audit-desc', { hasText: 'Agendado na escala' })).toContainText('· confirmado: fora do Priorizar com');
+    await page.locator('#btn-fechar-historico').click();
+    await abrirEscala(page);
+    await expect(textosDaEscala(page, 'avisos').filter({ hasText: 'Priorizar com' })).toHaveText(['Maria Silva Fora do “Priorizar com” de Maria Silva (Instrutor 01): o voo foi posto à mão com Instrutor 02.']);
+  });
+
+  // L (N9): o voo posto à mão num tipo em que o aluno não voa avisa e pede "Agendar mesmo assim"; agendado, fica em conflito
+  test('o tipo em que o aluno não voa pede "Agendar mesmo assim"; agendado, o voo fica em conflito na Escala', async ({ page }) => {
+    const estado = dia();
+    estado.stu[1].limitacoes = { recursos: ['C172'] };
+    await abrirComCurso(page, estado);
+    await abrirDialogo(page);
+    await expect(page.locator('#agd-recurso option:checked')).toContainText('C152');
+    await expect(page.locator('#agd-conferencia .agd-avisos li', { hasText: 'só voa' })).toHaveText([/^O aluno só voa no C172\./]);
+    await page.locator('#agd-confirmar').click();
+    await expect(page.locator('#agd-confirmar')).toHaveText('Agendar mesmo assim');
+    await agendar(page);
+    await expect(textosDaEscala(page, 'conflitos').filter({ hasText: 'Maria Silva' })).toHaveText(['Maria Silva Conflito no voo agendado: o aluno só voa no C172.']);
   });
 
   test('o 7º voo local do horário pede "Agendar mesmo assim", também quando a aluna vem antes no cadastro', async ({ page }) => {
@@ -153,31 +191,30 @@ test.describe('Agendar um voo na Escala', () => {
     await expect((await historico(page)).locator('.audit-desc', { hasText: 'Agendado na escala' })).toContainText('· confirmado: acima do limite de voos locais no horário');
   });
 
-  test('o avião com um voo fixo no horário não serve: a opção diz por quê, e escolhido mesmo assim, não deixa agendar', async ({ page }) => {
+  test('o avião com um voo fixo no horário não serve: a opção diz por quê, e escolhido mesmo assim, avisa e pede "Agendar mesmo assim" (decisão 4)', async ({ page }) => {
     // O Aluno 1000 está em voo no PR-VOB às 06:30
     await abrirComCurso(page, dia({ fixos: { '1000_0_1': { a: 390, b: 450, r: 'PR-VOB', insId: 1 } }, fStatus: { '1000_0_1': 'Em Voo' } }));
     await abrirDialogo(page);
     const vob = page.locator('#agd-recurso option[value="PR-VOB"]');
     await expect(vob).toHaveText('PR-VOB · C152 — voo fixo 06:30–07:30 (Aluno 1000)');
-    await expect(vob).toBeDisabled();
-    // Às 08:20 o PR-VOB está livre: escolhido, ele fica quando o horário volta para as 06:30
-    await page.locator('#agd-horario').selectOption('500');
+    // Nada fica desligado: escolhido, ele avisa
     await expect(vob).toBeEnabled();
     await page.locator('#agd-recurso').selectOption('PR-VOB');
     await page.locator('#agd-horario').selectOption('390');
     await expect(page.locator('#agd-recurso')).toHaveValue('PR-VOB');
-    // O bloqueio, com as alternativas livres
-    await expect(page.locator('#agd-conferencia .agd-bloqueios li')).toHaveCount(1);
-    await expect(page.locator('#agd-conferencia .agd-bloqueios li')).toContainText('O avião já está ocupado neste horário.');
+    // O conflito avisa, com as alternativas livres, e nada bloqueia
+    await expect(page.locator('#agd-conferencia .agd-bloqueios li')).toHaveCount(0);
+    await expect(page.locator('#agd-conferencia .agd-avisos li', { hasText: 'O avião já está ocupado neste horário.' })).toHaveCount(1);
     await page.locator('#agd-confirmar').click();
-    await expect(page.locator('#agd-erro')).toHaveText('O avião já está ocupado neste horário.');
+    await expect(page.locator('#agd-confirmar')).toHaveText('Agendar mesmo assim');
+    await expect(page.locator('#agd-erro')).toContainText('para agendar assim mesmo, clique em “Agendar mesmo assim”.');
     await expect(page.locator('#agd-recurso')).toBeFocused();
     await expect(page.locator('#agd-recurso')).toHaveAttribute('aria-invalid', 'true');
-    await expect(dialogo(page)).toBeVisible();
-    await page.locator('#agd-voltar').click();
+    await page.locator('#agd-confirmar').click();
     await expect(dialogo(page)).toBeHidden();
-    await expect(voo(page, 'Maria Silva')).toHaveCount(0);
-    await expect(page.locator('#log-cnt')).toHaveText('0');
+    // O voo fica onde ela o pôs, em conflito na Escala
+    await expect(voo(page, 'Maria Silva')).toHaveClass(/\bem-conflito\b/);
+    await expect(voo(page, 'Maria Silva')).toContainText('PR-VOB');
   });
 
   // O envio leva o foco ao campo do bloqueio: ele mostra o anel de 2 px do foco, como qualquer campo, e o erro fica na
@@ -188,7 +225,7 @@ test.describe('Agendar um voo na Escala', () => {
     await page.locator('#agd-horario').selectOption('500');
     await page.locator('#agd-recurso').selectOption('PR-VOB');
     await page.locator('#agd-horario').selectOption('390');
-    await expect(page.locator('#agd-conferencia .agd-bloqueios li')).toHaveCount(1);
+    await expect(page.locator('#agd-conferencia .agd-avisos li', { hasText: 'O avião já está ocupado' })).toHaveCount(1);
     await page.locator('#agd-confirmar').focus();
     await page.keyboard.press('Enter');
     const recurso = page.locator('#agd-recurso');
@@ -227,9 +264,9 @@ test.describe('Agendar um voo na Escala', () => {
     await abrirDialogo(page);
     await expect(page.locator('#agd-instrutor option[value="2"]')).toHaveText('Instrutor 02 — indisponível');
     await page.locator('#agd-instrutor').selectOption('2');
-    await expect(page.locator('#agd-conferencia .agd-bloqueios li')).toContainText('O instrutor não está disponível.');
+    await expect(page.locator('#agd-conferencia .agd-avisos li', { hasText: 'O instrutor não está disponível.' })).toHaveCount(1);
     await page.locator('#agd-conferencia').getByRole('button', { name: 'Marcar Instrutor 02 disponível às 06:30' }).click();
-    await expect(page.locator('#agd-conferencia .agd-bloqueios li')).toHaveCount(0);
+    await expect(page.locator('#agd-conferencia .agd-avisos li', { hasText: 'O instrutor não está disponível.' })).toHaveCount(0);
     await expect(page.locator('#agd-conferencia .agd-notas')).toContainText('Instrutor 02 fica disponível às 06:30 com o agendamento.');
     await expect(page.locator('#agd-confirmar')).toBeFocused();
     await agendar(page);
@@ -242,7 +279,7 @@ test.describe('Agendar um voo na Escala', () => {
     await expect(caixaVem(linhaDoInstrutor(page, '2'))).not.toBeChecked();
   });
 
-  test('o peso digitado vai para o cadastro (Alunos e Instrutores), com uma entrada no histórico cada; sem peso, o envio para no campo', async ({ page }) => {
+  test('o peso digitado vai para o cadastro (Alunos e INVAs), com uma entrada no histórico cada; sem peso, o envio para no campo', async ({ page }) => {
     await abrirComCurso(page);
     await abrirDialogo(page);
     // Os campos dizem ao leitor de tela que o peso digitado fica no cadastro, e o peso no avião
@@ -267,10 +304,9 @@ test.describe('Agendar um voo na Escala', () => {
     await expect(lista.locator('.audit-desc', { hasText: '(agendamento)' })).toHaveText(['Peso Instrutor 02: 91 kg (agendamento)', 'Peso Maria Silva: 82,5 kg (agendamento)']);
     await page.locator('#btn-fechar-historico').click();
     await irPara(page, 'alu');
-    await expect(page.locator('#alu tr[data-id="1001"] [data-f="kg"]')).toHaveValue('82.5');
-    await irPara(page, 'ins');
-    await page.locator('#s-ins [data-vista-ins="cadastro"]').click();
-    await expect(page.locator('#inst tr[data-id="2"] [data-f="kg"]')).toHaveValue('91');
+    await expect((await campoDoAluno(page, 1001, 'kg'))).toHaveValue('82.5');
+    await abrirInstrutor(page, 2);
+    await expect(campoDoInstrutor(page, 'kg')).toHaveValue('91');
   });
 
   test('Confirmado, Aprovar e Reabrir mantêm o voo agendado no lugar', async ({ page }) => {
@@ -281,6 +317,7 @@ test.describe('Agendar um voo na Escala', () => {
     const linha = () => voo(page, 'Maria Silva');
     await expect(linha().locator('.c-hr')).toContainText('10:10–11:10');
     await linha().locator('select[data-f="fstatus"]').selectOption('Confirmado');
+    await refazer(page);
     await expect(linha().locator('.fixo')).toHaveAttribute('aria-label', 'Voo fixo: agendado na escala');
     await aprovar(page);
     await expect(page.locator('#selo-aprovada')).toBeVisible();
@@ -315,6 +352,9 @@ test.describe('Agendar um voo na Escala', () => {
     await conferido(page);
     for (let i = 0; i < 20 && !(await page.locator('#agd-confirmar').evaluate(b => b === document.activeElement)); i++) await page.keyboard.press('Tab');
     await expect(page.locator('#agd-confirmar')).toBeFocused();
+    await page.keyboard.press('Enter');
+    // Fora da escala aprovada, a confirmação diz que a escala inteira será refeita: o segundo Enter agenda
+    await expect(page.locator('#agd-erro')).toContainText('a escala inteira será refeita');
     await page.keyboard.press('Enter');
     await expect(dialogo(page)).toBeHidden();
     await expect(voo(page, 'Maria Silva').locator('select[data-f="fstatus"]')).toBeFocused();
@@ -398,7 +438,7 @@ test.describe('Agendar um voo na Escala', () => {
     await expect(relativoDaData(page)).toHaveText('amanhã');
     await page.locator('#btn-agendar').click();
     const grupos = id => page.locator(id).evaluate(s => [...s.querySelectorAll('optgroup')].map(g => `${g.label}: ${[...g.children].map(o => o.textContent).join(' | ')}`).join(' / '));
-    expect(await grupos('#agd-aluno')).toMatch(/^Na demanda de amanhã: Aluno 1000 — PP · próxima PP-02 · voa amanhã às 06:30 \/ /);
+    expect(await grupos('#agd-aluno')).toMatch(/^Na escala de amanhã: Aluno 1000 — PP · próxima PP-02 · voa amanhã às 06:30 \/ /);
     await page.locator('#agd-aluno').selectOption('1000');
     await expect(page.locator('#agd-aluno-info')).toHaveText(/ · já voa amanhã às 06:30 \(PP-01, [A-Z0-9-]+\)$/);
     await expect(page.locator('#agd-missao optgroup').first()).toHaveAttribute('label', 'Voos de amanhã do aluno');
@@ -417,7 +457,7 @@ test.describe('Mover e encaixar o voo de hoje do aluno, as turmas de Ground e as
     await page.locator('#agd-aluno').selectOption(String(stuId));
   }
 
-  test('mover o voo de hoje: fica fixo no horário novo, a Demanda diz "agendado", e desfazer devolve o voo fixo de antes', async ({ page }) => {
+  test('mover o voo de hoje: fica fixo no horário novo, o Processamento diz "agendado", e desfazer devolve o voo fixo de antes', async ({ page }) => {
     // A Maria Silva voa a PP-02 às 08:20 no PR-VOB, fixa pelo Instrutor 02 escolhido na Escala
     const estado = dia({ fixos: { '1001_0_1': { a: 500, b: 560, r: 'PR-VOB', insId: 2, escolhido: true } } });
     Object.assign(estado.stu[1], { fly: true, p1: 500, p2: -1, etapa: 'PP-02', cursoDaEtapa: 'PP', insId: 2 });
@@ -438,9 +478,9 @@ test.describe('Mover e encaixar o voo de hoje do aluno, as turmas de Ground e as
     await expect(linha.locator('.fixo')).toHaveAttribute('aria-label', 'Voo fixo: agendado na escala');
     await expect(linha.locator('select[data-f="fstatus"]')).toBeFocused();
 
-    // Na Demanda: o mesmo pedido (nenhuma missão extra), com a missão do curso e a etiqueta do voo agendado
-    await irPara(page, 'dem');
-    await expect(pedido(page, 1001).locator('.tag[data-dica="voo-agendado"]')).toHaveText('agendado 10:10 · PR-VOB');
+    // No Processamento: o mesmo pedido (nenhuma missão extra), com a missão do curso e o voo agendado
+    await irPara(page, 'proc');
+    await expect(pedido(page, 1001).locator('.lista-l2')).toContainText('agendado 10:10');
     await expect(pedido(page, 1001).locator('.etapa')).toHaveText('PP-02');
     await expect(pedido(page, 1001, 1)).toHaveCount(0);
 
@@ -451,8 +491,8 @@ test.describe('Mover e encaixar o voo de hoje do aluno, as turmas de Ground e as
     await expect(entrada.locator('.audit-badge')).toHaveText('Edição');
     await entrada.getByRole('button', { name: '↶ Desfazer' }).click();
     await expect(lista).toContainText('Revertido: Agendado na escala: Maria Silva');
-    await expect(pedido(page, 1001).locator('.tag[data-dica="voo-agendado"]')).toHaveCount(0);
-    await expect(caixaVoa(pedido(page, 1001))).toBeChecked();
+    await expect(pedido(page, 1001).locator('.lista-l2')).not.toContainText('agendado');
+    await expect(pedido(page, 1001).locator('.lista-l3')).toHaveText(/^Na escala/);
     await page.locator('#btn-fechar-historico').click();
     await abrirEscala(page);
     await expect(voo(page, 'Maria Silva').locator('.c-hr')).toContainText('08:20–09:20');
@@ -481,10 +521,10 @@ test.describe('Mover e encaixar o voo de hoje do aluno, as turmas de Ground e as
     await expect(voo(page, 'Maria Silva').locator('.fixo')).toHaveAttribute('aria-label', 'Voo fixo: agendado na escala');
     await expect(voo(page, 'Aluno 1000').locator('.c-hr')).not.toContainText('06:30');
     // O mesmo pedido: nenhuma missão extra
-    await irPara(page, 'dem');
-    await expect(caixaVoa(pedido(page, 1001))).toBeChecked();
+    await irPara(page, 'proc');
+    await expect(pedido(page, 1001).locator('.lista-l3')).toHaveText(/^Na escala 06:30/);
     await expect(pedido(page, 1001, 1)).toHaveCount(0);
-    await expect(pedido(page, 1001).locator('.tag[data-dica="voo-agendado"]')).toContainText('agendado 06:30 · ');
+    await expect(pedido(page, 1001).locator('.lista-l2')).toContainText('agendado 06:30');
     await expect((await historico(page)).locator('.audit-desc', { hasText: 'Agendado na escala' })).toContainText('(estava fora da escala)');
   });
 
@@ -514,14 +554,14 @@ test.describe('Mover e encaixar o voo de hoje do aluno, as turmas de Ground e as
       .toHaveText('Agendado na escala: Maria Silva · Ground C152 · 08:20–09:50 · Sala Ground · Instrutor 01 · entrou na turma');
   });
 
-  test('o bloqueio traz as alternativas livres: um clique escolhe outro avião, e o voo é agendado', async ({ page }) => {
+  test('o conflito traz as alternativas livres: um clique escolhe outro avião, e o voo é agendado', async ({ page }) => {
     // O Aluno 1000 está em voo no PR-VOB às 06:30
     await abrirComCurso(page, dia({ fixos: { '1000_0_1': { a: 390, b: 450, r: 'PR-VOB', insId: 1 } }, fStatus: { '1000_0_1': 'Em Voo' } }));
     await abrirDialogo(page);
     await page.locator('#agd-horario').selectOption('500');
     await page.locator('#agd-recurso').selectOption('PR-VOB');
     await page.locator('#agd-horario').selectOption('390');
-    const bloqueio = page.locator('#agd-conferencia .agd-bloqueios li');
+    const bloqueio = page.locator('#agd-conferencia .agd-avisos li', { hasText: 'O avião já está ocupado' });
     await expect(bloqueio).toContainText('O avião já está ocupado neste horário.');
     await expect(bloqueio.locator('.agd-chips')).toHaveText([/^Recursos livres: /, 'Horários livres: 08:20 10:10 11:30']);
     // Cada grupo de alternativas tem o nome dele: o leitor de tela diz "Horários livres" antes de "08:20"
@@ -530,7 +570,7 @@ test.describe('Mover e encaixar o voo de hoje do aluno, as turmas de Ground e as
     const chip = bloqueio.getByRole('group', { name: 'Recursos livres', exact: true }).getByRole('button').first();
     const reg = (await chip.textContent()).trim();
     await chip.click();
-    await expect(page.locator('#agd-conferencia .agd-bloqueios li')).toHaveCount(0);
+    await expect(page.locator('#agd-conferencia .agd-avisos li')).toHaveCount(0);
     await expect(page.locator('#agd-confirmar')).toBeFocused();
     await expect(page.locator('#agd-recurso')).toHaveValue(reg);
     await expect(page.locator('#agd-horario')).toHaveValue('390');
