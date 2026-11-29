@@ -1,4 +1,4 @@
-# Dia do lançamento: a v2 na produção (terça, 01/12/2026)
+# Dia do lançamento: a v2 na produção (segunda, 30/11/2026)
 
 O roteiro do merge único `previa` → `main` da organização (AutoEscala-Project/ACPM, issue #81). Quem faz tudo é o
 **Pedro**: os comandos no banco de produção, o merge e a primeira abertura. Ele substitui, para este dia, as sessões
@@ -48,8 +48,9 @@ pedidos, o Excel numa aba nova com as linhas dos horários do dia). A sexta migr
     o item de cima (reverter a reversão).
   - A v1 no modo local (localhost) não tem a trava do formato: ninguém abre a v1 local num navegador que tem dados da
     v2.
-- **Quando:** terça de manhã, fora da tarde da operadora (ela monta a escala de quarta à tarde). Comece cedo para
-  terminar as conferências antes do meio-dia, e fique por perto quando a escala de quarta for montada.
+- **Quando:** segunda de manhã, fora da tarde da operadora (ela monta a escala de terça à tarde). Comece cedo para
+  terminar as conferências antes do meio-dia, e fique por perto quando a escala de terça for montada. **As operadoras já
+  usam o sistema neste dia, e os pedidos de terça fecham na segunda às 13:00:** libere-as (passo 15) bem antes disso.
 - **Nenhuma conta de Secretaria** é criada até a v2 estar no ar. Segundo o plano (decisão 3), não há nenhuma hoje; a
   consulta (g) do passo 2 confere isso na produção (o ensaio não leu o banco). O intervalo descrito no passo 7 e a
   volta pela `main` antiga contam com isso.
@@ -58,7 +59,7 @@ pedidos, o Excel numa aba nova com as linhas dos horários do dia). A sexta migr
 
 | Passo | O quê | Tempo | Sugestão |
 |---|---|---|---|
-| 0 | Véspera: aviso às operadoras, ferramentas prontas, o PR `previa` → `main` aberto | 30 min | segunda, 30/11 |
+| 0 | Véspera: aviso às operadoras, ferramentas prontas, o PR `previa` → `main` aberto | 30 min | domingo, 29/11 |
 | 1 | Congelamento | 5 min | 07:00 |
 | 2 | Consultas só de leitura (a) a (h), saídas guardadas | 20 min | 07:05 |
 | 3 | Retrato das tabelas `documentos`, `dias` e `solicitacoes` | 10 min | 07:25 |
@@ -80,7 +81,7 @@ Total: umas 3 horas. Até o passo 11 inclusive, dá para parar e voltar (veja ac
 ## Como rodar as consultas
 
 Cada bloco SQL abaixo é **um comando só** e vai no arquivo com o nome que está na primeira linha dele, numa pasta fora
-do repositório (por exemplo `~/lancamento-01-12/`). Roda só de leitura, com o Supabase CLI já autenticado, sempre com
+do repositório (por exemplo `~/lancamento-30-11/`). Roda só de leitura, com o Supabase CLI já autenticado, sempre com
 `-f` (nunca `"$(cat …)"`: um SQL que começa com `--` vira opção da linha de comando, e o CLI imprime a ajuda no lugar
 dos dados; e um arquivo com dois comandos falha com "cannot insert multiple commands into a prepared statement"):
 
@@ -98,9 +99,9 @@ migrações da produção e dados no formato da v1 (e de novo depois das cinco m
 
 ## Passos
 
-### 0. Véspera (segunda, 30/11)
+### 0. Véspera (domingo, 29/11)
 
-- [ ] **Pedro, 30 min.** Mande às operadoras a `docs/NOTA-AO-OPERADOR.md` e o pedido: "ninguém abre o app na terça
+- [ ] **Pedro, 30 min.** Mande às operadoras a `docs/NOTA-AO-OPERADOR.md` e o pedido: "ninguém abre o app na segunda
   até eu avisar" (Operadores e Administradores; quem abre primeiro faz a varredura).
 - [ ] Confira: `supabase` autenticado; `pg_dump` instalado, da mesma versão principal do Postgres da produção ou mais
   nova; a senha do banco de produção à mão (só para o passo 3); `gh` com acesso à organização.
@@ -116,7 +117,7 @@ migrações da produção e dados no formato da v1 (e de novo depois das cinco m
   cuidado das cinco; uma mudança de tela pode deixar a nota às operadoras desatualizada (ela diz "o BI continua no
   app"), e então a nota é corrigida antes de ir.
 - [ ] Abra já o PR `previa` → `main` na organização (sem mesclar): o Testes do PR (uns 12 minutos) roda na véspera, e
-  o passo 9 vira só o clique. Se a `previa` mudar até terça, o PR acompanha e o Testes roda de novo. **Ninguém mescla
+  o passo 9 vira só o clique. Se a `previa` mudar até segunda, o PR acompanha e o Testes roda de novo. **Ninguém mescla
   antes do passo 9.**
 - [ ] O `npm run test:db` das cinco migrações na prévia já está registrado verde (issues #80, #67, #71, #77 e #81:
   626/626). Nada a refazer.
@@ -328,13 +329,13 @@ select tablename, policyname, cmd, roles, qual from pg_policies where schemaname
 ```sh
 pg_dump "postgresql://<usuário>@<host de produção>:5432/postgres" --data-only \
   --table=public.documentos --table=public.dias --table=public.solicitacoes \
-  --file=producao-antes-de-01-12.sql
+  --file=producao-antes-de-30-11.sql
 ```
 
 A conexão é a do painel do Supabase (Connect › Session pooler ou a direta); a senha é pedida na hora. Confira que o
 arquivo tem as três linhas `COPY public.…`. Se for preciso voltar de verdade depois da varredura, a restauração é
 numa transação só (`psql "<conexão>" -1 -c "truncate public.dias, public.documentos, public.solicitacoes" -f
-producao-antes-de-01-12.sql`, ensaiada num Postgres de rascunho), e é uma decisão do Pedro, com o merge revertido
+producao-antes-de-30-11.sql`, ensaiada num Postgres de rascunho), e é uma decisão do Pedro, com o merge revertido
 antes.
 
 ### 4. Exportações da v1
@@ -518,9 +519,9 @@ fecha o intervalo é a trava do formato depois da varredura.
   fato nesse horário e pôr o "+ Pausa" até 24:00, veja a nota). Faça com ela o primeiro ciclo Pedidos → Processamento
   → Escala → Aprovar. No primeiro recálculo de cada data ainda não aprovada, leiam juntos as diferenças para o CSV da
   v1: elas vêm das regras novas (os períodos, as 06:30, a regra do início da faixa, o almoço, a prioridade desligada,
-  o fim de dia dos INVAs). Fique por perto quando a escala de quarta for montada.
+  o fim de dia dos INVAs). Fique por perto quando a escala de terça for montada.
 
-## Se este PR (o Excel na aba nova) chegar à `previa` depois de 01/12
+## Se este PR (o Excel na aba nova) chegar à `previa` depois de 30/11
 
 A sexta migração vira um push separado, só dela: a consulta (h) do passo 2, o `--dry-run` do passo 5 com só
 `20261129200000_planilhas_temporarias.sql` na lista, o push do passo 7 e as consultas do bucket no passo 8, antes do
