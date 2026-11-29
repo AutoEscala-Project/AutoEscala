@@ -6,7 +6,7 @@ import { hm, rotuloDoInicio, fmtH, esc, rotuloDaData, hojeISO, duracaoHm, DURACA
 import { isGroundMission } from '../rules.js';
 import { categoriaDoTipo, nomeDoRecurso } from '../categorias.js';
 import { salaDisponivel } from '../frota.js';
-import { textoDoDetalhe, classeDoStatus, rotuloDoStatus, STATUS_COM_DETALHE } from '../status.js';
+import { textoDoDetalhe, classeDoStatus, rotuloDoStatus, STATUS_COM_DETALHE, intervaloEfetivo } from '../status.js';
 import { validarReversao } from '../reversoes.js';
 import { linhasDoQuadro, quadroDoDia } from '../quadro.js';
 import { painelDaEscala } from './painel-aeroporto.js';
@@ -24,6 +24,7 @@ import { motivoDoFixo } from '../fixos.js';
 import { instrutoresDoVoo, foraDoPriorizarNoVoo } from '../instrutor-escolhido.js';
 import { $, trocarConteudo } from '../dom.js';
 import { atualizarEditorDoVoo } from './edicao-do-voo.js';
+import { vooJaDecolou } from '../edicao-do-voo.js';
 import { statusDoVoo, unidadeDoVoo } from '../voo.js';
 
 export const HT = o => (o.isGround || isGroundMission(o.mis) ? DURACAO_DO_GROUND : fmtH(o.h) + (o.ss !== '1/1' ? ` (sessão ${o.ss})` : ''));
@@ -129,9 +130,19 @@ function buildTimelineGroup(linhas, porInstrutor, barLine1Fn, barLine2Fn, minSta
   return `<div class="tl-wrap${transposto ? ' transposto' : ''}" data-inicio="${minStart}" data-fim="${maxEnd}" style="--hora:${(6000 / span).toFixed(4)}%;--horas:${(span / 60).toFixed(2)}"><div class="tl-axis">${ticks.join('')}</div>${rowsHTML}</div>`;
 }
 
+// O voo no mapa: fora da escala aprovada, o atrasado no horário novo (intervaloEfetivo; o motor refez a escala em volta dele
+// e pode ter posto outro voo no horário de antes), com a marca do atraso (C9); na escala aprovada, no horário da escala
+// (ninguém vai para o horário que ele deixou, e o aviso do atraso diz o que ele invade)
+function noHorarioDoMapa(o) {
+  if (S.aprovacao) return o;
+  const { a, b } = intervaloEfetivo(o, statusDe(o), (S.fObs || {})[o.fKey]);
+  return a === o.a && b === o.b ? o : { ...o, a, b };
+}
+
 // O mapa dos voos (com as linhas livres, nas vistas do mapa). Sem voo nenhum à vista, só a grade das linhas livres, sem a
 // legenda
-function renderVisualTimeline(voos, livres = []) {
+function renderVisualTimeline(daEscala, livres = []) {
+  const voos = daEscala.map(noHorarioDoMapa);
   const porInstrutor = TL_MODE === 'ins';
   const linhas = linhasDoMapa(voos, porInstrutor, livres);
   if (!linhas.length) return '';
@@ -259,11 +270,13 @@ function seletorDeStatus(o) {
 // O instrutor do voo (na turma de Ground, da turma inteira). Para o operador, o nome é um botão que abre a lista no
 // lugar dele (seletorDeInstrutor). Escolher um instrutor fixa o voo onde está, com ele (o resto da escala é refeito em
 // volta); "Automático" devolve a escolha ao app. O instrutor escolhido pelo operador aparece em destaque
+// O voo que já decolou (B1: Em Voo, Pousou; na turma, um aluno dela) é história: o instrutor é só o nome, como no editor
+const decolou = o => vooJaDecolou(RES && RES.out, o, S.fStatus);
 export function botaoDoInstrutor(o, rotulo) {
   const nome = esc(o.ins);
   const escolhido = o.insEscolhido ? ' <span class="sm escolhido-marca">escolhido</span>' : '';
   // A volta do noturno é a continuação do voo de ontem: o instrutor não muda nela
-  if (isGestor() || !o.stuId || o.trecho) return nome + escolhido;
+  if (isGestor() || !o.stuId || o.trecho || decolou(o)) return nome + escolhido;
   return `<button type="button" class="ins-btn${o.insEscolhido ? ' escolhido' : ''}" data-act="trocar-instrutor" data-fkey="${esc(o.fKey)}" data-rotulo="${esc(rotulo)}" title="Trocar o instrutor" aria-label="${esc(rotulo)}: ${nome}${o.insEscolhido ? ', escolhido pelo operador' : o.insPar ? ', do Priorizar com do aluno' : ''}. Trocar">${nome}</button>`;
 }
 
@@ -294,9 +307,10 @@ const botaoDoCancelado = o => (cancelamentoAproveitavel(S, o, { data: DATA, hoje
   ? ` <button type="button" class="btn quiet edit-only" data-reparo="${esc(o.fKey)}" title="O que pode voar no lugar deste voo cancelado">Sugestões</button>`
   : '');
 
-// "Editar" abre o editor do voo (na turma de Ground, a turma inteira: o nome do botão diz); "✕" tira o voo da escala
+// "Editar" abre o editor do voo (na turma de Ground, a turma inteira: o nome do botão diz); "✕" tira o voo da escala (não
+// no voo que já decolou: B1, como o "Tirar" do editor)
 const rotuloDoEditar = o => (o.isGround && (o.groupSize || 1) > 1 ? `Editar a turma de ${o.mis} (${o.s})` : `Editar o voo de ${o.s}`);
-const acao = o => `<button type="button" class="btn quiet editar-voo" data-act="editar-voo" data-fkey="${esc(o.isGround ? o.classKey || o.fKey : o.fKey)}" aria-label="${esc(rotuloDoEditar(o))}" aria-haspopup="dialog" data-dica="editar-voo">Editar</button>${o.stuId && !o.trecho
+const acao = o => `<button type="button" class="btn quiet editar-voo" data-act="editar-voo" data-fkey="${esc(o.isGround ? o.classKey || o.fKey : o.fKey)}" aria-label="${esc(rotuloDoEditar(o))}" aria-haspopup="dialog" data-dica="editar-voo">Editar</button>${o.stuId && !o.trecho && !decolou(o)
   ? `<button class="x" data-act="rm-fly" data-id="${esc(o.stuId)}" data-mid="${esc(o.mid || 0)}" aria-label="Tirar ${esc(o.s)} da escala" title="Tirar da escala">✕</button>`
   : ''}`;
 

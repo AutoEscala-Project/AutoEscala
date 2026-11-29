@@ -12,7 +12,8 @@ import { S, RES, DATA } from '../state.js';
 import { registrarDesenho, redesenharPorNome } from '../redesenho.js';
 import { registrarTela } from '../views/telas.js';
 import { perguntarAntesDeRefazer } from '../views/dialogo-refazer.js';
-import { abrirPainel, mostrarRestricoesDaData, rEntradas, restricoesDaTela } from '../views/restricoes-da-data.js';
+import { abrirPainel, mostrarRestricoesDaData, rEntradas, restricoesDaTela, vooDoEscolhidoDecolou } from '../views/restricoes-da-data.js';
+import { MOTIVO_DO_PEDIDO_QUE_DECOLOU } from '../processamento.js';
 import { aoAcionar } from './registro.js';
 
 registrarDesenho('entradas', rEntradas, { em: ['dados', 'consulta', 'releitura', 'escala', 'perfil'], ordem: 80, comMomento: true });
@@ -64,8 +65,12 @@ aoAcionar('instrutor-automatico', (b, { id, mid }) => {
   const doPedido = x => x.stuId === id && x.mid === mid;
   const x = restricoesDaTela().escolhidos.find(doPedido);
   if (!x) return;
+  // O pedido cujo voo já decolou (B1) não muda: o botão está desligado, e o que chegasse mesmo assim só diz por quê
+  const decolou = () => { if (!vooDoEscolhidoDecolou(x)) return false; showToast(MOTIVO_DO_PEDIDO_QUE_DECOLOU); return true; };
+  if (decolou()) return;
   const fazer = () => {
     if (DATA !== data || aindaNaoAbriu() || !restricoesDaTela().escolhidos.some(doPedido)) { showToast('A escala mudou: a escolha ficou como estava.'); return; }
+    if (decolou()) return;
     automatico(x);
   };
   if (S.aprovacao) { fazer(); return; }

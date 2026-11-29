@@ -7,6 +7,7 @@
 // diante), habilitacoesNaoConferidas: n, data, hoje } (js/views/linha.js, contextoDoDia)
 import { REVISAO_H } from './config.js';
 import { CODIGOS_DE_AVISO, CODIGOS_DO_AGENDADO } from './conflitos.js';
+import { STATUS_JA_DECOLOU } from './status.js';
 import { ehAvisoDoAlmoco } from './almoco.js';
 import { fechamentosDoEstado, rotuloDosFechamentos } from './fechamentos.js';
 import { salaDisponivel } from './frota.js';
@@ -220,10 +221,11 @@ const SUGESTOES_DO_CONFLITO = fKey => ({ tipo: 'reparo', fKey, rotulo: 'Sugestõ
 const SUGESTOES_DA_RECUSA = fKey => ({ tipo: 'rejeitado', fKey, rotulo: 'Sugestões', dica: 'Outro instrutor que encaixa este pedido' });
 const REFAZER_A_ESCALA = { tipo: 'refazer-escala', rotulo: 'Refazer a escala', dica: 'Refaz a escala sem o instrutor e o recurso inativos' };
 
-// A ação do alerta (só para quem opera): "Sugestões" no conflito com voo e na recusa do instrutor escolhido que ainda voa
-function acaoDoAlerta(a, ctx) {
+// A ação do alerta (só para quem opera): "Sugestões" no conflito com voo (não no que já decolou: js/reparo.js) e na recusa
+// do instrutor escolhido que ainda voa
+function acaoDoAlerta(a, ctx, voo) {
   if (!ctx.opera) return null;
-  if (a.t === 'conf' && a.fKey) return SUGESTOES_DO_CONFLITO(a.fKey);
+  if (a.t === 'conf' && a.fKey) return voo && STATUS_JA_DECOLOU.includes(voo.status) ? null : SUGESTOES_DO_CONFLITO(a.fKey);
   const fKey = a.t === 'err' && a.codigo === 'instrutor-escolhido' && ctx.recusas ? ctx.recusas.get(a) : null;
   return fKey ? SUGESTOES_DA_RECUSA(fKey) : null;
 }
@@ -246,7 +248,7 @@ function avisosDaEscala(ctx) {
       ...(pedido ? { restricoes: { stuId: pedido.stuId, mid: pedido.mid } } : {}),
       minuto: voo ? voo.a : null, ...(voo ? { duracaoMin: voo.b - voo.a } : {}),
       titulo: a.s, texto: a.m, destino: { tela: 'esc' }, grupo: GRUPO_DO_ALERTA[a.t] || 'avisos',
-      ...(acaoDoAlerta(a, ctx) ? { acao: acaoDoAlerta(a, ctx) } : {})
+      ...(acaoDoAlerta(a, ctx, voo) ? { acao: acaoDoAlerta(a, ctx, voo) } : {})
     };
   });
 }

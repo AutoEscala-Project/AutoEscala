@@ -11,6 +11,10 @@ export const LIMITE_DO_TEXTO = 140;
 export const STATUS_COM_DETALHE = ['Atrasado', 'Cancelado'];
 // O voo em andamento (atrasado, em voo ou já pousado): fica onde está, e o novo horário do atraso vale até o fim
 export const STATUS_EM_ANDAMENTO = ['Atrasado', 'Em Voo', 'Pousou'];
+// O voo que já decolou (em voo ou pousado) é história: o que muda depois na data (o avião que vai para a manutenção, o INVA
+// que não vem mais, um horário fechado, a revisão de 50 horas) não o põe em conflito nem tem Sugestões para ele; ele
+// continua ocupando o avião, o INVA e o aluno, e as horas dele contam (o atrasado ainda não saiu: ele é conferido)
+export const STATUS_JA_DECOLOU = ['Em Voo', 'Pousou'];
 const temNovoInicio = detalhe => Boolean(detalhe) && Number.isInteger(detalhe.novoInicio);
 
 // O nome do status na tela: "Pousou" vira "Concluída" no Ground e no simulador (o valor guardado é o mesmo)

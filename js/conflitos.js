@@ -30,6 +30,9 @@ export const GRUPO_DO_CONFLITO = {
   'ground-ou-voo': 'pedido'
 };
 export const CODIGOS_DE_CONFLITO = Object.keys(GRUPO_DO_CONFLITO);
+// Os conflitos que valem também para o voo que já decolou (js/status.js, STATUS_JA_DECOLOU): os de dois voos no mesmo
+// lugar ao mesmo tempo. Os outros dizem que o voo não poderia mais ser escalado assim, e ele já saiu
+export const CONFLITOS_DO_VOO_QUE_DECOLOU = ['aviao-ocupado', 'sala-ocupada', 'instrutor-ocupado', 'aluno-ocupado'];
 
 // O limite da lei que o voo passaria, como aparece no conflito
 const LIMITE_DO_MOTIVO = {

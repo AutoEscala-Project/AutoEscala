@@ -21,8 +21,9 @@ import {
   escolherDataDoPedido, pedidosDoFormulario, lerPedidosDaAgenda, marcarInvalidos, focarNoPrimeiroInvalido, apagarErroDaAgenda, desarmarConfirmacaoDaAgenda,
   nomearRegistrar, botaoArmado, missaoEscolhida, rHorariosDoPedido, atualizarRecursoEHorario, esvaziarPedidoRegistrado, escolherNaAgenda, escolherMissaoNaAgenda, emLista,
   modeloDosPedidos, detalheDoPedido, aprovaveisNaBusca, marcarRecente, mudouADataDaLista, preencherComOPedido, avisarDasNovidades, porQueOVooDoPedidoFica, comoOVooFica,
-  lerAguardandoNasOutrasDatas
+  lerAguardandoNasOutrasDatas, pedidoJaDecolou
 } from '../views/agenda.js';
+import { MOTIVO_DO_PEDIDO_QUE_DECOLOU } from '../processamento.js';
 import { lerSolicitacoesDaData, vigiarSolicitacoesDaData } from '../solicitacoes-da-data.js';
 import { lerContagemDosDias } from '../views/trilho.js';
 import { registrarDesenho } from '../redesenho.js';
@@ -455,9 +456,17 @@ async function oVooDepois(pedido, data) {
   return voaNoDia(pedido.id) ? '' : ` ${pedido.aluno_nome} saiu da escala.`;
 }
 
+// O pedido cujo voo já decolou (B1) não é cancelado nem tem a aprovação retirada: o botão está desligado, e o clique que
+// chegasse mesmo assim (o detalhe desenhado antes do status) só diz por quê
+function voouJa(pedido) {
+  if (!pedidoJaDecolou(pedido)) return false;
+  showToast(MOTIVO_DO_PEDIDO_QUE_DECOLOU);
+  return true;
+}
+
 async function retirarAprovacao(b) {
   const pedido = pedidoDaLista(+b.dataset.id);
-  if (emEspera(b) || !aprovaPedidos() || !confirmado(b, 'Confirmar retirada')) return;
+  if (emEspera(b) || !aprovaPedidos() || voouJa(pedido) || !confirmado(b, 'Confirmar retirada')) return;
   await comBotaoOcupado(b, async () => {
     const data = DATA;
     try {
@@ -477,7 +486,7 @@ aoAcionar('retirar-aprovacao', retirarAprovacao);
 
 async function cancelarPedido(b) {
   const pedido = pedidoDaLista(+b.dataset.id);
-  if (emEspera(b) || !podeEditarAgenda() || !confirmado(b, 'Confirmar cancelamento')) return;
+  if (emEspera(b) || !podeEditarAgenda() || voouJa(pedido) || !confirmado(b, 'Confirmar cancelamento')) return;
   const por = quemAge() || (ApiClient.perfil ? '' : 'Operador');
   if (!por) {
     showToast('Informe seu nome em “Registrado por” (no formulário do pedido novo) para cancelar o pedido.');

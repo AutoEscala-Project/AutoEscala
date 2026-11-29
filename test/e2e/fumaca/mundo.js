@@ -387,9 +387,9 @@ export async function violacoes(page, fonte, { data = DIA, mapa = true } = {}) {
 }
 
 // O mapa contra a Lista: cada voo que não foi cancelado é uma barra na linha do recurso dele (Por recurso) e na do INVA dele
-// (Por instrutor), no mesmo horário; cada barra é um voo da Lista; e, em cada linha do mapa, nenhuma barra de voo sem
-// conflito cobre outra (lido do mapa, sem a Lista). aprovada: a data está aprovada (os atrasados entram na conferência das
-// barras juntas: na escala aprovada, ninguém vai para o horário que o atrasado deixou)
+// (Por instrutor), no mesmo horário (fora da escala aprovada, o atrasado no horário novo: C9); cada barra é um voo da Lista;
+// e, em cada linha do mapa, nenhuma barra de voo sem conflito cobre outra (lido do mapa, sem a Lista). aprovada: a data
+// está aprovada (o atrasado fica no horário da escala: ninguém vai para o horário que ele deixou)
 async function violacoesDoMapa(page, voos, { aprovada }) {
   const erros = [];
   const porRecurso = await lerMapa(page, 'eq');
@@ -404,7 +404,7 @@ async function violacoesDoMapa(page, voos, { aprovada }) {
   for (const v of voos.filter(x => !x.cancelado && x.fKey && !/volta de BH/.test(x.missao))) {
     const r = barraDe(porRecurso, l => l.chave === v.recurso || l.rotulo === v.recurso, v);
     if (!r) erros.push(`o mapa Por recurso não tem ${v.aluno} (${v.fKey}) na linha de ${v.recurso}`);
-    else if (r.a !== v.a || r.b !== v.b) erros.push(`o mapa Por recurso tem ${v.aluno} às ${r.inicio}–${r.fim}, e a Lista, às ${v.inicio}–${v.fim}`);
+    else if (aprovada ? r.a !== v.a || r.b !== v.b : r.a !== v.ea || r.b !== v.eb) erros.push(`o mapa Por recurso tem ${v.aluno} às ${r.inicio}–${r.fim}, e a Lista, às ${aprovada ? `${v.inicio}–${v.fim}` : `${v.ea}–${v.eb} (minutos)`}`);
     if (!barraDe(porInstrutor, l => l.rotulo === v.instrutor, v)) erros.push(`o mapa Por instrutor não tem ${v.aluno} (${v.fKey}) na linha de ${v.instrutor}`);
   }
   for (const [vista, linhas] of [['Por recurso', porRecurso], ['Por instrutor', porInstrutor]]) {
@@ -412,12 +412,7 @@ async function violacoesDoMapa(page, voos, { aprovada }) {
       for (const b of l.barras) {
         if (/^\d+_\d+_\d+$/.test(b.chave) && !porChave.has(b.chave) && !voltas.some(v => `${b.t1} ${b.t2}`.includes(v.aluno))) erros.push(`o mapa ${vista} tem um voo que a Lista não tem: ${b.t1} ${b.t2}`);
       }
-      // (fora da escala aprovada, a barra do voo atrasado fica no horário da escala, e o motor põe outro voo ali: o
-      // test.fixme de test/e2e/fumaca/atrasos.spec.js; ela fica de fora só aí)
-      const ativas = l.barras.filter(b => {
-        const v = porChave.get(b.chave) || {};
-        return b.status !== 'Cancelado' && !v.conflito && (aprovada || v.ea === v.a);
-      });
+      const ativas = l.barras.filter(b => b.status !== 'Cancelado' && !(porChave.get(b.chave) || {}).conflito);
       for (let i = 0; i < ativas.length; i++) {
         for (let j = i + 1; j < ativas.length; j++) {
           const [x, y] = [ativas[i], ativas[j]];

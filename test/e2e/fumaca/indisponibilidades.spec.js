@@ -4,7 +4,8 @@
 // um INVA que já voa no horário; e o INVA que sai às 14:00 (Editar faixas): só os voos dele das 14:00 em diante ficam em
 // conflito. A revisão de 50 horas para um avião: o voo que passaria dela fica em conflito, vai para outro avião, e
 // "Revisão feita" tira o resto. As invariantes depois de cada passo, uma entrada no Histórico por ação
-// O voo que já pousou e fica em conflito quando o avião ou o INVA deixa de estar disponível depois (B1) é um test.fixme
+// O voo que já decolou ou pousou é história (B1, Pedro, 29/11): o avião que vai para a manutenção ou o INVA que não vem
+// mais depois dele não o põe em conflito, e ele não tem Sugestões; os voos seguintes do avião, sim
 import { readFileSync } from 'node:fs';
 import {
   test, expect, irPara, atualizarAEscala, abrirEscala, aprovar, alternarDisponivel, alternarVem, editarFaixas, horasDoRecurso, revisaoFeita, textosDaEscala, exportar
@@ -83,9 +84,10 @@ test('(C2) um avião vai para a manutenção com a data aprovada e o dia andando
   await conferirInvariantes(page, fonte);
 });
 
-// B1: em js/conferencia.js, só o Cancelado deixa de ser conferido de novo; o Pousou e o Em Voo continuam conferidos contra
-// o "Disponível" do avião (a data toda) e o "Vem" do INVA, e js/reparo.js só tira o "Soltar" do voo em andamento
-test.fixme('(B1) o avião que vai para a manutenção depois do almoço (ou o INVA que não vem mais) põe em conflito os voos que já pousaram de manhã, e as Sugestões oferecem trocar o avião de um voo pousado', async ({ page }) => {
+// B1 (Pedro, 29/11): o voo Em Voo ou Pousou só fica em conflito com outro voo no mesmo lugar (js/conflitos.js,
+// CONFLITOS_DO_VOO_QUE_DECOLOU); o "Disponível" do avião e o "Vem" do INVA mudados depois não o põem em conflito, e ele não
+// tem Sugestões
+test('(B1) o avião que vai para a manutenção depois do pouso (ou o INVA que não vem mais) não põe em conflito o voo que já pousou, nem lhe dá Sugestões; os outros voos do avião ficam em conflito', async ({ page }) => {
   await abrirLocal(page, { estado: frotaCurta(), agenda: pedidosDaFrotaCurta() });
   const fonte = fonteLocal(page);
   await atualizarAEscala(page);
@@ -155,7 +157,7 @@ test('(C3) um INVA não vem mais com a data aprovada: "Trocar o instrutor" em ca
 
   // O INVA que sai às 14:00 (o dia andando: o primeiro voo dele já pousou); Editar faixas 06:30–14:00 deixa em conflito só
   // os voos dele que começam das 14:00 em diante. (O pousado começa antes das 14:00 e ficaria sem conflito de qualquer
-  // jeito: a faixa vale pelo início do voo. O voo pousado que deixa de ter o avião ou o INVA é o test.fixme B1, acima)
+  // jeito: a faixa vale pelo início do voo. O voo pousado que deixa de ter o avião ou o INVA é o B1, acima)
   const sai = [...new Set(trocados.map(v => v.instrutor))].find(n => n !== doente
     && trocados.some(v => v.instrutor === n && v.a < 14 * 60) && trocados.some(v => v.instrutor === n && v.a >= 14 * 60));
   expect(sai, 'um INVA com voos antes e depois das 14:00').toBeTruthy();

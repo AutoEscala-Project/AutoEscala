@@ -83,6 +83,45 @@ test.describe('Instrutor escolhido', () => {
     await expect(voo.locator('.ins-btn')).not.toHaveClass(/\bescolhido\b/);
   });
 
+  // B1 (Pedro, 29/11: "if a flight has gone out ... shouldnt be editable"): na Lista, o voo Em Voo ou Pousou mostra o
+  // instrutor só como texto e sem o "✕" (como o editor, só o status muda); o que chegasse mesmo assim (a lista desenhada
+  // antes do status, o clique pelo código) só diz por quê: o instrutor e o pedido ficam como estavam
+  for (const status of ['Em Voo', 'Pousou']) {
+    test(`na Escala, o voo ${status}: o instrutor é só texto, sem "✕", e a troca pelo código não muda nada`, async ({ page }) => {
+      await abrir(page, { estado: { ...dia(), fStatus: { '1001_0_1': status } } });
+      await abrirEscala(page);
+      const voo = linha(page, 'Aluno 1001');
+      await expect(voo.locator('.c-instr')).toHaveText('Instrutor 01');
+      await expect(voo.locator('[data-act="trocar-instrutor"]')).toHaveCount(0);
+      await expect(voo.locator('[data-act="rm-fly"]')).toHaveCount(0);
+      // O voo que ainda não saiu continua com os dois
+      await expect(linha(page, 'Aluno 1000').locator('[data-act="trocar-instrutor"]')).toHaveCount(1);
+      await expect(linha(page, 'Aluno 1000').locator('[data-act="rm-fly"]')).toHaveCount(1);
+
+      await page.evaluate(() => {
+        const b = document.createElement('button');
+        Object.assign(b.dataset, { act: 'trocar-instrutor', fkey: '1001_0_1', rotulo: 'Instrutor de Aluno 1001' });
+        document.querySelector('#out').append(b);
+        b.click();
+      });
+      await expect(page.locator('#out select[data-a="insVoo"]')).toHaveCount(0);
+      await expect(page.locator('#toast-box')).toContainText('O voo já decolou (Em Voo ou Pousou): só o status muda.');
+      await page.evaluate(() => {
+        const s = document.createElement('select');
+        s.innerHTML = '<option value="2">Instrutor 02</option>';
+        Object.assign(s.dataset, { a: 'insVoo', fkey: '1001_0_1', rotulo: 'Instrutor de Aluno 1001' });
+        document.querySelector('#out').append(s);
+        s.value = '2';
+        s.dispatchEvent(new Event('change', { bubbles: true }));
+        s.remove();
+      });
+      await expect(page.locator('#dlg-refazer')).toBeHidden();
+      await expect(voo.locator('.c-instr')).toHaveText('Instrutor 01');
+      // O pedido continua sem escolha (as restrições dele, no Processamento, só para ler: test/e2e/fumaca/reprogramacao)
+      expect(await page.evaluate(async () => { const { S } = await import('./js/state.js'); return S.stu.find(x => x.id === 1001).insId ?? null; })).toBeNull();
+    });
+  }
+
   test('na Escala, sair da lista sem escolher (Esc) volta ao nome, com o foco nele', async ({ page }) => {
     await abrir(page, { estado: dia() });
     await abrirEscala(page);

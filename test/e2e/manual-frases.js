@@ -95,7 +95,11 @@ const NOVAS = {
     // Acima do limite de voos locais do horário, todo voo local agendado pede a confirmação (não só o 7º)
     'mais de 6 voos locais no mesmo horário',
     // O voo com resultado não é desfeito, também com o progresso desligado
-    'o que já tem resultado nem o voo que mudou depois nas restrições'],
+    'o que já tem resultado nem o voo que mudou depois nas restrições',
+    // B1 (Pedro, 29/11): o voo que já decolou é história: sem conflito com o que muda depois, só o status no editor, o pedido
+    // dele sem cancelar nem retirar a aprovação
+    'é história', 'só muda o status (de Em Voo para Pousou, por exemplo)', 'não é cancelado, não tem a aprovação retirada e não muda',
+    'o instrutor do voo que já decolou é só o nome, sem a troca'],
   // G2: o Processamento (a lista com a situação, a lista de espera, "Atualizar a escala", as ações e a resposta delas)
   processamento: ['Em espera às 08:20 · 1º', 'também o local registrado na lista de espera', 'Atualizar a escala, no aviso do alto',
     'troca a missão do curso que o programa passou', 'Trazer de volta', 'Pôr de volta na escala', 'Recomeçar pelos pedidos: dois cliques',
@@ -132,7 +136,7 @@ const NOVAS = {
     // Os bugs da fumaça (D5): o mesmo pedido já na data, e a resposta do registro que se perde
     'já tem este mesmo pedido', 'A resposta do servidor não chegou, mas o pedido foi registrado', 'confira a lista de pedidos antes de registrar de novo'],
   // As perguntas frequentes. Os bugs da fumaça (B2): duas abas deste navegador na mesma data, no modo local
-  perguntas: ['Apareceu “Outra aba deste navegador alterou a escala”', 'edite numa aba só'],
+  perguntas: ['Apareceu “Outra aba deste navegador alterou a escala”', 'edite numa aba só', 'Apareceu “Algo deu errado no servidor: a alteração não foi salva”', 'a tela volta ao que está gravado'],
   // A busca sem acentos, quantos aparecem e o "Limpar filtros"; o "Vem" (a data aberta não é sempre hoje); o filtro das
   // habilitações, com várias marcas e a regra ("todas as marcadas"). C: INVAs como lista e detalhe, as faixas ("Pode
   // decolar de … até …"), as pausas ("+ Pausa", "Almoço"), os três turnos, meio dia digitado, a tira, a regra de antes do C

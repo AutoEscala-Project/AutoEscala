@@ -3,11 +3,12 @@
 // resto da escala é refeito; um atraso (Atrasado, com a nova decolagem) e o andamento do dia (Em Voo, Pousou). Depois de
 // aprovar a data, o editor muda só aquele voo. As invariantes depois de cada passo
 import {
-  test, expect, irPara, atualizarAEscala, editarPelaLista, refazer, aprovar, perguntaDoRefazer, confirmarAgendamento, abrirHistorico, entradasDoHistorico, campoDaAgenda,
-  escolherPedido, confirmar
+  test, expect, irPara, atualizarAEscala, editarPelaLista, refazer, aprovar, perguntaDoRefazer, confirmarAgendamento, abrirHistorico, entradasDoHistorico,
+  escolherPedido
 } from '../fixtures.js';
 import { avisosDoApp, lerVoos, linhaDoVoo, mudarStatus, detalheDoStatus, campoDoEditor, salvarNoEditor, abrirAgendamento, previaDoAgendamento, fecharHistorico } from '../telas/operacao.js';
-import { MODOS, mundo, pedidosDoDia, abrirOperador, idDoPedido, comHistorico, soNoPedido, conferirInvariantes, conferirPinosDaAprovacao } from './mundo.js';
+import { MODOS, mundo, pedidosDoDia, abrirOperador, idDoPedido, comHistorico, conferirInvariantes, conferirPinosDaAprovacao } from './mundo.js';
+import { abrirRestricoes, gavetaDasRestricoes } from '../telas/restricoes.js';
 
 // O dia mais longo dos testes de fumaça (uns 40–50 s aqui; o CI é até 1,4 vez mais lento): 90 s, como a carga
 test.describe.configure({ timeout: 90_000 });
@@ -124,13 +125,30 @@ for (const modo of MODOS) {
       await expect(entradasDoHistorico(o, 'Voo editado: Aluno 1006')).toHaveCount(1);
       await fecharHistorico(o);
 
-      // O pedido do voo que já pousou, cancelado depois: o pedido sai, e o voo fica na escala, pousado
+      // B1 (Pedro, 29/11): o voo que já pousou é história. No editor, só o status muda (o horário, o avião e o INVA
+      // travados, com o motivo); o pedido dele não é cancelado nem tem a aprovação retirada (os botões desligados, com o
+      // motivo), e nada é gravado
+      await editarPelaLista(o, '1005_0_1');
+      for (const campo of ['horario', 'recurso', 'instrutor', 'missao']) await expect(campoDoEditor(o, campo), campo).toBeDisabled();
+      await expect(campoDoEditor(o, 'status')).toBeEnabled();
+      await expect(o.locator('#voo-trava-tudo')).toContainText('O voo já decolou (Em Voo ou Pousou): só o status muda aqui.');
+      await o.keyboard.press('Escape');
+      const historico = await fonte.historico();
       await irPara(o, 'age');
-      if (await campoDaAgenda(o, 'por').isVisible()) await campoDaAgenda(o, 'por').fill('Coordenação');
-      await escolherPedido(o, await idDoPedido(op, 1005));
-      // (a escala não muda: só o pedido é gravado, com quem cancelou)
-      await soNoPedido(fonte, () => confirmar(o, '#det-age-cancelar'), 'cancelar_solicitacao');
-      await expect(avisosDoApp(o)).toContainText('Pedido cancelado. O voo fica na escala: em voo ou pousado.');
+      const id1005 = await idDoPedido(op, 1005);
+      await escolherPedido(o, id1005);
+      for (const botao of ['cancelar', 'retirar']) await expect(o.locator(`#det-age-${botao}`), botao).toBeDisabled();
+      await expect(o.locator('#det-age .det-rodape')).toContainText('O voo deste pedido já decolou (Em Voo ou Pousou): o pedido não é cancelado nem muda.');
+      await o.locator('#det-age-cancelar').click({ force: true });
+      await o.locator('#det-age-cancelar').click({ force: true });
+      expect(await fonte.historico()).toBe(historico);
+      expect((await op.pedidos()).find(p => p.id === id1005).cancelada_em ?? null, 'o pedido não foi cancelado').toBeNull();
+      // No Processamento, as Restrições do pedido só para ler, com o motivo
+      await irPara(o, 'proc');
+      const restricoes = await abrirRestricoes(o, 1005);
+      await expect(restricoes.locator('select, input')).toHaveCount(0);
+      await expect(gavetaDasRestricoes(o)).toContainText('O voo deste pedido já decolou (Em Voo ou Pousou): o pedido não é cancelado nem muda.');
+      await o.keyboard.press('Escape');
       const pousado = await vooDe(o, 'Aluno 1005');
       expect([pousado.status, pousado.inicio]).toEqual(['Pousou', antes.find(v => v.aluno === 'Aluno 1005').inicio]);
       await conferirInvariantes(o, fonte);

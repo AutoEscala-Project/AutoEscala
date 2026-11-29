@@ -14,11 +14,11 @@ import { categoriaDoTipo } from './categorias.js';
 import { fechamentosDoEstado, fechamentoDoMinuto } from './fechamentos.js';
 import { HORARIOS_INICIAIS, horariosDaMissao, horariosDoTipo, periodoDoMinuto, minutoDaPreferencia, fimDasMissoesDoDia, INICIOS_DOS_TEMPOS, HORARIO_DO_SOLO } from './horarios.js';
 import { ajustarFilas, categoriaDoRodizio } from './rodizio.js';
-import { avisosDeAtraso, intervaloEfetivo, STATUS_EM_ANDAMENTO } from './status.js';
+import { avisosDeAtraso, intervaloEfetivo, STATUS_EM_ANDAMENTO, STATUS_JA_DECOLOU } from './status.js';
 import { livre, cabeNoSaldo, saldoAteARevisao, problemasDoInstrutor } from './viabilidade.js';
 import { avisosDoAlmoco } from './almoco.js';
 import { combustivelDoVoo } from './combustivel.js';
-import { TEXTO_DO_PROBLEMA } from './conflitos.js';
+import { TEXTO_DO_PROBLEMA, CONFLITOS_DO_VOO_QUE_DECOLOU } from './conflitos.js';
 import { podeFazer } from './habilitacoes.js';
 import { normalizarHangar, posicaoNoHangar } from './hangar.js';
 import { normalizarLimites } from './limites.js';
@@ -206,9 +206,19 @@ function linhaDoFixo(state, ctx, item, pino, fKey = chaveDoVoo(item.stuId, item.
   let comAviso = false;
   // A turma ocupa a sala e o instrutor pelo primeiro aluno dela que não foi cancelado
   const daMesmaTurma = ground && ctx.out.some(o => o.classKey === classKey && o.stuId !== stuId && o.status !== 'Cancelado');
-  // Conferido de novo com as regras do motor: cada conflito com o texto e o código
+  // Conferido de novo com as regras do motor: cada conflito com o texto e o código. O voo que já decolou só fica em
+  // conflito com outro voo no mesmo lugar (CONFLITOS_DO_VOO_QUE_DECOLOU)
   const conflito = [], conflitoCodigos = [];
-  const marcar = (codigo, texto) => { conflito.push(texto); conflitoCodigos.push(codigo); };
+  const decolou = STATUS_JA_DECOLOU.includes(status);
+  // O que a regra acha, também no voo que já decolou (o conflito dele só mostra o de dois voos no mesmo lugar): a turma de
+  // Ground com algum problema não fica aberta para um aluno novo (o INVA que não vem mais, por exemplo), como antes do B1
+  let comProblema = false;
+  const marcar = (codigo, texto) => {
+    comProblema = true;
+    if (decolou && !CONFLITOS_DO_VOO_QUE_DECOLOU.includes(codigo)) return;
+    conflito.push(texto);
+    conflitoCodigos.push(codigo);
+  };
   // Pedido que passou de voo para Ground (ou o contrário): o pino é de outro tipo de recurso
   const mudouDeTipo = ground !== (r === GROUND_REG);
   if (status !== 'Cancelado') {
@@ -303,9 +313,10 @@ function linhaDoFixo(state, ctx, item, pino, fKey = chaveDoVoo(item.stuId, item.
     }
     if (ground) {
       // A turma fixa fica aberta: um aluno novo do mesmo Ground pode entrar nela, se ela não está em conflito (sem o
-      // instrutor, por exemplo)
+      // instrutor, por exemplo). No voo que já decolou (B1), vale o problema que a regra acha, mesmo o que o conflito dele
+      // não mostra: o motor não põe o aluno novo com o INVA que não vem mais
       const turmas = (openGroundClasses[d.mis] = openGroundClasses[d.mis] || []);
-      if (x && !daMesmaTurma && !conflito.length && !turmas.some(c => c.classKey === classKey)) turmas.push({ classKey, mis: d.mis, w: INICIOS_DOS_TEMPOS.indexOf(a), a, b, x, count: 0 });
+      if (x && !daMesmaTurma && !comProblema && !turmas.some(c => c.classKey === classKey)) turmas.push({ classKey, mis: d.mis, w: INICIOS_DOS_TEMPOS.indexOf(a), a, b, x, count: 0 });
       const turma = turmas.find(c => c.classKey === classKey);
       if (turma) turma.count++;
       const gRec = (stuGroundStatus[stuId] || []).find(g => g.mis === d.mis && g.allocatedEnd === null);
@@ -350,9 +361,11 @@ export function contextoDaEscalaMontada(state, out, opcoes = {}) {
   return ctx;
 }
 
-// Os voos fixos do dia, na ordem do motor: a volta do noturno de ontem; depois os fixos (pelo status, pela escala
-// aprovada e pelo instrutor escolhido na Escala) e, por último, os agendados na Escala, cada grupo na ordem dos pedidos:
-// o que o agendado gasta é conferido contra os outros fixos, e o conflito fica nele, nunca no voo que já estava fixo.
+// Os voos fixos do dia, na ordem do motor: a volta do noturno de ontem; os que já decolaram (Em Voo, Pousou: são história,
+// ficam com o lugar deles, e o conflito de dois voos no mesmo lugar cai no outro, que ainda não saiu e tem as Sugestões);
+// depois os outros fixos (pelo status, pela escala aprovada e pelo instrutor escolhido na Escala) e, por último, os
+// agendados na Escala, cada grupo na ordem dos pedidos: o que o agendado gasta é conferido contra os outros fixos, e o
+// conflito fica nele, nunca no voo que já estava fixo.
 // pinos: o pino de cada chave (os voos fixos do estado, ou mais: conferirEscala). Põe as linhas em out e os alertas em al
 // (os conflitos, na ordem; os avisos dos agendados, depois de todos)
 export function conferirFixos(state, ctx, act, out, al, pinos = ctx.fixos) {
@@ -360,18 +373,37 @@ export function conferirFixos(state, ctx, act, out, al, pinos = ctx.fixos) {
   voltasDoNoturno(state, ctx, out);
   const comPino = act.filter(item => Object.hasOwn(pinos, chaveDoVoo(item.stuId, item.mid)));
   const agendado = item => Boolean(pinos[chaveDoVoo(item.stuId, item.mid)].agendado);
+  const decolou = item => STATUS_JA_DECOLOU.includes(statusDoVoo({ fKey: chaveDoVoo(item.stuId, item.mid) }, state.fStatus));
   // O agendado pode estar fora de regras que o motor segue sozinho e não confere nos fixos (o operador confirmou ao
   // agendar): cada uma vira um aviso, com a chave do voo, depois dos fixos. Não avisam o voo cancelado, o em andamento
   // (ele já saiu) e o que mudou de tipo (o conflito dele já diz)
   const avisosDosAgendados = [];
   const agendadosComAviso = new Set();
-  for (const item of [...comPino.filter(i => !agendado(i)), ...comPino.filter(agendado)]) {
+  // A ordem de sempre (os fixos, depois os agendados) é a das linhas, dos alertas e das turmas abertas; a conferência
+  // começa pelos que já decolaram, nessa mesma ordem
+  const naOrdem = [...comPino.filter(i => !agendado(i)), ...comPino.filter(agendado)];
+  const naFila = [...naOrdem.filter(decolou), ...naOrdem.filter(i => !decolou(i))];
+  const inicio = out.length;
+  const turmasAntes = Object.fromEntries(Object.entries(ctx.openGroundClasses).map(([mis, turmas]) => [mis, turmas.length]));
+  const conferidos = new Map();
+  for (const item of naFila) {
     const fKey = chaveDoVoo(item.stuId, item.mid);
-    const { linha, alerta, avisos, comAviso } = linhaDoFixo(state, ctx, item, pinos[fKey], fKey);
-    if (comAviso) agendadosComAviso.add(fKey);
+    const conferido = linhaDoFixo(state, ctx, item, pinos[fKey], fKey);
+    if (conferido.comAviso) agendadosComAviso.add(fKey);
+    out.push(conferido.linha);
+    conferidos.set(item, conferido);
+  }
+  out.splice(inicio, naOrdem.length, ...naOrdem.map(item => conferidos.get(item).linha));
+  for (const item of naOrdem) {
+    const { alerta, avisos } = conferidos.get(item);
     avisosDosAgendados.push(...avisos);
-    out.push(linha);
     if (alerta) al.push(alerta);
+  }
+  // As turmas abertas aqui, na ordem das linhas (o motor põe o aluno novo na primeira que serve)
+  const ordemDaTurma = classKey => out.findIndex(o => o.classKey === classKey);
+  for (const [mis, turmas] of Object.entries(ctx.openGroundClasses)) {
+    const novas = turmas.splice(turmasAntes[mis] || 0).sort((p, q) => ordemDaTurma(p.classKey) - ordemDaTurma(q.classKey));
+    turmas.push(...novas);
   }
 
   ctx.ocupacoesDeAtraso.forEach(ocupar => ocupar());

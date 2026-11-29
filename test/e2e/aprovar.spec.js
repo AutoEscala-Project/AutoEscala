@@ -2,7 +2,7 @@
 // (as contagens ao lado do botão, o texto armado fixo), as exportações com o registro de cada uma e "Copiar o link". Quem
 // só consulta lê e baixa, sem registrar. Aprovar, reabrir e "Fixar os N voos novos" em detalhe: aprovacao.spec.js
 import { test, expect, abrir, irPara, entrar, prepararContexto, AMANHA, REGIOES, alternarVem, alvosPequenos, aprovar, abrirRestricoesDaData, instrutorAutomatico, refazer, soltarVoo, botaoAprovar, botaoReabrir, botaoDaTela, botaoDoLink, botaoExportar, botaoFixarNovos, contagemDasPendencias, dataAberta, diaSeguinte, estadoDaAprovacao, exportar, larguraDaPagina, mudarData, pendencias, reabrir, registroDaExportacao, semNome, situacaoDasExportacoes, tabelaDaPlanilha } from './fixtures.js';
-import { textoDoConflito } from './telas/operacao.js';
+import { textoDoConflito, ALGO_DEU_ERRADO } from './telas/operacao.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 import { estadoSintetico } from '../helpers/estado.js';
 import { comExemplo } from '../helpers/exemplo.js';
@@ -284,19 +284,32 @@ test.describe('Aprovar, as guardas', () => {
   });
 });
 
-// A gravação recusada pelo servidor: a faixa do alto diz que não foi salva, e nenhum aviso diz o contrário. Se a tela deve
-// voltar ao que está gravado é uma pergunta para o Pedro (o test.fixme do C13, test/e2e/fumaca/falhas.spec.js). Também o
-// "Soltar" e o "Automático" das restrições do operador, na Escala (o Automático na escala não aprovada, que pergunta antes,
-// e na aprovada, sem o motor)
-test.describe('A gravação recusada não diz que deu certo', () => {
+// A gravação recusada pelo servidor (C13, Pedro, 29/11: "show an error saying something is wrong with the server and to try
+// again later"): a faixa do alto diz, em português simples, que algo deu errado no servidor e para tentar de novo mais
+// tarde; nenhum aviso diz o contrário; e a tela volta ao que está gravado (a data é lida de novo: sem "Reabrir a escala" nem
+// os pinos da aprovação recusada). Também o "Soltar" e o "Automático" das restrições do operador, na Escala (o Automático
+// na escala não aprovada, que pergunta antes, e na aprovada, sem o motor). O 409 (outra pessoa gravou antes) é o conflito de
+// sempre, com a tela só para consulta (aprovacao.spec.js)
+test.describe('A gravação recusada não diz que deu certo, e a tela volta ao que está gravado', () => {
   const SUCESSO = {
     aprovar: 'Escala aprovada: os voos ficam fixos.', reabrir: 'Escala reaberta.', fixar: 'Voo novo fixado',
     soltar: 'Voo solto: o app escalou de novo.', automatico: 'O app volta a escolher o instrutor deste voo.', 'automatico na aprovada': 'A escolha do instrutor saiu do pedido'
   };
   const APROVADA = { em: '2026-11-10T14:00:00.000Z', por: 'Operador de Teste' };
   const acoes = ['aprovar', 'reabrir', 'fixar', 'soltar', 'automatico', 'automatico na aprovada'];
-  for (const [acao, recusa] of acoes.flatMap(a => [[a, false], [a, true]])) {
-    test(`${acao}, ${recusa ? 'recusada: só a faixa do alto' : 'gravada: o aviso de sempre (o controle)'}`, async ({ browser }) => {
+  // A recusa: o status da resposta (400, o dado recusado; 403, sem permissão; 413, grande demais); false, a gravação que dá certo
+  const recusas = acao => (acao === 'aprovar' ? [false, 400, 403, 413] : [false, 400]);
+  // A tela como está gravada, depois da recusa: o botão da ação de volta
+  const deVolta = {
+    aprovar: async page => { await expect(botaoAprovar(page)).toBeVisible(); await expect(botaoReabrir(page)).toBeHidden(); },
+    reabrir: async page => { await expect(botaoReabrir(page)).toBeVisible(); await expect(botaoAprovar(page)).toBeHidden(); },
+    fixar: page => expect(botaoFixarNovos(page)).toBeVisible(),
+    soltar: page => expect(soltarVoo(page, '1000_0_1')).toBeVisible(),
+    automatico: page => expect(instrutorAutomatico(page, '1001_0_1')).toBeVisible(),
+    'automatico na aprovada': page => expect(instrutorAutomatico(page, '1001_0_1')).toBeVisible()
+  };
+  for (const [acao, recusa] of acoes.flatMap(a => recusas(a).map(r => [a, r]))) {
+    test(`${acao}, ${recusa ? `recusada (${recusa}): a faixa do alto, e a tela volta ao que está gravado` : 'gravada: o aviso de sempre (o controle)'}`, async ({ browser }) => {
       const contexto = await browser.newContext({ baseURL: test.info().project.use.baseURL, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
       await prepararContexto(contexto);
       const estado = limpo();
@@ -313,7 +326,8 @@ test.describe('A gravação recusada não diz que deu certo', () => {
       const avisos = [];
       await page.exposeFunction('__aviso', t => avisos.push(t));
       await page.evaluate(() => new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => window.__aviso(n.textContent)))).observe(document.querySelector('#toast-box'), { childList: true, subtree: true }));
-      if (recusa) servidor.falharGravacoes(1, 400);
+      if (recusa) servidor.falharGravacoes(1, recusa);
+      const gravado = JSON.stringify(servidor.dias.get(AMANHA));
       const antes = servidor.gravacoes.length;
       if (acao === 'fixar') await botaoFixarNovos(page).click();
       else if (acao === 'soltar') { await soltarVoo(page, '1000_0_1').click(); await refazer(page); }
@@ -321,9 +335,12 @@ test.describe('A gravação recusada não diz que deu certo', () => {
       else if (acao === 'automatico na aprovada') await instrutorAutomatico(page, '1001_0_1').click();
       else await (acao === 'aprovar' ? aprovar : reabrir)(page, { voltar: false });
       if (recusa) {
-        await expect(textoDoConflito(page)).toContainText('não foi salva');
+        await expect(textoDoConflito(page)).toHaveText(ALGO_DEU_ERRADO);
+        await deVolta[acao](page);
         await page.waitForTimeout(400);
         expect(avisos.filter(t => t.includes(SUCESSO[acao]))).toEqual([]);
+        expect(JSON.stringify(servidor.dias.get(AMANHA)), 'nada gravado').toBe(gravado);
+        await expect(textoDoConflito(page), 'a faixa continua depois de a data ser lida de novo').toHaveText(ALGO_DEU_ERRADO);
       } else {
         await expect.poll(() => servidor.gravacoes.length).toBeGreaterThan(antes);
         await expect.poll(() => avisos.filter(t => t.includes(SUCESSO[acao])).length).toBeGreaterThan(0);

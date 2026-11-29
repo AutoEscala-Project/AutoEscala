@@ -38,7 +38,9 @@ test.describe('Escala por data', () => {
     expect(await lerEscala(page)).toEqual(escalaDia12);
   });
 
-  test('sem espaço neste navegador: o aviso diz que a alteração não foi salva', async ({ page }) => {
+  // C13: a gravação recusada pelo armazenamento deste navegador não fica na tela: a data é lida de novo (o PR-BTB volta a
+  // estar disponível), e o aviso diz que a alteração não foi salva
+  test('sem espaço neste navegador: o aviso diz que a alteração não foi salva, e a tela volta ao que está gravado', async ({ page }) => {
     await abrirSintetico(page);
     await page.evaluate(() => {
       const gravar = Storage.prototype.setItem;
@@ -48,11 +50,12 @@ test.describe('Escala por data', () => {
       };
     });
     await irPara(page, 'rec');
-    await alternarDisponivel(page, 'PR-BTB', false);
+    // (um clique só: a tela volta ao que está gravado, e a caixa, a marcada)
+    await expect(caixaDisponivel(page, 'PR-BTB')).toBeChecked();
+    await caixaDisponivel(page, 'PR-BTB').click();
     await expect(page.locator('#aviso-sync-texto')).toHaveText(
-      'Não foi possível salvar neste navegador (o espaço de armazenamento pode ter acabado): a última alteração não foi salva. Exporte o CSV para não perder a escala.');
-    await abrirHistorico(page);
-    await expect(page.locator('#audit-log-list .audit-item').filter({ hasText: 'PR-BTB' }).locator('.audit-estado')).toHaveText('não gravada');
+      'Algo deu errado ao salvar neste navegador (o espaço de armazenamento pode ter acabado): a alteração não foi salva. Tente de novo mais tarde.');
+    await expect(caixaDisponivel(page, 'PR-BTB')).toBeChecked();
   });
 
   test('o histórico é separado por data', async ({ page }) => {

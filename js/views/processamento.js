@@ -3,7 +3,7 @@
 // "Atualizar a escala"), a contagem do alto (#proc-cnt) e o que a linha de um pedido diz em Pedidos (a mesma situação: "em
 // espera às 08:20 · 1º", N14). Os modelos do componente de lista e detalhe (js/views/mestre-detalhe.js), sem eventos: eles
 // ficam em js/eventos/processamento.js
-import { quadroDoProcessamento } from '../processamento.js';
+import { quadroDoProcessamento, vooDoPedidoDecolou, MOTIVO_DO_PEDIDO_QUE_DECOLOU } from '../processamento.js';
 import { ambienteDaData } from '../conciliacao.js';
 import { minutosExatos } from '../rules.js';
 import { minutoDaPreferencia } from '../horarios.js';
@@ -191,12 +191,14 @@ export function detalheDoProcessamento(chave) {
     ...(l.motivo && l.motivo.onde && !l.motivo.onde.restricoes && l.motivo.onde.tela !== 'esc' ? [`<a class="btn quiet" href="#/${esc(l.motivo.onde.tela)}" data-proc-ir="${esc(l.motivo.onde.tela)}">${esc(l.motivo.onde.rotulo.split(':')[0])}</a>`] : [])
   ].join(' ');
   const ids = r ? `data-id="${l.stuId}" data-mid="${l.mid}"` : '';
+  // O voo que já decolou (B1): "Tirar da escala" fica, desligado, com o motivo (as Restrições abrem só para ler)
+  const desligado = r && vooDoPedidoDecolou(S, l.stuId, l.mid) ? { desligado: MOTIVO_DO_PEDIDO_QUE_DECOLOU } : {};
   const rodape = [
     ...(r ? [{ id: 'restricoes', texto: 'Restrições', rotulo: `Restrições do voo de ${l.nome}`, atributos: `data-act="restricoes" ${ids}` }] : []),
     ...(l.situacao === 'fora-pelo-operador' ? [{ id: 'por-de-volta', texto: 'Pôr de volta na escala', rotulo: `Pôr de volta na escala: ${l.nome}`, atributos: `data-act="por-de-volta" ${ids}`, soEdicao: true }] : []),
     ...(l.situacao === 'dispensado' ? [{ id: 'trazer', texto: 'Trazer de volta', rotulo: `Trazer de volta o pedido de ${l.nome}`, atributos: `data-act="trazer-pedido" data-pedido="${p.id}"`, soEdicao: true }] : []),
     ...(['sem-aprovacao', 'aguardando'].includes(l.situacao) && p && aprovaPedidos() ? [{ id: 'aprovar', texto: 'Aprovar pedido', rotulo: `Aprovar o pedido de ${l.nome}`, atributos: `data-act="aprovar-pedido" data-id="${p.id}"`, soEdicao: true }] : []),
-    ...(l.situacao === 'sem-aprovacao' ? [{ id: 'tirar', texto: 'Tirar da escala', rotulo: `Tirar da escala: ${l.nome}`, atributos: `data-act="rm-fly" ${ids}`, soEdicao: true }] : [])
+    ...(l.situacao === 'sem-aprovacao' ? [{ id: 'tirar', texto: 'Tirar da escala', rotulo: `Tirar da escala: ${l.nome}`, atributos: `data-act="rm-fly" ${ids}`, soEdicao: true, ...desligado }] : [])
   ];
   return {
     id: l.chave,

@@ -15,6 +15,8 @@ import { restricoesDoOperador } from '../restricoes-da-data.js';
 import { podeVer } from '../telas.js';
 import { ApiClient } from '../storage.js';
 import { mostrarFechamentos } from './fechamentos.js';
+import { vooJaDecolou } from '../edicao-do-voo.js';
+import { MOTIVO_DO_PEDIDO_QUE_DECOLOU } from '../processamento.js';
 
 export const restricoesDaTela = () => restricoesDoOperador(estadoDaEscala(), RES, { prioridade: ligada('prioridade') });
 
@@ -40,11 +42,17 @@ const quem = x => (x.turma ? `a turma de ${x.mis}` : x.nome);
 const idDoTravado = x => `soltar-travado-${x.fKey}`;
 const soltar = x => !isGestor() && botao('soltar-voo', x, 'Soltar', `Soltar ${quem(x)}`, ` data-fkey="${esc(x.fKey)}"${x.solta ? '' : ` disabled aria-describedby="${esc(idDoTravado(x))}"`}`);
 const travado = x => (x.travado && !isGestor() ? ` <small class="restricao-travada edit-only" id="${esc(idDoTravado(x))}">${esc(x.travado.replace(/^./, c => c.toUpperCase()))}.</small>` : '');
+// "Automático" no pedido cujo voo já decolou (B1: Em Voo, Pousou; na turma, um aluno dela) fica desligado e diz por quê,
+// como o "Soltar" travado
+export const vooDoEscolhidoDecolou = x => vooJaDecolou(RES && RES.out, ((RES && RES.out) || []).find(o => o.fKey === x.fKey && !o.trecho), S.fStatus);
+const idDoDecolou = x => `automatico-decolou-${x.fKey}`;
+const automatico = x => !isGestor() && botao('instrutor-automatico', x, 'Automático', `Instrutor automático para ${x.nome}`, vooDoEscolhidoDecolou(x) ? ` disabled aria-describedby="${esc(idDoDecolou(x))}"` : '');
+const decolou = x => (vooDoEscolhidoDecolou(x) && !isGestor() ? ` <small class="restricao-travada edit-only" id="${esc(idDoDecolou(x))}">${esc(MOTIVO_DO_PEDIDO_QUE_DECOLOU)}</small>` : '');
 const TIPOS = [
   ['agendados', 'agendado', 'Voos agendados', x => [x.turma ? `Turma de ${x.mis}` : x.nome, x.turma ? '' : x.mis, hm(x.a), nomeDoRecurso(x.r), x.ins || 'fora da escala', x.conflito ? 'em conflito' : ''],
     x => [soltar(x), abrir(x)], travado],
   ['escolhidos', 'escolhido', 'Instrutor escolhido', x => [...doVoo(x), x.ins || 'saiu do cadastro'],
-    x => [!isGestor() && botao('instrutor-automatico', x, 'Automático', `Instrutor automático para ${x.nome}`), abrir(x)]],
+    x => [automatico(x), abrir(x)], decolou],
   ['prioridades', 'prioridade', 'Prioridade', x => [...doVoo(x), `prioridade ${x.naTela}`], x => [abrir(x)]],
   ['tirados', 'tirado', 'Tirados da escala', doVoo, x => [abrir(x)]]
 ];
