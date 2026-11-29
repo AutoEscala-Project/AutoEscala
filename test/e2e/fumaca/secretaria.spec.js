@@ -27,7 +27,7 @@ async function secretariaCancela(s, fonte, id) {
   await irPara(s, 'age');
   if (await campoDaAgenda(s, 'por').isVisible()) await campoDaAgenda(s, 'por').fill('Maria');
   await escolherPedido(s, id);
-  await soNoPedido(fonte, () => confirmar(s, '#det-age-cancelar'), 'cancelar_solicitacao');
+  await soNoPedido(fonte, () => confirmar(s, '#det-age-cancelar'), 'cancelar_solicitacao', { paginas: [s] });
 }
 // A página do Operador, um minuto depois (a vigia): o aviso do cancelamento
 async function umMinutoDepois(o, texto) {
@@ -131,7 +131,7 @@ test('(C6) depois do prazo, o formulário da Secretaria não oferece a data; a E
   await expect(linhaDaLista(o, excecao.id)).toContainText('Exceção da Coordenação');
   // Na data aprovada, ele entra em volta dos voos fixos: nenhum muda, e os pinos são os mesmos
   await irPara(o, 'proc');
-  await expect(situacaoNoProcessamento(o, 'Aluno 1030')).toHaveText(/^(Na escala|Em espera|Não coube na escala: )/);
+  await expect(situacaoNoProcessamento(o, 'Aluno 1030')).toHaveText(/^Na escala 11:30/);
   const depois = await lerVoos(o);
   for (const v of aprovada) expect(foto(depois.find(x => x.fKey === v.fKey)), `${v.aluno} não muda`).toBe(foto(v));
   expect((await fonte.dia()).fixos).toEqual(fixos);
@@ -167,7 +167,8 @@ test('(C7) mudar o pedido de data: cancelado na quarta (o voo sai, a lista de es
   const quarta = await lerVoos(o);
   const naQuinta = await contagemDoDia(o, QUINTA).count() ? Number(await contagemDoDia(o, QUINTA).textContent()) : 0;
   await irPara(o, 'age');
-  await registrarDeNovo(o, id, QUINTA);
+  // (a quinta ainda não tem escala gravada: só o pedido é gravado, sem o dia e sem o Histórico)
+  await soNoPedido(fonte, () => registrarDeNovo(o, id, QUINTA), 'registrar_solicitacao', { paginas: [o] });
   await expect(avisosDoApp(o)).toContainText('Pedido registrado e aprovado para qui 12/11');
   expect(ativos().map(p => [p.data, p.horario, Boolean(p.aprovada_em)])).toEqual([[QUINTA, '08:20', true]]);
   await expect(contagemDoDia(o, QUINTA)).toHaveText(String(naQuinta + 1));

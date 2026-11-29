@@ -41,7 +41,7 @@ async function resolverCom(page, fonte, voos, texto) {
     await comHistorico(fonte, () => aplicarSugestao(page, texto), { entradas: 1 });
     const depois = (await lerVoos(page)).find(x => x.fKey === v.fKey);
     expect([depois.conflito, depois.fixo, depois.inicio], `${v.aluno} resolvido no mesmo horário: ${opcao}`).toEqual([false, true, v.inicio]);
-    await conferirInvariantes(page, fonte, { mapa: false, pedidos: false });
+    await conferirInvariantes(page, fonte, { pedidos: false });
   }
   return lerVoos(page);
 }
@@ -108,7 +108,7 @@ test.fixme('(B1) o avião que vai para a manutenção depois do almoço (ou o IN
   expect((await lerVoos(page)).find(v => v.fKey === primeiro.fKey).conflito).toBe(false);
 });
 
-test('(C3) um INVA não vem mais com a data aprovada: "Trocar o instrutor" em cada voo dele, sem repetir um INVA que já voa no horário; o INVA que sai às 14:00 só deixa em conflito os voos das 14:00 em diante, não o que já pousou', async ({ browser }) => {
+test('(C3) um INVA não vem mais com a data aprovada: "Trocar o instrutor" em cada voo dele, sem repetir um INVA que já voa no horário; o INVA que sai às 14:00 só deixa em conflito os voos dele que começam das 14:00 em diante', async ({ browser }) => {
   // Dez INVAs vêm (os quatro de nível A09, que voam tudo, entre eles); 24 pedidos: alguém voa três vezes
   const vem = [1, 2, 3, 4, 5, 6, 9, 18, 27, 36];
   const servidor = servidorDoMundo({ estado: mundo({ extra: e => { e.ins.forEach(x => { x.on = vem.includes(x.id); }); } }), solicitacoes: pedidosDoDia(24) });
@@ -130,7 +130,7 @@ test('(C3) um INVA não vem mais com a data aprovada: "Trocar o instrutor" em ca
   const emConflito = (await lerVoos(o)).filter(v => v.conflito);
   expect(emConflito.map(v => v.fKey).sort()).toEqual(aprovada.filter(v => v.instrutor === doente).map(v => v.fKey).sort());
   for (const v of emConflito) await expect(textosDaEscala(o, 'conflitos').filter({ hasText: v.aluno })).toContainText(['o instrutor não está disponível']);
-  await conferirInvariantes(o, fonte, { mapa: false });
+  await conferirInvariantes(o, fonte);
 
   // Cada um com outro INVA: nenhuma sugestão traz um INVA que já voa naquele horário (os que já receberam um voo dele também)
   for (const v of emConflito) {
@@ -153,8 +153,9 @@ test('(C3) um INVA não vem mais com a data aprovada: "Trocar o instrutor" em ca
   for (const v of aprovada.filter(x => x.instrutor !== doente)) expect(foto(trocados.find(x => x.fKey === v.fKey)), v.aluno).toBe(foto(v));
   await conferirInvariantes(o, fonte);
 
-  // O INVA que sai às 14:00: o primeiro voo dele já pousou; Editar faixas 06:30–14:00 deixa em conflito só os voos dele
-  // que começam das 14:00 em diante
+  // O INVA que sai às 14:00 (o dia andando: o primeiro voo dele já pousou); Editar faixas 06:30–14:00 deixa em conflito só
+  // os voos dele que começam das 14:00 em diante. (O pousado começa antes das 14:00 e ficaria sem conflito de qualquer
+  // jeito: a faixa vale pelo início do voo. O voo pousado que deixa de ter o avião ou o INVA é o test.fixme B1, acima)
   const sai = [...new Set(trocados.map(v => v.instrutor))].find(n => n !== doente
     && trocados.some(v => v.instrutor === n && v.a < 14 * 60) && trocados.some(v => v.instrutor === n && v.a >= 14 * 60));
   expect(sai, 'um INVA com voos antes e depois das 14:00').toBeTruthy();
@@ -164,8 +165,8 @@ test('(C3) um INVA não vem mais com a data aprovada: "Trocar o instrutor" em ca
   await abrirEscala(o);
   const comFaixa = await lerVoos(o);
   expect(comFaixa.filter(v => v.conflito).map(v => v.fKey).sort()).toEqual(dele.filter(v => v.a >= 14 * 60).map(v => v.fKey).sort());
-  expect(comFaixa.find(v => v.fKey === dele[0].fKey)).toMatchObject({ status: 'Pousou', conflito: false });
-  await conferirInvariantes(o, fonte, { mapa: false });
+  expect(comFaixa.find(v => v.fKey === dele[0].fKey)).toMatchObject({ status: 'Pousou' });
+  await conferirInvariantes(o, fonte);
   // Resolvidos: outro INVA no mesmo horário, quando há; senão, cancelado (o motivo do conflito já vem marcado)
   for (const v of comFaixa.filter(x => x.conflito)) {
     await abrirSugestoesDoConflito(o, v.fKey);
@@ -204,7 +205,7 @@ test('(C4) a revisão de 50 horas para um avião na data aprovada: o voo que pas
   expect(passariam.map(v => v.fKey).sort()).toEqual(doAviao.slice(1).map(v => v.fKey).sort());
   for (const v of passariam) await expect(textosDaEscala(page, 'conflitos').filter({ hasText: v.aluno })).toContainText(['o avião passaria da revisão de 50 horas']);
   await expect(textosDaEscala(page, 'avisos').filter({ hasText: 'Aeronave parou para revisão de 50 horas' })).toHaveCount(1);
-  await conferirInvariantes(page, fonte, { mapa: false });
+  await conferirInvariantes(page, fonte);
   // O CSV diz onde o avião para (a exportação não muda nada)
   const [download] = await exportar(page, 'csv');
   expect(readFileSync(await download.path(), 'utf8')).toContain('Avião para para a revisão de 50 horas');

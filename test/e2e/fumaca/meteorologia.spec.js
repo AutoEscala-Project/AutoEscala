@@ -8,7 +8,7 @@ import { test, expect, irPara, atualizarAEscala, abrirEscala, aprovar, fecharHor
 import {
   lerVoos, lerAvisos, linhaDoVoo, detalheDoStatus, abrirSugestoesDoConflito, opcoesDasSugestoes, aplicarSugestao, cancelarPelasSugestoes, registrarDeNovo, avisosDoApp
 } from '../telas/operacao.js';
-import { CONTAS, mundo, pedido, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, comHistorico, conferirInvariantes } from './mundo.js';
+import { CONTAS, mundo, pedido, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, comHistorico, soNoPedido, conferirInvariantes } from './mundo.js';
 
 test.describe.configure({ timeout: 60_000 });
 
@@ -43,7 +43,7 @@ test('(C1) a tarde fecha por meteorologia na data aprovada: cada voo dela em con
   const conflitos = (await lerAvisos(o)).filter(a => a.grupo === 'conflitos');
   expect(conflitos.map(a => a.reparo).sort()).toEqual(daTarde.map(v => v.fKey).sort());
   for (const a of conflitos) expect(a.texto).toContain('Conflito na escala aprovada: o horário está fechado nesta data (12:40–17:30).');
-  await conferirInvariantes(o, fonte, { mapa: false });
+  await conferirInvariantes(o, fonte);
 
   // Metade vai para a manhã: a Sugestão "Passar para as …" de um horário antes das 12:40; o voo fica fixo nele
   const [paraAManha, paraAQuinta] = [daTarde.filter((_, i) => i % 2 === 0), daTarde.filter((_, i) => i % 2 === 1)];
@@ -62,7 +62,7 @@ test('(C1) a tarde fecha por meteorologia na data aprovada: cada voo dela em con
     const movido = (await lerVoos(o)).find(x => x.fKey === v.fKey);
     expect([movido.a < TARDE.de, movido.conflito, movido.fixo], `${v.aluno} na manhã, fixo, sem conflito`).toEqual([true, false, true]);
     movidos.push(movido);
-    await conferirInvariantes(o, fonte, { mapa: false, pedidos: false });
+    await conferirInvariantes(o, fonte, { pedidos: false });
   }
   expect(movidos.length, 'algum voo da tarde coube na manhã').toBeGreaterThan(0);
   // A outra metade: cancelada por Meteorologia (o operador marca; o fechamento não diz o motivo)
@@ -86,7 +86,8 @@ test('(C1) a tarde fecha por meteorologia na data aprovada: cada voo dela em con
   await campoDaAgenda(o, 'por').fill('Coordenação');
   for (const v of cancelados) {
     const id = servidor.solicitacoes.find(p => p.aluno_nome === v.aluno && p.data !== QUINTA && !p.cancelada_em).id;
-    await registrarDeNovo(o, id, QUINTA);
+    // (a quinta ainda não tem escala gravada: só o pedido é gravado, sem o dia e sem o Histórico)
+    await soNoPedido(fonte, () => registrarDeNovo(o, id, QUINTA), 'registrar_solicitacao', { paginas: [o] });
     await expect(avisosDoApp(o)).toContainText('Pedido registrado e aprovado para qui 12/11');
   }
   expect(servidor.solicitacoes.filter(p => p.data === QUINTA).map(p => p.aluno_nome).sort()).toEqual(cancelados.map(v => v.aluno).sort());

@@ -46,7 +46,7 @@ test.describe('Fumaça: o dia no modo compartilhado', () => {
     await expect(avisosDoApp(o)).toContainText(/Pedido registrado e aprovado: Aluno 1024 na escala \d\d:\d\d/);
     await comHistorico(fonte, () => registrarPedido(o, { aluno: 'Aluno 1025', missao: 'Multimotor', recurso: 'PA-34', horario: '09:00', por: 'Coordenação' }));
     await expect(avisosDoApp(o)).toContainText(/Pedido registrado e aprovado: Aluno 1025/);
-    await soNoPedido(fonte, () => registrarPedido(o, { aluno: 'Aluno 1026', missao: 'Voo Local', horario: '14:30', por: 'Coordenação', botao: 'sem-aprovar' }), 'registrar_solicitacao');
+    await soNoPedido(fonte, () => registrarPedido(o, { aluno: 'Aluno 1026', missao: 'Voo Local', horario: '14:30', por: 'Coordenação', botao: 'sem-aprovar' }), 'registrar_solicitacao', { paginas: [o] });
     await expect(avisosDoApp(o)).toContainText('Pedido registrado: aguardando aprovação.');
     // O pedido sem aprovar aparece entre os que aguardam (o que o Pedro viu faltar)
     const semAprovar = servidor.solicitacoes.find(p => p.aluno === 1026);
@@ -62,12 +62,12 @@ test.describe('Fumaça: o dia no modo compartilhado', () => {
     await expect.poll(() => servidor.solicitacoes.find(p => p.aluno === 1021).aprovada_por).toBe('Operador de Teste');
     await campoDaAgenda(o, 'por').fill('Coordenação');
     await escolherPedido(o, daSecretaria(1022));
-    await soNoPedido(fonte, () => confirmar(o, '#det-age-cancelar'), 'cancelar_solicitacao');
+    await soNoPedido(fonte, () => confirmar(o, '#det-age-cancelar'), 'cancelar_solicitacao', { paginas: [o] });
     await expect.poll(() => servidor.solicitacoes.find(p => p.aluno === 1022).cancelada_por).toBe('Coordenação');
     // (o pedido 1 ainda não está na escala gravada: a data não foi atualizada com ele)
     expect((await fonte.dia()).importadas).not.toContain(1);
     await escolherPedido(o, 1);
-    await soNoPedido(fonte, () => confirmar(o, '#det-age-cancelar'), 'cancelar_solicitacao');
+    await soNoPedido(fonte, () => confirmar(o, '#det-age-cancelar'), 'cancelar_solicitacao', { paginas: [o] });
     await expect.poll(() => servidor.solicitacoes.find(p => p.id === 1).cancelada_em).not.toBeNull();
     await expect(linhaDaLista(o, 1)).toHaveClass(/\bapagado\b/);
 

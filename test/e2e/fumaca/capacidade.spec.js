@@ -1,12 +1,12 @@
 // Fumaça (C17): o dia no limite. Quarenta Voos Locais pedidos para as 08:20, todos aguardando, e "Aprovar todos": seis voam
 // (os seis primeiros registrados), e os outros 34 esperam, numerados de 1º a 34º na ordem do registro. Os C152 todos
-// ocupados às 10:10 (dezesseis navegações de 2 h para doze aviões que voam navegação): quem não coube espera pelo horário,
-// na ordem do registro, ou diz por quê, e o
-// "+ Agendar voo" na data aprovada não oferece nenhum C152 livre nesse horário. Os pedidos de cada um conferidos (voa,
-// espera ou o porquê)
-import { test, expect, irPara, atualizarAEscala, abrirEscala, aprovar, botaoDosPedidos, textosDaEscala } from '../fixtures.js';
+// ocupados às 10:10 (dezesseis navegações de 2 h para doze aviões que voam navegação): os quatro que não couberam esperam
+// pelo horário, na ordem do registro, e o "+ Agendar voo" na data aprovada não oferece nenhum C152 livre nesse horário. A
+// frota curta (quatro C152 disponíveis, os outros indisponíveis) com seis locais às 08:20: quatro voam, só nos
+// disponíveis, e dois esperam. Os pedidos de cada um conferidos (voa, espera ou o porquê)
+import { test, expect, irPara, atualizarAEscala, abrirEscala, aprovar, botaoDosPedidos } from '../fixtures.js';
 import { lerVoos, lerProcessamento, abrirAgendamento, campoDoAgendamento, dialogoDoAgendamento } from '../telas/operacao.js';
-import { mundo, pedido, abrirLocal, fonteLocal, comHistorico, semGravacoes, conferirInvariantes } from './mundo.js';
+import { C152, mundo, frotaCurta, pedido, abrirLocal, fonteLocal, comHistorico, semGravacoes, conferirInvariantes } from './mundo.js';
 import { FROTA_POR_TIPO } from '../../helpers/estado.js';
 
 test.describe.configure({ timeout: 60_000 });
@@ -29,7 +29,7 @@ test('(C17) quarenta Voos Locais para as 08:20 e "Aprovar todos": seis voam (os 
   await conferirInvariantes(page, fonte);
 });
 
-test('(C17) os C152 todos ocupados às 10:10: quem não coube espera, na ordem, ou diz por quê; na data aprovada, "+ Agendar voo" não tem C152 livre nesse horário', async ({ page }) => {
+test('(C17) os C152 todos ocupados às 10:10: os quatro que não couberam esperam, na ordem do registro; na data aprovada, "+ Agendar voo" não tem C152 livre nesse horário', async ({ page }) => {
   // Dezesseis navegações de 2 h às 10:10 no C152 (os doze que voam navegação: o PR-JPL só voa Parafuso)
   const agenda = Array.from({ length: 16 }, (_, i) => pedido(1 + i, 1006 + i, { missao: 'Navegação', horas: 2, horario: '10:10' }));
   await abrirLocal(page, { estado: mundo({ alunos: 40 }), agenda });
@@ -44,14 +44,8 @@ test('(C17) os C152 todos ocupados às 10:10: quem não coube espera, na ordem, 
   const fora = agenda.filter(p => !voam.has(p.aluno_nome));
   expect(fora).toHaveLength(16 - (FROTA_POR_TIPO.C152.length - 1));
   let lugar = 0;
-  for (const p of fora) {
-    const situacao = linhas.find(l => l.nome === p.aluno_nome).situacao;
-    if (/^Em espera/.test(situacao)) expect(situacao, p.aluno_nome).toBe(`Em espera às 10:10 · ${++lugar}º`);
-    else {
-      expect(situacao, p.aluno_nome).toMatch(/^Não coube na escala: .+/);
-      await expect(textosDaEscala(page, 'erros').filter({ hasText: p.aluno_nome }), `${p.aluno_nome} nos avisos, com o porquê`).toHaveCount(1);
-    }
-  }
+  // (os quatro esperam: nenhum tem outro motivo para ficar fora)
+  for (const p of fora) expect(linhas.find(l => l.nome === p.aluno_nome).situacao, p.aluno_nome).toBe(`Em espera às 10:10 · ${++lugar}º`);
   await conferirInvariantes(page, fonte);
 
   // Na data aprovada, "+ Agendar voo" às 10:10: cada C152 diz por que não serve (o voo fixo dele), e fechar o diálogo não
@@ -69,4 +63,19 @@ test('(C17) os C152 todos ocupados às 10:10: quem não coube espera, na ordem, 
     await page.keyboard.press('Escape');
     await expect(dialogoDoAgendamento(page)).toBeHidden();
   });
+});
+
+test('(C17) a frota curta: seis Voos Locais às 08:20 com quatro C152 disponíveis: quatro voam, só nos disponíveis, e os outros dois esperam, na ordem do registro', async ({ page }) => {
+  const agenda = Array.from({ length: 6 }, (_, i) => pedido(300 + i, 1020 + i, { horario: '08:20' }));
+  await abrirLocal(page, { estado: frotaCurta(), agenda });
+  const fonte = fonteLocal(page);
+  await comHistorico(fonte, () => atualizarAEscala(page));
+  // Os quatro primeiros registrados voam, um em cada C152 disponível; nenhum nos indisponíveis
+  const voos = (await lerVoos(page)).filter(v => !v.cancelado);
+  expect(voos.map(v => `${v.aluno} ${v.inicio} ${v.conflito}`).sort()).toEqual([1020, 1021, 1022, 1023].map(id => `Aluno ${id} 08:20 false`));
+  expect(voos.map(v => v.recurso).sort()).toEqual([...C152].sort());
+  // Os outros dois esperam o horário, na ordem do registro
+  const linhas = await lerProcessamento(page);
+  expect([1024, 1025].map(id => linhas.find(l => l.nome === `Aluno ${id}`).situacao)).toEqual(['Em espera às 08:20 · 1º', 'Em espera às 08:20 · 2º']);
+  await conferirInvariantes(page, fonte);
 });

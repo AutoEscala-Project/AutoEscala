@@ -56,7 +56,7 @@ test('(C12) o Gestor vê a data aprovada inteira (os cancelados, os conflitos) e
     expect(readFileSync(await pdf.path()).subarray(0, 4).toString()).toBe('%PDF');
     const [planilha] = await exportar(g, 'xlsx');
     expect(readFileSync(await planilha.path()).subarray(0, 2).toString()).toBe('PK');
-  });
+  }, { paginas: [g] });
   // Nem tentou: nenhuma chamada que grava saiu da conta do Gestor
   expect(servidor.requisicoes.filter(r => r.perfil === 'gestor' && FUNCOES_QUE_GRAVAM.includes(r.funcao))).toEqual([]);
   await fecharContas(gestor, operador);

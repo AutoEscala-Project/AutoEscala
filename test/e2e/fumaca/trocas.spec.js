@@ -39,7 +39,7 @@ test('(C8) trocar os horários de dois alunos na data aprovada: o primeiro em co
   let voos = await lerVoos(page);
   expect(voos.find(v => v.fKey === a.fKey)).toMatchObject({ inicio: b.inicio, fixo: true, conflito: true });
   expect((await lerAvisos(page)).filter(x => x.grupo === 'conflitos').length).toBeGreaterThan(0);
-  await conferirInvariantes(page, fonte, { mapa: false });
+  await conferirInvariantes(page, fonte);
 
   // B no horário de antes de A: os conflitos saem; os dois fixos nos lugares novos, e nenhum outro voo muda
   await comHistorico(fonte, async () => {
@@ -64,7 +64,7 @@ test('(C8) trocar os horários de dois alunos na data aprovada: o primeiro em co
   voos = await lerVoos(page);
   expect(voos.find(v => v.fKey === b.fKey).inicio).toBe(b.inicio);
   expect([a, b].some(x => voos.find(v => v.fKey === x.fKey).conflito), 'A e B no mesmo avião e horário: o conflito').toBe(true);
-  await conferirInvariantes(page, fonte, { mapa: false });
+  await conferirInvariantes(page, fonte);
   await comHistorico(fonte, () => reverterNoHistorico(page, `Voo editado: ${a.aluno}`));
   expect((await lerVoos(page)).map(foto)).toEqual(aprovada.map(foto));
   expect((await lerAvisos(page)).filter(x => x.grupo === 'conflitos')).toEqual([]);
