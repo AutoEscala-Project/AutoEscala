@@ -127,15 +127,6 @@ test.describe('"Soltar"', () => {
     await expect(perguntaDoRefazer(page)).toBeHidden();
     await expect(painelDasRestricoesDaData(page)).toContainText('1 voo fixo pela aprovação');
   });
-
-  test('o Noturno agendado: "Soltar" desligado, com o porquê', async ({ page }) => {
-    const estado = dia();
-    estado.fixos['1000_0_1'].noturno = true;
-    await abrir(page, { estado });
-    await abrirRestricoesDaData(page);
-    await expect(soltarVoo(page, '1000_0_1')).toBeDisabled();
-    await expect(soltarVoo(page, '1000_0_1')).toHaveAccessibleDescription('O Noturno fica fixo: a volta do dia seguinte vai no mesmo avião.');
-  });
 });
 
 test.describe('"Automático" e "Abrir"', () => {

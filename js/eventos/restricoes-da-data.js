@@ -1,8 +1,8 @@
 // As entradas da Escala (H; a tela em js/views/restricoes-da-data.js): abrir e fechar os painéis, "Soltar" (só na escala não
 // aprovada, d34) e "Automático". Na escala não aprovada, os dois perguntam antes (#dlg-refazer, R6); na aprovada, "Automático"
 // tira só a escolha, sem o motor (F1g). A confirmação lê tudo de novo: a data ou a escala podem ter mudado com a pergunta
-// aberta. Importado por js/eventos/escala.js (js/main.js é congelado)
-import { aindaNaoAbriu, fotoDaEscalaTravada, gravarNaEscala } from '../actions.js';
+// aberta. O aviso de que deu certo espera a gravação (avisarSeGravou). Importado por js/eventos/escala.js (js/main.js é congelado)
+import { aindaNaoAbriu, avisarSeGravou, fotoDaEscalaTravada, gravarNaEscala } from '../actions.js';
 import { $, showToast } from '../dom.js';
 import { fixarNoLugar } from '../fixos.js';
 import { hm } from '../format.js';
@@ -56,7 +56,7 @@ function soltar(fKey, quem) {
   })) return;
   if (escolhas.length) redesenharPorNome('pedidos-do-dia');
   focarNaFileira();
-  showToast('Voo solto: o app escalou de novo.', 'ok');
+  avisarSeGravou('Voo solto: o app escalou de novo.');
 }
 
 aoAcionar('instrutor-automatico', (b, { id, mid }) => {
@@ -84,5 +84,5 @@ function automatico({ stuId, mid, nome }) {
   if (!gravarNaEscala(foto, 'mod', `Instrutor de ${quem}${voo ? ` (${hm(voo.a)}–${hm(voo.b)})` : ''}: automático`, { kind: 'restaurarEscolha', ...antes, label: '↶ Reverter' })) return;
   redesenharPorNome('pedidos-do-dia');
   focarNaFileira();
-  showToast(foto ? 'A escolha do instrutor saiu do pedido; o voo continua com ele (a escala está aprovada).' : 'O app volta a escolher o instrutor deste voo.', 'ok');
+  avisarSeGravou(foto ? 'A escolha do instrutor saiu do pedido; o voo continua com ele (a escala está aprovada).' : 'O app volta a escolher o instrutor deste voo.');
 }

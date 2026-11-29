@@ -187,6 +187,10 @@ let gravacaoAtual = Promise.resolve(true);
 // A gravação mais recente, para quem espera a alteração que acabou de fazer (o aluno novo fica "novo" no endereço até ela;
 // os dados pessoais dele esperam por ela): responde se deu certo
 export const ultimaGravacao = () => gravacaoAtual;
+// O aviso de que deu certo espera a gravação: a recusada pelo servidor já tem a faixa do alto, que diz que não foi salva (sem
+// conexão, ele vem quando a gravação sair). Aprovar, Reabrir, Fixar (js/eventos/aprovar.js), Soltar e Automático
+// (js/eventos/restricoes-da-data.js)
+export const avisarSeGravou = texto => ultimaGravacao().then(gravou => { if (gravou) showToast(texto, 'ok'); });
 
 // Refaz e grava a escala; responde se a gravação deu certo. Os eventos da tela gravam por gravarAlteracao
 // A ordem: a escala é refeita com os dados da tela (sem desenhar), gravada, e só então redesenhada. salvarDia copia os dados

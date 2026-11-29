@@ -1,6 +1,6 @@
 // Aprovar (section#s-apr, js/views/aprovar.js): aprovar, reabrir e "Fixar os N voos novos", baixar os arquivos (cada
 // exportação fica registrada na data) e copiar o link. Importado por js/eventos/escala.js (js/main.js é congelado)
-import { gravarAlteracao, gravarEscalaCalculada, gravarSemOMotor, aindaNaoAbriu, fotoDaEscala, fotoDaEscalaTravada, gravarNaEscala, ultimaGravacao } from '../actions.js';
+import { gravarAlteracao, gravarEscalaCalculada, gravarSemOMotor, aindaNaoAbriu, avisarSeGravou, fotoDaEscala, fotoDaEscalaTravada, gravarNaEscala } from '../actions.js';
 import { aprovar as aprovarEscala, reabrir as reabrirEscala, voosNovos, fixarVoosNovos } from '../aprovacao.js';
 import { impressaoDaEscala, registrarExportacao } from '../exportacoes.js';
 import { operaEscala } from '../perfis.js';
@@ -77,10 +77,6 @@ $('#btn-share-link').onclick = async () => {
     prompt('Copie o link da escala:', url);
   }
 };
-
-// O aviso de que deu certo espera a gravação: a recusada pelo servidor já tem a faixa do alto, que diz que não foi salva (sem
-// conexão, ele vem quando a gravação sair)
-const avisarSeGravou = texto => ultimaGravacao().then(gravou => { if (gravou) showToast(texto, 'ok'); });
 
 // Aprovar a escala: todos os voos ficam fixos e o selo diz quando e quem aprovou. Reabrir solta os voos: a
 // escala volta a ser refeita inteira a cada alteração. Os dois pedem confirmação
