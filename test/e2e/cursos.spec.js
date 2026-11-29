@@ -939,6 +939,57 @@ test.describe('Cursos: fases, módulos e quando voar', () => {
     await irPara(page, 'proc');
       }
 
+  // A linha da missão compacta (Pedro, 29/11): Dispensada e Avaliação lado a lado; subir e descer menores, um em cima do
+  // outro; o X menor, no canto de cima à direita da linha; o Tab na ordem da tela (subir, descer, a fase, o X). O mesmo
+  // nos botões do cabeçalho da fase. No celular, o cartão da missão mantém os 44 px para o dedo
+  test('a linha da missão compacta: as marcas lado a lado, subir e descer empilhados e o X no canto de cima', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await abrirComPrograma(page, { conteudo: CRONOGRAMA });
+    await irPara(page, 'cur');
+    const pp = curso(page, 'PP');
+    const linha = pp.locator(`tr[data-missao="${M.pe03}"]`);
+    const caixa = seletor => linha.locator(seletor).boundingBox();
+    const [tr, dispensada, avaliacao, subir, descer, fase, retirar] = await Promise.all([linha.boundingBox(),
+      ...['label:has([data-cf="dispensada"])', 'label:has([data-cf="avaliacao"])', '[data-act="missao-subir"]', '[data-act="missao-descer"]', '[data-cf="fase"]', '[data-act="missao-retirar"]'].map(caixa)]);
+    // As marcas numa linha só, Avaliação à direita de Dispensada
+    expect(Math.abs(dispensada.y - avaliacao.y)).toBeLessThan(2);
+    expect(avaliacao.x).toBeGreaterThanOrEqual(dispensada.x + dispensada.width);
+    // Subir em cima de descer, na mesma coluna, menores que um campo (36 px), com folga para não se tocarem
+    expect(Math.abs(subir.x - descer.x)).toBeLessThan(1);
+    expect(descer.y).toBeGreaterThanOrEqual(subir.y + subir.height);
+    for (const b of [subir, descer, retirar]) expect(b.height).toBeLessThanOrEqual(24);
+    // O X no canto de cima à direita da linha, sem cobrir a fase
+    expect(tr.x + tr.width - (retirar.x + retirar.width)).toBeLessThanOrEqual(8);
+    expect(retirar.y - tr.y).toBeLessThanOrEqual(8);
+    expect(retirar.y).toBeLessThan(subir.y);
+    expect(fase.x + fase.width).toBeLessThanOrEqual(retirar.x);
+    expect(fase.x).toBeGreaterThanOrEqual(subir.x + subir.width);
+    // O Tab na ordem da tela: descer, a fase, o X
+    await linha.locator('[data-act="missao-descer"]').focus();
+    await page.keyboard.press('Tab');
+    await expect(linha.locator('[data-cf="fase"]')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(linha.locator('[data-act="missao-retirar"]')).toBeFocused();
+    await expect(linha.locator('[data-act="missao-retirar"]')).toHaveAccessibleName('Tirar PE-03 do programa');
+
+    // O cabeçalho da fase: subir em cima de descer e o X menor, em cima, à direita deles
+    const cab = pp.locator(`.fase[data-fase="${F8}"] .fase-cab`);
+    const [fSubir, fDescer, fRetirar] = await Promise.all(['fase-subir', 'fase-descer', 'fase-retirar'].map(a => cab.locator(`[data-act="${a}"]`).boundingBox()));
+    expect(Math.abs(fSubir.x - fDescer.x)).toBeLessThan(1);
+    expect(fDescer.y).toBeGreaterThanOrEqual(fSubir.y + fSubir.height);
+    expect(fRetirar.x).toBeGreaterThanOrEqual(fSubir.x + fSubir.width);
+    expect(Math.abs(fRetirar.y - fSubir.y)).toBeLessThan(1);
+    for (const b of [fSubir, fDescer, fRetirar]) expect(b.height).toBeLessThanOrEqual(24);
+
+    // No celular, os botões da missão e da fase continuam com 44 px
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const botao of [linha.locator('[data-act^="missao-"]'), cab.locator('[data-act^="fase-"]')]) {
+      for (const b of await botao.evaluateAll(els => els.map(el => el.getBoundingClientRect().toJSON()))) {
+        expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(44);
+      }
+    }
+  });
+
   // As exceções do PP são dados do programa: o SPIN livre na Fase 5, a Fase 6 (impressa depois da 8) depois da Fase 4 e
   // a ADAPTAÇÃO dispensada. A próxima missão da Demanda (a primeira liberada, na ordem do programa) as segue
   comProgresso('o Administrador monta as exceções do PP, e a próxima missão da Demanda as segue', async ({ page }) => {

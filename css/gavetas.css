@@ -59,7 +59,7 @@
 #painel-restricoes .rotulo-campo { display: flex; align-items: center; gap: 4px; font-weight: 600; }
 #painel-restricoes select, #painel-restricoes input[type="number"] { max-width: 100%; font-weight: 400; }
 #painel-restricoes select.escolhido { border-color: var(--ac); color: var(--ac); font-weight: 600; }
-#painel-restricoes select.prioridade-mais-alta { background: var(--wa-bg); color: var(--wa); font-weight: 700; }
+#painel-restricoes select.prioridade-mais-alta { background-color: var(--wa-bg); color: var(--wa); font-weight: 700; }
 #painel-restricoes .campo-duplo { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 #painel-restricoes .restricao-missao-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 400; }
 #painel-restricoes .restricao-missao-linha select { max-width: 100%; }
