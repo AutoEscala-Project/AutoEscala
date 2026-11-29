@@ -95,7 +95,9 @@ test.describe('Fumaça: o dia no modo compartilhado', () => {
     // Aprovar a data: o selo, os pinos de todos os voos, uma entrada no Histórico
     await abrirEscala(o);
     await comHistorico(fonte, () => aprovar(o));
+    await irPara(o, 'apr');
     await expect(botaoReabrir(o)).toBeVisible();
+    await abrirEscala(o);
     await expect.poll(async () => (await fonte.dia()).aprovacao?.por).toBe('Operador de Teste');
     expect(Object.keys((await fonte.dia()).fixos)).toHaveLength(voos.length);
     await conferirInvariantes(o, fonte);

@@ -1,7 +1,8 @@
 // Aprovar (H, #s-apr): as pendências da data, cada uma um link para onde se resolve (nada impede a aprovação), a Aprovação
 // (as contagens ao lado do botão, o texto armado fixo), as exportações com o registro de cada uma e "Copiar o link". Quem
 // só consulta lê e baixa, sem registrar. Aprovar, reabrir e "Fixar os N voos novos" em detalhe: aprovacao.spec.js
-import { test, expect, abrir, irPara, entrar, AMANHA, REGIOES, alternarVem, alvosPequenos, aprovar, botaoAprovar, botaoReabrir, botaoDaAba, botaoDoLink, botaoExportar, botaoFixarNovos, contagemDasPendencias, dataAberta, diaSeguinte, estadoDaAprovacao, exportar, larguraDaPagina, mudarData, pendencias, reabrir, registroDaExportacao, semNome, situacaoDasExportacoes } from './fixtures.js';
+import { test, expect, abrir, irPara, entrar, prepararContexto, AMANHA, REGIOES, alternarVem, alvosPequenos, aprovar, botaoAprovar, botaoReabrir, botaoDaAba, botaoDoLink, botaoExportar, botaoFixarNovos, contagemDasPendencias, dataAberta, diaSeguinte, estadoDaAprovacao, exportar, larguraDaPagina, mudarData, pendencias, reabrir, registroDaExportacao, semNome, situacaoDasExportacoes } from './fixtures.js';
+import { textoDoConflito } from './telas/operacao.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 import { estadoSintetico } from '../helpers/estado.js';
 import { comExemplo } from '../helpers/exemplo.js';
@@ -282,4 +283,39 @@ test.describe('Aprovar, as guardas', () => {
     await expect(page.locator('#s-apr')).toContainText(nome);
     await expect(page.locator('#injetada')).toHaveCount(0);
   });
+});
+
+// A gravação recusada pelo servidor: a faixa do alto diz que não foi salva, e nenhum aviso diz o contrário. Se a tela deve
+// voltar ao que está gravado é uma pergunta para o Pedro (o test.fixme do C13, test/e2e/fumaca/falhas.spec.js)
+test.describe('A gravação recusada não diz que deu certo', () => {
+  const SUCESSO = { aprovar: 'Escala aprovada: os voos ficam fixos.', reabrir: 'Escala reaberta.', fixar: 'Voo novo fixado' };
+  for (const [acao, recusa] of [['aprovar', false], ['aprovar', true], ['reabrir', false], ['reabrir', true], ['fixar', false], ['fixar', true]]) {
+    test(`${acao}, ${recusa ? 'recusada: só a faixa do alto' : 'gravada: o aviso de sempre (o controle)'}`, async ({ browser }) => {
+      const contexto = await browser.newContext({ baseURL: test.info().project.use.baseURL, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
+      await prepararContexto(contexto);
+      const estado = limpo();
+      if (acao !== 'aprovar') estado.aprovacao = { em: '2026-11-10T14:00:00.000Z', por: 'Operador de Teste' };
+      if (acao === 'fixar') estado.fixos = { '1000_0_1': { a: 390, b: 450, r: 'PP-LJV', insId: 1 } };
+      const servidor = await instalarSupabaseFalso(contexto, documentosAtuais(estado, AMANHA));
+      const page = await contexto.newPage();
+      await entrar(page, CONTAS.operador);
+      await irPara(page, 'apr');
+      const avisos = [];
+      await page.exposeFunction('__aviso', t => avisos.push(t));
+      await page.evaluate(() => new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => window.__aviso(n.textContent)))).observe(document.querySelector('#toast-box'), { childList: true, subtree: true }));
+      if (recusa) servidor.falharGravacoes(1, 400);
+      const antes = servidor.gravacoes.length;
+      if (acao === 'fixar') await botaoFixarNovos(page).click();
+      else await (acao === 'aprovar' ? aprovar : reabrir)(page, { voltar: false });
+      if (recusa) {
+        await expect(textoDoConflito(page)).toContainText('não foi salva');
+        await page.waitForTimeout(400);
+        expect(avisos.filter(t => t.includes(SUCESSO[acao]))).toEqual([]);
+      } else {
+        await expect.poll(() => servidor.gravacoes.length).toBeGreaterThan(antes);
+        await expect.poll(() => avisos.filter(t => t.includes(SUCESSO[acao])).length).toBeGreaterThan(0);
+      }
+      await contexto.close();
+    });
+  }
 });
