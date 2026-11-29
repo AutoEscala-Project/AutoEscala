@@ -90,9 +90,11 @@ export async function depoisDeMudarPedidos({ ids, data }) {
   }
   if (condicoes()) return { motivo: condicoes() };
   if (mudou) { marcarDiaMudou(data); return { motivo: 'mudou' }; }
-  const { lista } = await solicitacoesDaDataLidas();
+  const { lista, leitura } = await solicitacoesDaDataLidas();
   if (DATA !== data) return { motivo: 'outra-data' };
   if (!lista) return { motivo: 'nao-lida' };
+  // A releitura que falhou deixa a lista de antes da ação: ela não serve para mudar a escala
+  if (leitura === 'erro') return { motivo: 'conexao' };
   const r = conciliarADataAberta(lista, { so: ids });
   return { aplicou: r.gravou, entraram: r.entraram, sairam: r.sairam, notas: notasDaConciliacao(r.resumo), feito: r.feito };
 }

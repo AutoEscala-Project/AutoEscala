@@ -435,8 +435,8 @@ test.describe('As ações só valem na data e com os dados lidos', () => {
   const OUTRA = '2026-11-12';
   const voando = id => aluno(id, { mis: 'IFR', eq: 'C172', p1: 610 });
   const abrirData = (page, data) => page.evaluate(async d => { const { carregarData } = await import('./js/actions.js'); await carregarData(d); }, data);
-  const dataAberta = page => page.evaluate(async () => (await import('./js/state.js')).DATA);
-  const voam = page => page.evaluate(async () => (await import('./js/state.js')).S.stu.filter(a => a.fly).map(a => a.id));
+  const dataAberta = page => page.evaluate(async () => { const { DATA } = await import('./js/state.js'); return DATA; });
+  const voam = page => page.evaluate(async () => { const { S } = await import('./js/state.js'); return S.stu.filter(a => a.fly).map(a => a.id); });
   const botao = page => page.locator('#proc-recomecar');
   const frase = page => page.locator('#proc-recomecar-frase');
   // A leitura dos pedidos passa a falhar, sem perder a lista lida antes
@@ -479,7 +479,7 @@ test.describe('As ações só valem na data e com os dados lidos', () => {
     await abrirComPedidos(page, { stu: [voando(1000), aluno(1001, { fly: false })], agenda: [pedido(1, 1001)] });
     await irPara(page, 'proc');
     await falharALeitura(page);
-    await page.evaluate(async () => { await (await import('./js/solicitacoes-da-data.js')).lerSolicitacoesDaData(); });
+    await page.evaluate(async () => { const { lerSolicitacoesDaData } = await import('./js/solicitacoes-da-data.js'); await lerSolicitacoesDaData(); });
     await page.locator('#btn-mais-proc').click();
     await botao(page).click();
     await expect(frase(page)).toHaveText('Os pedidos desta data não foram lidos: tente de novo.');
@@ -495,7 +495,8 @@ test.describe('As ações só valem na data e com os dados lidos', () => {
     await botao(page).click();
     await falharALeitura(page);
     await page.evaluate(async () => {
-      await (await import('./js/solicitacoes-da-data.js')).lerSolicitacoesDaData();
+      const { lerSolicitacoesDaData } = await import('./js/solicitacoes-da-data.js');
+      await lerSolicitacoesDaData();
       document.querySelector('#proc-recomecar').click();
     });
     await expect(frase(page)).toHaveText('Os pedidos desta data não foram lidos: tente de novo.');
@@ -507,7 +508,7 @@ test.describe('As ações só valem na data e com os dados lidos', () => {
     test(`"Recomeçar" sem os dados (${parte}) diz o que falta e não arma`, async ({ page }) => {
       await abrirComPedidos(page, { stu: [voando(1000)] });
       await irPara(page, 'proc');
-      await page.evaluate(async p => { (await import('./js/state.js')).S.indisponiveis = [p]; }, parte);
+      await page.evaluate(async p => { const { S } = await import('./js/state.js'); S.indisponiveis = [p]; }, parte);
       await page.locator('#btn-mais-proc').click();
       await botao(page).click();
       await expect(frase(page)).toHaveText(texto);
