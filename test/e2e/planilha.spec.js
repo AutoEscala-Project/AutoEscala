@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { test, expect, prepararContexto, vigiarErros, abrirComExemplo, abrirEscala, irPara, AMANHA, botaoExportar, dataAberta, exportar, escolherNoCalendario,
-  abrirPlanilhaNaAba, baixarPelaAba, tabelaDaPlanilha, botaoBaixarDaAba, botaoCopiarDaAba, erroDaAba, registroDaExportacao, semNome } from './fixtures.js';
+  abrirPlanilhaNaAba, baixarPelaAba, tabelaDaPlanilha, botaoBaixarDaAba, botaoCopiarDaAba, erroDaAba, estadoDaAba, registroDaExportacao, semNome } from './fixtures.js';
 import { abrirZip, lerPlanilha, conferirEstrutura, conferirConteudo } from '../helpers/xlsx.js';
 import { linhasEsperadas } from '../helpers/linhas-da-planilha.js';
 import { FROTA_INICIAL } from '../../js/frota.js';
@@ -218,6 +218,63 @@ test.describe('Planilha no modelo do aeroclube (Excel), numa aba nova', () => {
     await expect(erroDaAba(page)).toHaveText('Nenhuma planilha para mostrar. Abra pelo AutoEscala: Aprovar › Excel.');
     expect(pedidos.filter(u => !u.startsWith(new URL(page.url()).origin) && !/fonts\.googleapis/.test(u))).toEqual([]);
     expect(await semNome(page, 'main')).toEqual([]);
+  });
+
+  // O link aberto noutro computador: o servidor entrega estes bytes
+  const abrirLinkCom = async (page, corpo) => {
+    await page.route('**/storage/v1/**', rota => rota.fulfill({ body: corpo, headers: { 'access-control-allow-origin': '*' } }));
+    const arquivo = encodeURIComponent('https://acpm-teste.supabase.invalid/storage/v1/object/sign/exportacoes/a.xlsx?token=t');
+    await page.goto(`./planilha.html#arquivo=${arquivo}&expira=${await page.evaluate(() => Math.floor(Date.now() / 1000)) + 3600}&nome=escala-acpm-${AMANHA}.xlsx`);
+  };
+
+  test('o navegador que não desenha a planilha ainda a baixa: "Baixar" aparece e dá o arquivo inteiro', async ({ page }) => {
+    const modelo = readFileSync(new URL('../../modelos/escala-cavok.xlsx', import.meta.url));
+    await page.addInitScript(() => { delete window.DecompressionStream; });
+    await abrirLinkCom(page, modelo);
+    await expect(erroDaAba(page)).toHaveText('O arquivo não é uma planilha que esta aba consiga mostrar. Baixe e abra no Excel.');
+    const baixada = await baixarPelaAba(page);
+    expect(baixada.suggestedFilename()).toBe(`escala-acpm-${AMANHA}.xlsx`);
+    expect(Buffer.compare(await readFile(await baixada.path()), modelo)).toBe(0);
+  });
+
+  test('o que chegou nem é um .xlsx (a página de uma rede de visitantes): nada a baixar', async ({ page }) => {
+    await abrirLinkCom(page, '<html>entre na rede</html>');
+    await expect(erroDaAba(page)).toHaveText('O que chegou não é uma planilha. Verifique a conexão e recarregue a página, ou exporte de novo no AutoEscala (Aprovar › Excel).');
+    await expect(botaoBaixarDaAba(page)).toBeHidden();
+  });
+
+  // Uma página do app que abre a aba e não responde
+  const abaSemResposta = async (page, context) => {
+    await page.goto('./planilha.html');
+    const [aba] = await Promise.all([context.waitForEvent('page'), page.evaluate(() => { window.open('planilha.html#espera=00000000-0000-4000-8000-000000000000', '_blank'); })]);
+    await expect(estadoDaAba(aba)).toHaveText('Montando a planilha…');
+    return aba;
+  };
+  const NAO_VEIO = 'A planilha não chegou do AutoEscala. Feche esta aba e exporte de novo (Aprovar › Excel).';
+
+  test('o app fechou antes de mandar a planilha: a aba diz, em vez de ficar montando', async ({ page, context }) => {
+    const aba = await abaSemResposta(page, context);
+    await expect(erroDaAba(aba)).toBeHidden();
+    await page.close();
+    await expect(erroDaAba(aba)).toHaveText(NAO_VEIO);
+    await expect(estadoDaAba(aba)).toBeHidden();
+  });
+
+  test('o app não responde: a aba espera um minuto e diz; a planilha que chega depois ainda aparece', async ({ page, context }) => {
+    const aba = await abaSemResposta(page, context);
+    await aba.evaluate(() => { const agora = Date.now; Date.now = () => agora() + 55000; });
+    await aba.waitForTimeout(2500);
+    await expect(erroDaAba(aba), 'o controle: antes do prazo, a aba espera').toBeHidden();
+    await aba.evaluate(() => { const agora = Date.now; Date.now = () => agora() + 10000; });
+    await expect(erroDaAba(aba)).toHaveText(NAO_VEIO);
+    const bytes = [...readFileSync(new URL('../../modelos/escala-cavok.xlsx', import.meta.url))];
+    await aba.evaluate(dados => {
+      const m = { tipo: 'arquivo', nome: 'escala-acpm-2026-11-11.xlsx', bytes: new Uint8Array(dados).buffer, nonce: '00000000-0000-4000-8000-000000000000' };
+      window.dispatchEvent(new MessageEvent('message', { data: m, origin: window.location.origin, source: window.opener }));
+    }, bytes);
+    await expect(tabelaDaPlanilha(aba)).toBeVisible();
+    await expect(erroDaAba(aba)).toBeHidden();
+    await expect(estadoDaAba(aba)).toBeHidden();
   });
 
   test('a aba no celular: a planilha rola dentro da moldura, e a página não rola para o lado', async ({ page }) => {
