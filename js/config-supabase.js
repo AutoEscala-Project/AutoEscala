@@ -12,6 +12,9 @@ export const PROJETOS = {
 const POR_ENDERECO = {
   'autoescala.autoescala-acpm.workers.dev': 'producao',
   'autoescala-previa.autoescala-acpm.workers.dev': 'previa',
+  // O subdomínio do Cloudflare vai de autoescala-acpm para autoescala: os dois valem durante a troca
+  'autoescala.autoescala.workers.dev': 'producao',
+  'autoescala-previa.autoescala.workers.dev': 'previa',
   'gdruumond.github.io': 'producao',
   'thephfernandes.github.io': 'previa'
 };
