@@ -22,7 +22,7 @@ import { normalizarLimitacoes } from './limitacoes.js';
 import { normalizarCriterios } from './criterios.js';
 import { normalizarPainel } from './config-do-painel.js';
 import { normalizarCursos, normalizarCursoDoAluno } from './cursos.js';
-import { normalizarProgramas, programaDoLegado } from './programa.js';
+import { canonico, normalizarProgramas, programaDoLegado } from './programa.js';
 import { inativo, inativoValeEm, ativosNaData } from './inativos.js';
 import { contagemPorDia } from './agenda.js';
 import { normalizarFaixas, normalizarPausas } from './disponibilidade.js';
@@ -38,6 +38,10 @@ const desligada = nome => Promise.reject(Object.assign(new Error(`a funcionalida
 // missões no programa de algum curso, as tabelas ainda não o têm (a conversão única é feita na primeira abertura de um
 // Operador ou Administrador; quem só consulta pode chegar antes)
 const programaNoCadastro = guardado => antesDosCursosProprios(guardado) && Object.values(normalizarCursos(guardado.cursos)).some(missoes => missoes.length > 0);
+
+// O texto do cadastro, com as chaves em ordem: o jsonb do servidor as devolve noutra, e o mesmo conteúdo não é outro
+// cadastro (regravado a cada abertura, ele ganharia uma versão, e a gravação de outro computador seria recusada)
+const textoDoCadastro = cadastro => canonico(JSON.parse(JSON.stringify(cadastro)));
 
 export const ApiClient = {
   KEY_THEME: 'acpm3_theme',
@@ -201,14 +205,14 @@ export const ApiClient = {
   },
 
   // Escala por data ------------------------------------------------------------------------
-  // JSON do cadastro lido ou gravado por último: o cadastro só é regravado quando muda
+  // O texto do cadastro lido ou gravado por último (textoDoCadastro): o cadastro só é regravado quando muda
   cadastroGravado: undefined,
 
   // Estado e escala de uma data. Data sem escala começa com uma cópia do dia anterior (nada é gravado).
   // Dados num formato anterior chegam já no formato atual (o que está gravado é atualizado na próxima gravação)
   async carregarDia(data) {
     const guardado = await this.backend.ler('cadastro');
-    this.cadastroGravado = guardado ? JSON.stringify(guardado) : undefined;
+    this.cadastroGravado = guardado ? textoDoCadastro(guardado) : undefined;
     const cadastro = migrarCadastro(guardado);
     const dia = migrarDia(await this.backend.ler(`dia:${data}`));
     // O inativo do cadastro vale de hoje em diante: as filas e o hangar da data são os dos ativos
@@ -280,7 +284,7 @@ export const ApiClient = {
     const partes = separar(estado);
     const cadastro = { ...partes.cadastro, esquema: ESQUEMA };
     const dia = { ...partes.dia, esquema: ESQUEMA };
-    const json = JSON.stringify(cadastro);
+    const json = textoDoCadastro(cadastro);
     // O cadastro primeiro; o dia só depois que o cadastro foi gravado (o dia não fica gravado com pessoas
     // ou pedidos que o cadastro gravado não tem)
     if (json !== this.cadastroGravado) {
@@ -481,7 +485,7 @@ export const ApiClient = {
     await this.importarProgramaDoCadastro(plano.cadastro);
     const cadastro = migrarCadastro(plano.cadastro);
     if (!await this.backend.gravar('cadastro', cadastro)) throw new Error('A conversão dos dados não terminou (cadastro).');
-    this.cadastroGravado = JSON.stringify(cadastro);
+    this.cadastroGravado = textoDoCadastro(cadastro);
     return plano.dataAtual;
   },
 
@@ -501,7 +505,7 @@ export const ApiClient = {
     if (antesDosCursosProprios(cadastro)) await this.importarProgramaDoCadastro(cadastro);
     const novo = migrarCadastro(cadastro);
     if (!await this.backend.gravar('cadastro', novo)) throw new Error('A atualização dos dados não terminou (cadastro).');
-    this.cadastroGravado = JSON.stringify(novo);
+    this.cadastroGravado = textoDoCadastro(novo);
     return true;
   }
 };

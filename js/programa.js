@@ -510,7 +510,7 @@ export function gravarCurso(estado, { sigla, versaoLida, conteudo, descricao, au
 }
 
 // O texto único de um valor JSON (as chaves dos objetos em ordem): os valores que o banco acha iguais (jsonb) dão o mesmo
-const canonico = v => (Array.isArray(v) ? `[${v.map(canonico).join(',')}]`
+export const canonico = v => (Array.isArray(v) ? `[${v.map(canonico).join(',')}]`
   : ehObjeto(v) ? `{${Object.keys(v).sort().map(k => `${JSON.stringify(k)}:${canonico(v[k])}`).join(',')}}`
     : JSON.stringify(v));
 
