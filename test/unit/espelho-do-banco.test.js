@@ -709,11 +709,14 @@ describe('O banco espelha o app: os pedidos editáveis', () => {
     return texto.slice(a, b);
   };
 
-  it('a migração vem depois da dos valores por hora e só acrescenta', () => {
+  // Acrescenta a edição e troca só o cancelar_solicitacao: o pedido de uma data que já passou não é cancelado, aprovado ou não
+  it('a migração vem depois da dos valores por hora: acrescenta a edição e troca só o cancelar_solicitacao', () => {
     const migracoes = readdirSync(new URL('../../supabase/migrations/', import.meta.url)).filter(n => n.endsWith('.sql')).sort();
     assert.equal(migracoes.at(-1) >= ARQUIVO, true);
     assert.ok(ARQUIVO > '20261202100000_valores_por_hora.sql');
-    assert.doesNotMatch(SQL, /\b(drop|alter function|create or replace|delete from)\b/i);
+    assert.doesNotMatch(SQL, /\b(drop|alter function|delete from)\b/i);
+    assert.deepEqual([...SQL.matchAll(/create or replace function public\.(\w+)/g)].map(m => m[1]), ['cancelar_solicitacao']);
+    assert.match(SQL, /if v\.data < \(now\(\) at time zone 'America\/Sao_Paulo'\)::date then\s+raise exception 'o pedido de uma data que já passou não é cancelado' using errcode = 'PT403', hint = 'passada';/);
     assert.equal([...SQL.matchAll(/create function/g)].length, 1);
     assert.doesNotMatch(SQL, /\bcase\b/i, 'sem "case" (o Supabase CLI corta o corpo da função)');
   });

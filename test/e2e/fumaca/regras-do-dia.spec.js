@@ -1,5 +1,6 @@
-// Fumaça (5 a 10): as regras do dia num dia de tamanho real (modo local): o 7º voo local (o aviso que pede confirmação e a
-// lista de espera), os dois horários exatos do pedido (U1), as limitações do aluno (o tipo e o horário), os horários
+// Fumaça (5 a 10): as regras do dia num dia de tamanho real (modo local): o 7º voo local (o aviso que pede confirmação; sem
+// ela, outro horário, e a lista de espera só para o aluno preso ao horário: Pedro, 30/11), os dois horários exatos do
+// pedido (U1), as limitações do aluno (o tipo e o horário), os horários
 // fechados na Escala (a tarde e o Noturno), as faixas e as pausas dos INVAs (C) com o almoço, e o Noturno de dois dias no
 // mesmo avião. As invariantes depois de cada passo
 import {
@@ -18,9 +19,9 @@ const vooDe = async (page, aluno) => (await lerVoos(page)).filter(v => v.aluno =
 const minutos = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 
 test.describe('Fumaça: as regras do dia', () => {
-  test('(5) o 7º voo local: o aviso pede confirmação; "Registrar na lista de espera" espera, "Registrar mesmo assim" voa como o 7º', async ({ page }) => {
-    // (os pedidos do dia não têm locais às 08:20)
-    await abrirLocal(page, { agenda: [...pedidosDoDia(14), ...locais(6, 100, 1020, '08:20')] });
+  test('(5) o 7º voo local: o aviso pede confirmação; "Sem confirmar o 7º" vai para outro horário (ou espera, o aluno preso ao horário), "Registrar mesmo assim" voa como o 7º', async ({ page }) => {
+    // (os pedidos do dia não têm locais às 08:20; o Aluno 1028 só pode às 08:20, as limitações dele)
+    await abrirLocal(page, { estado: mundo({ presos: { 1028: '08:20' } }), agenda: [...pedidosDoDia(14), ...locais(6, 100, 1020, '08:20')] });
     const fonte = fonteLocal(page);
     await atualizarAEscala(page);
     await conferirInvariantes(page, fonte);
@@ -29,23 +30,31 @@ test.describe('Fumaça: as regras do dia', () => {
     await registrarPedido(page, { aluno: 'Aluno 1026', horario: '08:20' });
     await expect(campoDaAgenda(page, 'erro')).toContainText('Horário cheio: já há 6 voos locais (Voo Local, Voo Solo e TGL) às 08:20');
     await expect(enviarDaAgenda(page)).toHaveText('Registrar mesmo assim');
+    await expect(botaoDoFormulario(page, 'esperar')).toHaveText('Sem confirmar o 7º');
     await comHistorico(fonte, () => botaoDoFormulario(page, 'esperar').click());
-    await expect(avisosDoApp(page)).toContainText('Pedido registrado na lista de espera das 08:20: já há 6 voos locais.');
-    await irPara(page, 'proc');
-    await expect(situacaoNoProcessamento(page, 'Aluno 1026')).toHaveText('Em espera às 08:20 · 1º');
-    expect(await vooDe(page, 'Aluno 1026')).toEqual([]);
-    // O seguinte confirma (o formulário conta o pedido que espera: "o 8º"): voa às 08:20 como o 7º local que voa no horário;
-    // quem espera continua o 1º
+    await expect(avisosDoApp(page)).toContainText(/Pedido registrado: Aluno 1026 na escala (?!08:20)\d\d:\d\d\. Sem a confirmação do 7º local às 08:20 \(já há 6\): a escala o põe em outro horário\./);
+    const [v1026] = await vooDe(page, 'Aluno 1026');
+    expect(v1026.inicio).not.toBe('08:20');
+    await expect(textosDaEscala(page, 'avisos').filter({ hasText: 'Aluno 1026' })).toContainText([/Pedido às 08:20, escalado às \d\d:\d\d/]);
+    // O seguinte confirma (o formulário conta o pedido sem a confirmação, ainda às 08:20: "o 8º"): voa às 08:20 como o 7º
+    // local que voa no horário
     await irPara(page, 'age');
     await registrarPedido(page, { aluno: 'Aluno 1027', horario: '08:20' });
-    await expect(campoDaAgenda(page, 'erro')).toContainText('Para registrar este como o 8º, clique em “Registrar mesmo assim”');
+    await expect(campoDaAgenda(page, 'erro')).toContainText('Para este voar como o 8º, clique em “Registrar mesmo assim”');
     await comHistorico(fonte, () => enviarDaAgenda(page).click());
-    await expect(avisosDoApp(page)).toContainText('Pedido registrado e aprovado: Aluno 1027 na escala 08:20');
+    await expect(avisosDoApp(page)).toContainText('Pedido registrado: Aluno 1027 na escala 08:20');
     const das0820 = (await lerVoos(page)).filter(v => v.inicio === '08:20' && /^Voo Local/.test(v.missao) && !v.cancelado);
     expect(das0820.map(v => v.aluno)).toContain('Aluno 1027');
     expect(das0820).toHaveLength(7);
+    // O aluno preso às 08:20 (as limitações dele), sem a confirmação: espera o horário, o 1º da lista de espera
+    await irPara(page, 'age');
+    await registrarPedido(page, { aluno: 'Aluno 1028', horario: '08:20' });
+    await expect(campoDaAgenda(page, 'erro')).toContainText('Horário cheio');
+    await comHistorico(fonte, () => botaoDoFormulario(page, 'esperar').click());
+    await expect(avisosDoApp(page)).toContainText('Pedido registrado: Aluno 1028 em espera às 08:20 · 1º.');
     await irPara(page, 'proc');
-    await expect(situacaoNoProcessamento(page, 'Aluno 1026')).toHaveText('Em espera às 08:20 · 1º');
+    await expect(situacaoNoProcessamento(page, 'Aluno 1028')).toHaveText('Em espera às 08:20 · 1º');
+    expect(await vooDe(page, 'Aluno 1028')).toEqual([]);
     await conferirInvariantes(page, fonte);
   });
 
@@ -62,13 +71,13 @@ test.describe('Fumaça: as regras do dia', () => {
     // Pelo formulário: 06:30 e, na 2ª, 10:10; o 06:30 tem vaga, e ele voa nele
     await irPara(page, 'age');
     await registrarPedido(page, { aluno: 'Aluno 1027', horario: '06:30', horario2: '10:10' });
-    await expect(avisosDoApp(page)).toContainText('Pedido registrado e aprovado: Aluno 1027 na escala 06:30');
+    await expect(avisosDoApp(page)).toContainText('Pedido registrado: Aluno 1027 na escala 06:30');
     const [v1027] = await vooDe(page, 'Aluno 1027');
     expect(v1027.inicio).toBe('06:30');
     await conferirInvariantes(page, fonte);
   });
 
-  test('(7) as limitações do aluno: "Só voa no" C172 e "Pode voar" de manhã recusam os voos de fora, com o motivo; o formulário oferece só o que serve', async ({ page }) => {
+  test('(7) as limitações do aluno: "Só voa no" C172 recusa o voo de fora, com o motivo; "Pode voar" de manhã leva o pedido da tarde para um horário da manhã; o formulário oferece só o que serve', async ({ page }) => {
     await abrirLocal(page, { agenda: [...pedidosDoDia(14), pedido(100, 1031, { horario: '08:20' }), pedido(101, 1032, { horario: '14:30' })] });
     const fonte = fonteLocal(page);
     await atualizarAEscala(page);
@@ -87,9 +96,12 @@ test.describe('Fumaça: as regras do dia', () => {
     await expect.poll(async () => (await fonte.cadastro()).stu.find(s => s.id === 1032).limitacoes?.horarios?.[0]).toMatchObject({ de: 390, ate: 720 });
     await abrirEscala(page);
     expect(await vooDe(page, 'Aluno 1031')).toEqual([]);
-    expect(await vooDe(page, 'Aluno 1032')).toEqual([]);
     await expect(textosDaEscala(page, 'erros').filter({ hasText: 'Aluno 1031' })).toContainText(['o aluno só voa no C172']);
-    await expect(textosDaEscala(page, 'erros').filter({ hasText: 'Aluno 1032' })).toHaveCount(1);
+    // O horário pedido (14:30) está fora das limitações: o motor o põe num horário da manhã que elas deixam, e avisa
+    const [v1032] = await vooDe(page, 'Aluno 1032');
+    expect(minutos(v1032.inicio)).toBeLessThan(720);
+    await expect(textosDaEscala(page, 'avisos').filter({ hasText: 'Aluno 1032' })).toContainText([/Pedido às 14:30, escalado às \d\d:\d\d/]);
+    await expect(textosDaEscala(page, 'erros').filter({ hasText: 'Aluno 1032' })).toHaveCount(0);
     await conferirInvariantes(page, fonte);
     // O formulário: o C152 vem desligado, com o porquê; no C172 às 10:10, ele voa
     await irPara(page, 'age');

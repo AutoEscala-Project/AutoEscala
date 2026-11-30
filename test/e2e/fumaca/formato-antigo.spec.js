@@ -2,9 +2,9 @@
 // sete janelas, as missões com os nomes de antes, os níveis A01–A09 sem as habilitações, os simuladores com os nomes
 // antigos); no compartilhado, os documentos por data sem a versão do formato (a primeira versão do banco), que o primeiro
 // Operador regrava no formato de agora. Nos dois, a escala sai, as invariantes valem, e o dia de operação segue: um
-// pedido novo entra (no compartilhado, o da Secretaria, aprovado pelo Operador na tela), e a data é aprovada
+// pedido novo entra (no compartilhado, o da Secretaria, com "Atualizar a escala" do Operador), e a data é aprovada
 import {
-  test, expect, irPara, abrir, appPronto, abrirEscala, registrarPedido, aprovar, aprovarNaLinha, situacaoNoProcessamento
+  test, expect, irPara, abrir, appPronto, abrirEscala, registrarPedido, aprovar, atualizarAEscala, situacaoNoProcessamento, linhaDaLista
 } from '../fixtures.js';
 import { avisosDoApp, lerVoos } from '../telas/operacao.js';
 import { criarSupabaseFalso, documentosFase3 } from '../supabase-falso.js';
@@ -46,7 +46,7 @@ test.describe('Fumaça: os dados de um formato antigo', () => {
     // O dia segue: um pedido novo entra, e a data é aprovada
     await irPara(page, 'age');
     await comHistorico(fonte, () => registrarPedido(page, { aluno: 'Aluno 1023', missao: 'Voo Local', horario: '16:20' }));
-    await expect(avisosDoApp(page)).toContainText('Pedido registrado e aprovado');
+    await expect(avisosDoApp(page)).toContainText('Pedido registrado');
     await abrirEscala(page);
     await comHistorico(fonte, () => aprovar(page));
     await conferirInvariantes(page, fonte);
@@ -72,17 +72,17 @@ test.describe('Fumaça: os dados de um formato antigo', () => {
     await expect.poll(() => typeof servidor.dias.get(DIA).conteudo.esquema).toBe('number');
     expect(typeof servidor.banco.get('cadastro').conteudo.esquema).toBe('number');
     await conferirInvariantes(o, fonte);
-    // O dia segue: a Secretaria registra, o Operador aprova o pedido e a data
+    // O dia segue: a Secretaria registra (sem aprovação: Pedro, 30/11), o Operador põe o pedido na escala e aprova a data
     const secretaria = await abrirConta(browser, servidor, CONTAS.secretaria);
     await registrarPedido(secretaria.page, { aluno: 'Aluno 1026', horario: '14:30' });
-    await expect(avisosDoApp(secretaria.page)).toContainText('Pedido registrado: aguardando aprovação.');
-    // O Operador vê o pedido novo em até um minuto (a vigia) e o aprova pela tela: ele entra na escala regravada
+    await expect(avisosDoApp(secretaria.page)).toContainText('Pedido registrado');
+    // O Operador vê o pedido novo em até um minuto (a vigia) e "Atualizar a escala" o põe na escala regravada
     await irPara(o, 'age');
-    const id = servidor.solicitacoes.at(-1).id;
     await o.clock.runFor(60_000);
-    await comHistorico(fonte, () => aprovarNaLinha(o, id).click());
-    await expect(avisosDoApp(o)).toContainText(/Pedido aprovado: Aluno 1026 na escala 14:30/);
-    expect(servidor.solicitacoes.at(-1).aprovada_por).toBe('Operador de Teste');
+    await expect(linhaDaLista(o, servidor.solicitacoes.at(-1).id)).toBeVisible();
+    await comHistorico(fonte, () => atualizarAEscala(o));
+    await expect(situacaoNoProcessamento(o, 'Aluno 1026')).toHaveText(/^Na escala 14:30/);
+    expect(servidor.solicitacoes.at(-1).aprovada_por ?? null).toBeNull();
     await irPara(o, 'proc');
     await expect(situacaoNoProcessamento(o, 'Aluno 1026')).toHaveText(/^Na escala 14:30/);
     await abrirEscala(o);

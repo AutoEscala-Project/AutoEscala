@@ -291,7 +291,8 @@ should only be pedidos from now on."
   formulário, e *Salvar alterações* grava. O registro do pedido no dia guarda a edição que já recebeu (`edicao`, o
   `editada_em`, formato 32): a conciliação leva ao registro o pedido editado depois (os `editados` do plano), com o
   instrutor escolhido e a prioridade do operador, e tira o pino do voo fixo cuja missão, recurso, horário pedido ou
-  duração mudou.
+  duração mudou. A mesma migração troca `cancelar_solicitacao`: o pedido de uma data que já passou não é cancelado,
+  aprovado ou não (antes, só o aprovado).
 
 ## A chave do registro do pedido
 

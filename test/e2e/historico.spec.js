@@ -247,7 +247,7 @@ test.describe('Histórico', () => {
     // Continua fora da escala: o voo dele no dia não voa
     await expect(voo).toHaveCount(0);
     expect(await page.evaluate(data => JSON.parse(localStorage.getItem(`acpm4_dia_${data}`)).pedidos[1000].fly, AMANHA)).toBe(false);
-    // Voando de novo (G2: pelo pedido, registrado e aprovado), o voo vai para as 08:20, sem o cadeado do agendamento desfeito
+    // Voando de novo (G2: pelo pedido, registrado), o voo vai para as 08:20, sem o cadeado do agendamento desfeito
     await voarPeloPedido(page, { aluno: 'Aluno 1000', horario: '08:20' });
     await abrirEscala(page);
     await expect(voo.locator('.c-hr')).toContainText('08:20–09:20');

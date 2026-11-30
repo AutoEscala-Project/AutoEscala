@@ -324,12 +324,12 @@ export const backendLocal = {
     return solicitacao.editada_em;
   },
 
-  // Como o servidor: o pedido que aguarda e o aprovado; o aprovado de uma data que já passou, não (PT403, passada)
+  // Como o servidor: o pedido de uma data que já passou não é cancelado (PT403, passada; a migração dos pedidos editáveis)
   async cancelarSolicitacao(id, por, agora = new Date()) {
     const lista = agendaGuardada(agora);
     const solicitacao = lista.find(s => s.id === id && !s.cancelada_em);
     if (!solicitacao) throw erroDaAgenda('P0002', `pedido ${id} não encontrado ou já cancelado`);
-    if (solicitacao.aprovada_em && solicitacao.data < hojeEmSaoPaulo(agora)) throw erroDaAgenda('PT403', 'o pedido aprovado de uma data que já passou não é cancelado', 'passada');
+    if (solicitacao.data < hojeEmSaoPaulo(agora)) throw erroDaAgenda('PT403', 'o pedido de uma data que já passou não é cancelado', 'passada');
     if (!textoObrigatorio(por, 80)) throw erroDaAgenda('23514', 'informe quem cancelou');
     Object.assign(solicitacao, { cancelada_em: agora.toISOString(), cancelada_por: por.trim() });
     localStorage.setItem(CHAVE_AGENDA, JSON.stringify(lista));

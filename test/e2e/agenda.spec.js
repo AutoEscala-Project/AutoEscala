@@ -1,10 +1,10 @@
 // A Agenda de Solicitações (modo local): a lista da data aberta, a "Data do pedido" e o prazo das 13:00, o registro com
 // "Registrado por", a exceção da coordenação e o cancelamento. O relógio dos testes está em 10/11/2026, 12:00 em São Paulo.
 import { test, comProgresso, expect, abrir, irPara, abrirEscala, lerEscala, campoDaAgenda, contagemDoDia, dataAberta, diaAnterior, diaSeguinte, atualizarAEscala, mudarData, registrarPedido,
-  escolherMissaoDoCurso, missaoDoCursoNaAgenda, appPronto, exportar, AMANHA, linhaDoProcessamento, situacaoNoProcessamento, avisoDoProcessamento, entradasDoHistorico, linhasDosPedidos, linhaDaLista, grupoDosPedidos, buscaDosPedidos, aprovarNaLinha,
-  escolherPedido, campoDoDetalhe, acaoDoPedido, botaoDosPedidos, avisoDosPedidos, estadoDoFormulario, botaoDoFormulario, medirVazioDoDetalhe, textosDaEscala } from './fixtures.js';
+  escolherMissaoDoCurso, missaoDoCursoNaAgenda, appPronto, exportar, AMANHA, linhaDoProcessamento, situacaoNoProcessamento, avisoDoProcessamento, entradasDoHistorico, linhasDosPedidos, linhaDaLista, grupoDosPedidos, buscaDosPedidos,
+  escolherPedido, campoDoDetalhe, acaoDoPedido, botaoDosPedidos, avisoDosPedidos, estadoDoFormulario, botaoDoFormulario, tituloDoFormulario, medirVazioDoDetalhe, textosDaEscala } from './fixtures.js';
 import { razaoDeContraste } from '../helpers/contraste.js';
-import { semAprovarNaDataAberta, semAprovarEmOutraData, SABADO_AO_MEIO_DIA } from './telas/pedido-sem-aprovar.js';
+import { naDataAberta, emOutraData, SABADO_AO_MEIO_DIA } from './telas/pedido-em-outra-data.js';
 import { readFileSync } from 'node:fs';
 import { documentosAtuais } from './supabase-falso.js';
 import { aluno, cenario } from '../helpers/montar.js';
@@ -30,7 +30,7 @@ test.describe('Agenda de Solicitações', () => {
     await expect(pedidos.first()).toContainText('Aluno 1000');
     await expect(pedidos.first()).toContainText('Voo Local · C152 · 1 h');
     await expect(pedidos.first().locator('.lista-meta')).toHaveText('06:30');
-    await expect(pedidos.first()).toContainText('Aprovado por Maria às 12:00 · Na escala 06:30');
+    await expect(pedidos.first()).toContainText('Registrado por Maria às 12:00 · Na escala 06:30');
     // A observação e quem registrou, no detalhe
     await escolherPedido(page, 'Aluno 1000');
     await expect(campoDoDetalhe(page, 'Observação')).toHaveText('Prefere o PR-BTB');
@@ -305,7 +305,7 @@ test.describe('Agenda de Solicitações', () => {
     await irPara(page, 'age');
     await registrarPedido(page, { missao: 'Navegação', recurso: 'PA-34', horario: '07:30' });
     await expect(linhasDosPedidos(page).first()).toContainText('Navegação · PA-34');
-    // Registrado e aprovado na data já gravada, o pedido já está na escala (a linha dele no Processamento)
+    // Registrado na data já gravada, o pedido já está na escala (a linha dele no Processamento)
     await irPara(page, 'proc');
     await expect(linhaDoProcessamento(page, '1000_0_1')).toHaveCount(1);
     // O tipo, nas restrições do pedido (G1); o horário exato fica no dia guardado e aparece nelas, sem as preferências (N14)
@@ -368,7 +368,7 @@ test.describe('Agenda de Solicitações', () => {
     await expect(page.locator('#form-agenda [type="submit"]')).toHaveText('Registrar mesmo assim');
     await page.locator('#form-agenda [type="submit"]').click();
     await expect(linhasDosPedidos(page)).toHaveCount(2);
-    await expect(page.locator('#form-agenda [type="submit"]')).toHaveText('Registrar e aprovar');
+    await expect(page.locator('#form-agenda [type="submit"]')).toHaveText('Registrar pedido');
   });
 
   // A confirmação armada vale para o aluno, a data, a missão, o recurso, o horário e o botão: trocar qualquer um a desfaz.
@@ -393,21 +393,21 @@ test.describe('Agenda de Solicitações', () => {
     // Outro recurso: a confirmação sai; de volta ao mesmo pedido, ela é pedida de novo
     await recurso.selectOption('C152');
     await expect(erro).toBeEmpty();
-    await expect(enviar).toHaveText('Registrar e aprovar');
+    await expect(enviar).toHaveText('Registrar pedido');
     await recurso.selectOption('PA-34');
     await horario.selectOption('07:00');
-    await expect(enviar).toHaveText('Registrar e aprovar');
+    await expect(enviar).toHaveText('Registrar pedido');
     await enviar.click();
     await expect(erro).toHaveText(aviso);
     await horario.selectOption('08:00');
     await expect(erro).toBeEmpty();
-    await expect(enviar).toHaveText('Registrar e aprovar');
+    await expect(enviar).toHaveText('Registrar pedido');
     // Noutra data, o aviso e o botão armado não valem
     await enviar.click();
     await expect(enviar).toHaveText('Registrar mesmo assim');
     await mudarData(page, '2026-11-12');
     await expect(erro).toBeEmpty();
-    await expect(enviar).toHaveText('Registrar e aprovar');
+    await expect(enviar).toHaveText('Registrar pedido');
     await enviar.click();
     await expect(linhasDosPedidos(page)).toContainText(['Navegação · PA-34']);
   });
@@ -420,7 +420,7 @@ test.describe('Agenda de Solicitações', () => {
     for (let i = 0; i < 6; i++) await registrarPedido(page, { aluno: `Aluno ${1000 + i}`, missao: ['Voo Local', 'TGL (TMA)'][i % 2], horario: '08:20' });
     await expect(linhasDosPedidos(page)).toHaveCount(6);
     await registrarPedido(page, { aluno: 'Aluno 1006', horario: '08:20' });
-    await expect(campoDaAgenda(page, 'erro')).toHaveText('Horário cheio: já há 6 voos locais (Voo Local, Voo Solo e TGL) às 08:20, o máximo no mesmo horário (determinação da diretoria). Próximo horário com vaga: 10:10. Para registrar este como o 7º, clique em “Registrar mesmo assim”; para ele esperar uma vaga às 08:20, em “Registrar na lista de espera”.');
+    await expect(campoDaAgenda(page, 'erro')).toHaveText('Horário cheio: já há 6 voos locais (Voo Local, Voo Solo e TGL) às 08:20, o máximo no mesmo horário (determinação da diretoria). Próximo horário com vaga: 10:10. Para este voar como o 7º, clique em “Registrar mesmo assim”; para a escala pôr o voo em outro horário (ou na lista de espera das 08:20, se o aluno só pode nele), em “Sem confirmar o 7º”.');
     await expect(page.locator('#form-agenda [type="submit"]')).toHaveText('Registrar mesmo assim');
     await expect(linhasDosPedidos(page)).toHaveCount(6);
     // Outra missão no mesmo horário não tem o limite
@@ -447,7 +447,7 @@ test.describe('Agenda de Solicitações', () => {
     await campoDaAgenda(page, 'horario').selectOption('08:20');
     await campoDaAgenda(page, 'por').fill('Coordenação');
     await campoDaAgenda(page, 'excecao').click();
-    await expect(page.locator('#toast-box')).toContainText('Pedido registrado e aprovado para ter 10/11 pela Exceção da Coordenação.');
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado para ter 10/11 pela Exceção da Coordenação.');
     // A lista é a da data aberta: o pedido está no dia 10
     await expect(linhasDosPedidos(page)).toHaveCount(0);
     await expect(contagemDoDia(page, '2026-11-10')).toHaveText('1');
@@ -469,7 +469,7 @@ test.describe('Agenda de Solicitações', () => {
     await expect(page.locator('#agenda-data')).toHaveText('quarta-feira, 11/11/2026');
     await expect(dataAberta(page)).toHaveAttribute('data-data', '2026-11-11');
     await registrarPedido(page, { horario: '08:20' });
-    await expect(page.locator('#toast-box')).toContainText('Pedido registrado e aprovado para sex 13/11.');
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado para sex 13/11.');
     await expect(contagemDoDia(page, '2026-11-13')).toHaveText('1');
     await expect(data).toHaveValue('2026-11-13');
     // Os pedidos da data do campo valem para o aviso de voo já marcado; trocar a data desfaz a confirmação
@@ -477,7 +477,7 @@ test.describe('Agenda de Solicitações', () => {
     await expect(campoDaAgenda(page, 'erro')).toContainText('Aluno 1000 já tem voo marcado em 13/11: Voo Local · C152 às 08:20.');
     await data.selectOption('2026-11-12');
     await expect(campoDaAgenda(page, 'erro')).toBeEmpty();
-    await expect(page.locator('#form-agenda [type="submit"]')).toHaveText('Registrar e aprovar');
+    await expect(page.locator('#form-agenda [type="submit"]')).toHaveText('Registrar pedido');
     await mudarData(page, '2026-11-14');
     await expect(data).toHaveValue('2026-11-14');
   });
@@ -592,7 +592,7 @@ test.describe('Agenda de Solicitações', () => {
     await expect(entradasDoHistorico(page, 'Pedidos: Aluno 1000 saiu da escala, pedido cancelado')).toHaveCount(1);
   });
 
-  test('a linha diz onde o aprovado está na escala; na data sem escala gravada, "Atualizar a escala", no Processamento, o põe lá', async ({ page }) => {
+  test('a linha diz onde o pedido está na escala; na data sem escala gravada, "Atualizar a escala", no Processamento, o põe lá', async ({ page }) => {
     await abrir(page, { estado: cenario({ stu: [aluno(1000, { fly: false }), aluno(1001, { fly: false })] }), url: './?data=2026-11-12' });
     await irPara(page, 'age');
     await registrarPedido(page, { aluno: 'Aluno 1000' });
@@ -608,25 +608,23 @@ test.describe('Agenda de Solicitações', () => {
     await mudarData(page, '2026-11-13');
     await registrarPedido(page, { aluno: 'Aluno 1000' });
     await expect(linhasDosPedidos(page)).toContainText(['· Entra com Atualizar a escala']);
-    // De volta à data atualizada (já gravada), o aprovado entra na hora
+    // De volta à data atualizada (já gravada), o pedido entra na hora
     await mudarData(page, '2026-11-12');
     await registrarPedido(page, { aluno: 'Aluno 1000', horario: '14:30' });
     await expect(campoDaAgenda(page, 'erro')).toContainText('Aluno 1000 já tem voo marcado em 12/11');
-    await botaoDoFormulario(page, 'aprovar').click();
-    await expect(page.locator('#toast-box')).toContainText('Pedido registrado e aprovado: Aluno 1000 na escala 14:30.');
+    await botaoDoFormulario(page, 'registrar').click();
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado: Aluno 1000 na escala 14:30.');
   });
 
-  test('"Atualizar a escala", no Processamento, põe os aprovados da data na escala', async ({ page }) => {
+  test('"Atualizar a escala", no Processamento, põe os pedidos da data na escala', async ({ page }) => {
     const DATA = '2026-11-12';
     await abrir(page, { estado: cenario({ stu: [aluno(1000, { fly: false }), aluno(1001, { fly: false })] }), url: `./?data=${DATA}` });
     await irPara(page, 'age');
     await registrarPedido(page, { aluno: 'Aluno 1000', horario: '08:20', horas: 2.5 });
     await registrarPedido(page, { aluno: 'Aluno 1001', missao: 'IFR', horario: '14:30' });
-    // O que aguarda a aprovação não entra
-    await registrarPedido(page, { aluno: 'Aluno 1001', missao: 'Navegação', horario: '16:20', botao: 'sem-aprovar' });
 
     await irPara(page, 'proc');
-    await expect(avisoDoProcessamento(page)).toContainText('2 pedidos aprovados fora da escala.');
+    await expect(avisoDoProcessamento(page)).toContainText('2 pedidos fora da escala.');
     await atualizarAEscala(page);
     await expect(situacaoNoProcessamento(page, '1000_0_1')).toHaveText(/^Na escala 08:20/);
     await expect.poll(() => page.evaluate(data => JSON.parse(localStorage.getItem(`acpm4_dia_${data}`)).pedidos[1000].jan, DATA)).toBe('h500');
@@ -857,11 +855,11 @@ test.describe('A Agenda pelo curso do aluno', () => {
     await abrirComOsCursos(page, { agenda: seisLocais() });
     const [erro, registrar] = [campoDaAgenda(page, 'erro'), page.locator('#form-agenda [type="submit"]')];
     await registrarPedido(page, { aluno: 'Aluno 1001', horario: '08:20' });
-    await expect(erro).toHaveText('Horário cheio: já há 6 voos locais (Voo Local, Voo Solo e TGL) às 08:20, o máximo no mesmo horário (determinação da diretoria). Próximo horário com vaga: 10:10. Para registrar este como o 7º, clique em “Registrar mesmo assim”; para ele esperar uma vaga às 08:20, em “Registrar na lista de espera”.');
+    await expect(erro).toHaveText('Horário cheio: já há 6 voos locais (Voo Local, Voo Solo e TGL) às 08:20, o máximo no mesmo horário (determinação da diretoria). Próximo horário com vaga: 10:10. Para este voar como o 7º, clique em “Registrar mesmo assim”; para a escala pôr o voo em outro horário (ou na lista de espera das 08:20, se o aluno só pode nele), em “Sem confirmar o 7º”.');
     await expect(registrar).toHaveText('Registrar mesmo assim');
     await registrar.click();
-    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: .+ na escala \d\d:\d\d\./);
-    await expect(registrar).toHaveText('Registrar e aprovar');
+    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado: .+ na escala \d\d:\d\d\./);
+    await expect(registrar).toHaveText('Registrar pedido');
     const setimo = (await agendaGuardada(page)).at(-1);
     expect([setimo.aluno, setimo.limite_confirmado_por, Boolean(setimo.limite_confirmado_em)]).toEqual([1001, 'Maria', true]);
     // O voo já marcado confirmado sozinho não registra a confirmação do limite
@@ -873,7 +871,7 @@ test.describe('A Agenda pelo curso do aluno', () => {
     expect([outro.missao, outro.limite_confirmado_por, outro.limite_confirmado_em]).toEqual(['Navegação', null, null]);
     // Com o 7º registrado, o aviso do seguinte conta os 7
     await registrarPedido(page, { aluno: 'Ana', codigo: 'IN-01', horario: '08:20' });
-    await expect(erro).toHaveText('Horário cheio: já há 7 voos locais (Voo Local, Voo Solo e TGL) às 08:20, o máximo no mesmo horário (determinação da diretoria). Próximo horário com vaga: 10:10. Para registrar este como o 8º, clique em “Registrar mesmo assim”; para ele esperar uma vaga às 08:20, em “Registrar na lista de espera”.');
+    await expect(erro).toHaveText('Horário cheio: já há 7 voos locais (Voo Local, Voo Solo e TGL) às 08:20, o máximo no mesmo horário (determinação da diretoria). Próximo horário com vaga: 10:10. Para este voar como o 8º, clique em “Registrar mesmo assim”; para a escala pôr o voo em outro horário (ou na lista de espera das 08:20, se o aluno só pode nele), em “Sem confirmar o 7º”.');
   });
 
   // O duplo clique arma a confirmação com o primeiro clique; o segundo, do mesmo duplo clique, não confirma o que o aviso
@@ -892,7 +890,7 @@ test.describe('A Agenda pelo curso do aluno', () => {
     await expect(linhasDosPedidos(page)).toHaveCount(6);
     expect(await agendaGuardada(page)).toHaveLength(12);
     await registrar.click();
-    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: .+ na escala \d\d:\d\d\./);
+    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado: .+ na escala \d\d:\d\d\./);
     expect((await agendaGuardada(page)).at(-1).limite_confirmado_por).toBe('Maria');
     // O voo já marcado: o duplo clique também só arma
     await campoDaAgenda(page, 'aluno').selectOption({ label: 'Aluno 1001' });
@@ -910,11 +908,11 @@ test.describe('A Agenda pelo curso do aluno', () => {
     await campoDaAgenda(page, 'recurso').selectOption('C152');
     await campoDaAgenda(page, 'horario').selectOption('08:20');
     await excecao.dblclick();
-    await expect(erro).toContainText('Para registrar este como o 7º, clique em “Registrar mesmo assim”; para ele esperar uma vaga às 08:20, em “Registrar na lista de espera”.');
+    await expect(erro).toContainText('Para este voar como o 7º, clique em “Registrar mesmo assim”; para a escala pôr o voo em outro horário (ou na lista de espera das 08:20, se o aluno só pode nele), em “Sem confirmar o 7º”.');
     await expect(excecao).toHaveText('Registrar mesmo assim');
     expect(await agendaGuardada(page)).toHaveLength(13);
     await excecao.click();
-    await expect(page.locator('#toast-box')).toContainText('Pedido registrado e aprovado para ter 10/11 pela Exceção da Coordenação.');
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado para ter 10/11 pela Exceção da Coordenação.');
     expect((await agendaGuardada(page)).at(-1).limite_confirmado_por).toBe('Maria');
   });
 
@@ -927,10 +925,10 @@ test.describe('A Agenda pelo curso do aluno', () => {
     // aviso passa a dizer as duas causas
     await page.evaluate(p => localStorage.setItem('acpm4_agenda', JSON.stringify([...JSON.parse(localStorage.getItem('acpm4_agenda')), p])), pedidoGuardado(6));
     await registrar.click();
-    await expect(erro).toHaveText('Aluno 1001 já tem voo marcado em 11/11: Navegação · C152 às 10:10. É um reagendamento ou mais um voo? Horário cheio: já há 6 voos locais (Voo Local, Voo Solo e TGL) às 08:20, o máximo no mesmo horário (determinação da diretoria). Próximo horário com vaga: 10:10. Para registrar mesmo assim, clique em “Registrar mesmo assim”; para ele esperar uma vaga às 08:20, em “Registrar na lista de espera”.');
+    await expect(erro).toHaveText('Aluno 1001 já tem voo marcado em 11/11: Navegação · C152 às 10:10. É um reagendamento ou mais um voo? Horário cheio: já há 6 voos locais (Voo Local, Voo Solo e TGL) às 08:20, o máximo no mesmo horário (determinação da diretoria). Próximo horário com vaga: 10:10. Para registrar mesmo assim, clique em “Registrar mesmo assim”; para a escala pôr o voo em outro horário (ou na lista de espera das 08:20, se o aluno só pode nele), em “Sem confirmar o 7º”.');
     await expect(registrar).toHaveText('Registrar mesmo assim');
     await registrar.click();
-    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: .+ na escala \d\d:\d\d\./);
+    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado: .+ na escala \d\d:\d\d\./);
     expect((await agendaGuardada(page)).at(-1).limite_confirmado_por).toBe('Maria');
   });
 
@@ -945,9 +943,9 @@ test.describe('A Agenda pelo curso do aluno', () => {
     await campoDaAgenda(page, 'horario').selectOption('08:20');
     await campoDaAgenda(page, 'por').fill('Coordenação');
     await excecao.click();
-    await expect(campoDaAgenda(page, 'erro')).toContainText('Para registrar este como o 7º, clique em “Registrar mesmo assim”; para ele esperar uma vaga às 08:20, em “Registrar na lista de espera”.');
+    await expect(campoDaAgenda(page, 'erro')).toContainText('Para este voar como o 7º, clique em “Registrar mesmo assim”; para a escala pôr o voo em outro horário (ou na lista de espera das 08:20, se o aluno só pode nele), em “Sem confirmar o 7º”.');
     await expect(excecao).toHaveText('Registrar mesmo assim');
-    await expect(page.locator('#form-agenda [type="submit"]')).toHaveText('Registrar e aprovar');
+    await expect(page.locator('#form-agenda [type="submit"]')).toHaveText('Registrar pedido');
     await expect(page.locator('#form-agenda [type="submit"]')).toBeDisabled();
     // Desarmada (outro horário), ela volta a ser a Exceção da Coordenação
     await campoDaAgenda(page, 'horario').selectOption('10:10');
@@ -955,7 +953,7 @@ test.describe('A Agenda pelo curso do aluno', () => {
     await campoDaAgenda(page, 'horario').selectOption('08:20');
     await excecao.click();
     await excecao.click();
-    await expect(page.locator('#toast-box')).toContainText('Pedido registrado e aprovado para ter 10/11 pela Exceção da Coordenação.');
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado para ter 10/11 pela Exceção da Coordenação.');
     await expect(excecao).toHaveText('Exceção da Coordenação');
     const setimo = (await agendaGuardada(page)).at(-1);
     expect([setimo.data, setimo.excecao, setimo.limite_confirmado_por]).toEqual(['2026-11-10', true, 'Coordenação']);
@@ -969,9 +967,9 @@ test.describe('A missão do curso do pedido na escala', () => {
 
   test('com o progresso desligado, o pedido entra com a missão do curso dele, e a Lista mostra o código', async ({ page }) => {
     await abrirComOsCursos(page);
-    // Registrado e aprovado na data já gravada, ele entra na escala na hora
+    // Registrado na data já gravada, ele entra na escala na hora
     await registrarPedido(page, { aluno: 'Maria', codigo: 'NAV-150NM', horario: '08:20' });
-    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: .+ na escala \d\d:\d\d\./);
+    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado: .+ na escala \d\d:\d\d\./);
     await expect(page.locator('#toast-box')).not.toContainText('sem missão do curso');
     await expect.poll(async () => { const p = (await diaGuardado(page)).pedidos[1000]; return p && [p.mis, p.etapa, p.cursoDaEtapa, p.eq, p.nb]; })
       .toEqual(['Navegação', 'NAV-150NM', 'PP', 'C152', 3]);
@@ -1002,10 +1000,13 @@ comProgresso.describe('A missão do curso do pedido, com o progresso ligado', ()
   // A missão do curso que saiu do programa depois do registro não entra; com o progresso ligado, a próxima do programa entra
   // no lugar dela, e o app diz qual (não "pelo tipo da missão")
   comProgresso('a missão do curso do pedido que saiu do programa: entra a próxima do programa, e o app diz qual', async ({ page }) => {
+    const QUINTA = '2026-11-12';
     await abrirComOsCursos(page);
-    // Registrado sem aprovar: a missão do curso sai do programa antes da aprovação
-    await registrarPedido(page, { aluno: 'Maria', codigo: 'IN-01', horario: '08:20', botao: 'sem-aprovar' });
-    await expect(linhasDosPedidos(page)).toHaveCount(1);
+    // Registrado para a quinta (sem escala gravada: ele espera "Atualizar a escala"), a missão do curso sai do programa
+    // antes de ele entrar
+    await campoDaAgenda(page, 'data').selectOption(QUINTA);
+    await registrarPedido(page, { aluno: 'Maria', codigo: 'IN-01', horario: '08:20' });
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado para qui 12/11.');
     await page.evaluate(() => {
       const guardado = JSON.parse(localStorage.getItem('acpm4_cursos'));
       guardado.cursos.find(c => c.sigla === 'PP').missoes.find(m => m.codigo === 'IN-01').removida = true;
@@ -1013,91 +1014,94 @@ comProgresso.describe('A missão do curso do pedido, com o progresso ligado', ()
     });
     await page.reload();
     await appPronto(page);
-    await irPara(page, 'age');
-    await aprovarNaLinha(page, 'Maria').click();
-    await expect.poll(() => page.evaluate(d => JSON.parse(localStorage.getItem(`acpm4_dia_${d}`)).pedidos[1000]?.etapa, AMANHA)).toMatch(/^IN-/);
-    const etapa = await page.evaluate(d => JSON.parse(localStorage.getItem(`acpm4_dia_${d}`)).pedidos[1000].etapa, AMANHA);
-    await expect(page.locator('#toast-box')).toContainText(`Pedido aprovado: Maria na escala 08:20 · 1 pedido com a missão do curso fora do programa: entrou como ${etapa} · qua 11/11.`);
+    await mudarData(page, QUINTA);
+    await atualizarAEscala(page);
+    await expect.poll(() => page.evaluate(d => JSON.parse(localStorage.getItem(`acpm4_dia_${d}`))?.pedidos[1000]?.etapa, QUINTA)).toMatch(/^IN-/);
+    const etapa = await page.evaluate(d => JSON.parse(localStorage.getItem(`acpm4_dia_${d}`)).pedidos[1000].etapa, QUINTA);
+    expect(etapa).not.toBe('IN-01');
+    await expect(page.locator('#toast-box')).toContainText(`1 pedido com a missão do curso fora do programa: entrou como ${etapa}`);
     await expect(page.locator('#toast-box')).not.toContainText('pelo tipo da missão');
   });
 
   comProgresso('a missão do curso do pedido vale mais que a próxima do programa', async ({ page }) => {
     await abrirComOsCursos(page);
     await registrarPedido(page, { aluno: 'Maria', codigo: 'NAV-150NM', horario: '08:20' });
-    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: .+ na escala \d\d:\d\d\./);
+    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado: .+ na escala \d\d:\d\d\./);
     await expect.poll(() => page.evaluate(d => JSON.parse(localStorage.getItem(`acpm4_dia_${d}`)).pedidos[1000]?.etapa, AMANHA)).toBe('NAV-150NM');
   });
 });
 
-// A página dos pedidos (D2): a lista da data aberta por estado (o componente de lista e detalhe), "Aprovar" na linha do que
-// aguarda, "Aprovar todos", o detalhe só de leitura com "Retirar aprovação", "Cancelar pedido" e "Registrar de novo…", o
-// formulário com a 2ª preferência e os dois botões do 7º voo local, e a entrada do aprovado na escala: na hora, só na data
-// aberta já gravada; senão, "Atualizar a escala", no Processamento (G2)
+// A página dos pedidos (D2): a lista da data aberta por estado (os pedidos e os cancelados: não há aprovação, Pedro, 30/11),
+// o detalhe só de leitura com "Editar pedido", "Cancelar pedido" e "Registrar de novo…", o formulário com a 2ª preferência
+// e os dois botões do 7º voo local, a edição do pedido no mesmo formulário, e a entrada do pedido na escala: na hora, só na
+// data aberta já gravada; senão, "Atualizar a escala", no Processamento (G2)
 test.describe('A página dos pedidos', () => {
-  // Os pedidos guardados com as colunas da aprovação (a conversão de antes da aprovação não mexe neles)
-  const comAprovacao = (id, extra = {}) => pedidoGuardado(id, { aprovada_em: null, aprovada_por: null, aprovacao_retirada_em: null, aprovacao_retirada_por: null, horario2: null, ...extra });
-  const aprovadoGuardado = (id, extra = {}) => comAprovacao(id, { aprovada_em: '2026-11-10T14:30:00.000Z', aprovada_por: 'Operador', ...extra });
+  // Os pedidos guardados com as colunas do banco (a aprovação de antes, sem uso, e a edição)
+  const guardadoNoBanco = (id, extra = {}) => pedidoGuardado(id, { aprovada_em: null, aprovada_por: null, aprovacao_retirada_em: null, aprovacao_retirada_por: null, horario2: null,
+    editada_em: null, editada_por: null, ...extra });
+  // O pedido aprovado antes (a aprovação saiu do app): é um pedido como os outros
+  const aprovadoGuardado = (id, extra = {}) => guardadoNoBanco(id, { aprovada_em: '2026-11-10T14:30:00.000Z', aprovada_por: 'Operador', ...extra });
   const daMaria = { aluno: 1000, aluno_nome: 'Maria' }, doAluno1001 = { aluno: 1001, aluno_nome: 'Aluno 1001' }, daAna = { aluno: 1002, aluno_nome: 'Ana' };
   const diaGuardadoDe = (page, data = AMANHA) => page.evaluate(d => JSON.parse(localStorage.getItem(`acpm4_dia_${d}`)), data);
 
-  test('a lista por estado: os que aguardam, com "Aprovar"; os aprovados; os cancelados esmaecidos; o cartão', async ({ page }) => {
+  test('a lista por estado: os pedidos (sem aprovação: nenhum "Aprovar"); os cancelados esmaecidos; o cartão', async ({ page }) => {
     await abrirComOsCursos(page, { agenda: [
-      comAprovacao(1, daMaria), aprovadoGuardado(2, { ...doAluno1001, horario: '10:10' }),
-      comAprovacao(3, { ...daAna, cancelada_em: '2026-11-10T14:40:00.000Z', cancelada_por: 'Ana' })
+      guardadoNoBanco(1, daMaria), aprovadoGuardado(2, { ...doAluno1001, horario: '10:10' }),
+      guardadoNoBanco(3, { ...daAna, cancelada_em: '2026-11-10T14:40:00.000Z', cancelada_por: 'Ana' })
     ] });
     await expect(page.locator('#s-age h2')).toHaveText('Pedidos');
-    await expect(grupoDosPedidos(page, 'aguardando')).toContainText('Aguardando aprovação');
-    await expect(grupoDosPedidos(page, 'aprovados')).toContainText('Aprovados');
+    await expect(grupoDosPedidos(page, 'pedidos')).toContainText('Pedidos');
     await expect(grupoDosPedidos(page, 'cancelados')).toContainText('Cancelados');
+    await expect(grupoDosPedidos(page, 'aguardando')).toHaveCount(0);
+    await expect(grupoDosPedidos(page, 'aprovados')).toHaveCount(0);
     await expect(linhasDosPedidos(page)).toHaveCount(3);
     await expect(linhasDosPedidos(page).locator('.lista-titulo')).toHaveText(['Maria', 'Aluno 1001', 'Ana']);
     await expect(linhaDaLista(page, 1)).toContainText('Maria');
     await expect(linhaDaLista(page, 1)).toContainText('Voo Local · C152 · 1 h');
     await expect(linhaDaLista(page, 1)).toContainText('08:20');
-    await expect(linhaDaLista(page, 1)).toContainText('Registrado por Maria às 11:00');
-    await expect(aprovarNaLinha(page, 1)).toHaveAccessibleName('Aprovar o pedido de Maria (Voo Local · C152 às 08:20)');
-    await expect(aprovarNaLinha(page, 2)).toHaveCount(0);
-    await expect(linhaDaLista(page, 2)).toContainText('Aprovado por Operador às 11:30 · Entra com Atualizar a escala');
+    // O pedido sem aprovação e o aprovado antes são iguais: quem registrou, e "Entra com Atualizar a escala"
+    await expect(linhaDaLista(page, 1)).toContainText('Registrado por Maria às 11:00 · Entra com Atualizar a escala');
+    await expect(linhaDaLista(page, 2)).toContainText('Registrado por Maria às 11:00 · Entra com Atualizar a escala');
+    await expect(page.locator('#age [data-act="aprovar-pedido"]')).toHaveCount(0);
     await expect(linhaDaLista(page, 3)).toHaveClass(/\bapagado\b/);
     // Recolhido, o grupo fica só com o cabeçalho
     await grupoDosPedidos(page, 'cancelados').click();
     await expect(linhaDaLista(page, 3)).toHaveCount(0);
     await grupoDosPedidos(page, 'cancelados').click();
     await expect(linhaDaLista(page, 3)).toContainText('Cancelado por Ana em 10/11 11:40');
-    await expect(botaoDosPedidos(page, 'aprovar-todos')).toHaveText('Aprovar todos (1)');
-    // O cartão Pedidos: os registrados, os que aguardam (pedem atenção), os aprovados e os aprovados fora da escala
-    await expect(page.locator('#linha a.tarefa[data-tarefa="aguardando"]')).toHaveAttribute('data-estado', 'atencao');
-    await expect(page.locator('#linha a.tarefa[data-tarefa="aprovados"] .tarefa-valor')).toHaveText('1 de 2');
-    await expect(page.locator('#linha a.tarefa[data-tarefa="fora-da-escala"] .tarefa-valor')).toHaveText('1');
+    // O cartão Pedidos: os registrados e os fora da escala (sem as tarefas da aprovação)
+    await expect(page.locator('#linha a.tarefa[data-tarefa="registrados"] .tarefa-valor')).toHaveText('2');
+    await expect(page.locator('#linha a.tarefa[data-tarefa="fora-da-escala"] .tarefa-valor')).toHaveText('2');
+    await expect(page.locator('#linha a.tarefa[data-tarefa="aguardando"], #linha a.tarefa[data-tarefa="aprovados"]')).toHaveCount(0);
   });
 
-  test('"Aprovar" na linha: na data aberta já gravada, o pedido entra na escala na hora, e o Histórico diz', async ({ page }) => {
-    await abrirComOsCursos(page, { agenda: [comAprovacao(1, doAluno1001)] });
-    await aprovarNaLinha(page, 1).click();
-    await expect(page.locator('#toast-box')).toContainText(/Pedido aprovado: .+ na escala \d\d:\d\d · /);
-    await expect(linhaDaLista(page, 1)).toContainText('Aprovado por Operador às 12:00 · Na escala 08:20');
-    await expect(grupoDosPedidos(page, 'aguardando')).toHaveCount(0);
-    await expect.poll(async () => (await diaGuardadoDe(page)).importadas).toEqual([1]);
+  test('o pedido registrado na data aberta já gravada entra na escala na hora, e o Histórico diz', async ({ page }) => {
+    await abrirComOsCursos(page);
+    await registrarPedido(page, { aluno: 'Aluno 1001', horario: '08:20' });
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado: Aluno 1001 na escala 08:20.');
+    const { id } = (await agendaGuardada(page)).at(-1);
+    await expect(linhaDaLista(page, id)).toContainText('Registrado por Maria às 12:00 · Na escala 08:20');
+    await expect.poll(async () => (await diaGuardadoDe(page)).importadas).toEqual([id]);
     await expect(entradasDoHistorico(page, 'Pedidos: Aluno 1001 entrou na escala (Voo Local · às 08:20 · 1 h)')).toHaveCount(1);
     await irPara(page, 'proc');
     await expect(situacaoNoProcessamento(page, '1001_0_1')).toHaveText(/^Na escala 08:20/);
   });
 
-  // linha-fix-polimento-da-tela (Pedro, 28/11): a barra de Pedidos arrumada (a busca e "+ Novo pedido" numa fileira, "Aprovar
-  // todos" na de baixo, a contagem por último) e os controles da tela do mesmo tamanho: a altura, a letra e o raio de
+  // linha-fix-polimento-da-tela (Pedro, 28/11): a barra de Pedidos arrumada (a busca e "+ Novo pedido" numa fileira, a
+  // contagem embaixo; "Aprovar todos" saiu com a aprovação) e os controles da tela do mesmo tamanho: a altura, a letra e o raio de
   // --ctl-h (css/base.css) nos botões e nos campos, na barra e no formulário; no celular, 44 px
   for (const largura of [1280, 390]) {
     test(`a ${largura} px, a barra de Pedidos alinhada, e os botões e os campos do mesmo tamanho`, async ({ page }) => {
       await page.setViewportSize({ width: largura, height: 900 });
-      await abrirComOsCursos(page, { agenda: [comAprovacao(1, daMaria), comAprovacao(2, { ...daAna, horario: '10:10' })] });
+      await abrirComOsCursos(page, { agenda: [guardadoNoBanco(1, daMaria), guardadoNoBanco(2, { ...daAna, horario: '10:10' })] });
       const altura = largura < 641 ? 44 : 36;
       const caixa = sel => page.locator(sel).boundingBox();
-      const [busca, novo, todos, contagem] = await Promise.all([caixa('#s-age [data-flt="age"]'), caixa('#agenda-novo'), caixa('#agenda-aprovar-todos'), caixa('#age-contagem')]);
+      await expect(page.locator('#agenda-aprovar-todos')).toHaveCount(0);
+      const [busca, novo, contagem] = await Promise.all([caixa('#s-age [data-flt="age"]'), caixa('#agenda-novo'), caixa('#age-contagem')]);
       expect(Math.abs((busca.y + busca.height / 2) - (novo.y + novo.height / 2))).toBeLessThanOrEqual(1);
       expect(novo.x).toBeGreaterThan(busca.x + busca.width);
-      expect(todos.y).toBeGreaterThanOrEqual(busca.y + busca.height);
-      expect(contagem.y).toBeGreaterThanOrEqual(todos.y + todos.height);
-      for (const c of [busca, novo, todos]) expect(Math.round(c.height)).toBe(altura);
+      expect(contagem.y).toBeGreaterThanOrEqual(busca.y + busca.height);
+      for (const c of [busca, novo]) expect(Math.round(c.height)).toBe(altura);
       // O formulário do pedido novo: os campos e os botões com a mesma altura, a mesma letra e o mesmo raio
       if (largura < 800) await botaoDosPedidos(page, 'novo').click();
       const medidas = await page.locator('#form-agenda').evaluate(form => [...form.querySelectorAll('select, input, .ag-botoes button')]
@@ -1113,22 +1117,20 @@ test.describe('A página dos pedidos', () => {
     });
   }
 
-  test('"Aprovar todos" aprova só os que a busca mostra', async ({ page }) => {
-    await abrirComOsCursos(page, { agenda: [comAprovacao(1, daMaria), comAprovacao(2, { ...daAna, horario: '10:10' }), comAprovacao(3, { ...doAluno1001, horario: '12:40' })] });
-    await expect(botaoDosPedidos(page, 'aprovar-todos')).toHaveText('Aprovar todos (3)');
+  test('a busca filtra a lista dos pedidos (sem "Aprovar todos")', async ({ page }) => {
+    await abrirComOsCursos(page, { agenda: [guardadoNoBanco(1, daMaria), guardadoNoBanco(2, { ...daAna, horario: '10:10' }), guardadoNoBanco(3, { ...doAluno1001, horario: '12:40' })] });
+    await expect(linhasDosPedidos(page)).toHaveCount(3);
     await buscaDosPedidos(page).fill('ana');
-    await expect(botaoDosPedidos(page, 'aprovar-todos')).toHaveText('Aprovar os filtrados (1)');
-    await botaoDosPedidos(page, 'aprovar-todos').click();
-    await expect(page.locator('#toast-box')).toContainText('1 pedido aprovado: 1 na escala · qua 11/11.');
+    await expect(linhasDosPedidos(page).locator('.lista-titulo')).toHaveText(['Ana']);
     await buscaDosPedidos(page).fill('');
-    await expect(botaoDosPedidos(page, 'aprovar-todos')).toHaveText('Aprovar todos (2)');
-    expect((await agendaGuardada(page)).filter(s => s.aprovada_em).map(s => s.id)).toEqual([2]);
+    await expect(linhasDosPedidos(page)).toHaveCount(3);
+    expect((await agendaGuardada(page)).filter(s => s.aprovada_em)).toEqual([]);
   });
 
-  test('o detalhe, só de leitura: a missão do curso e o recurso; "Retirar aprovação" pede o segundo clique; "Registrar de novo…" preenche o formulário; "Cancelar pedido"', async ({ page }) => {
+  test('o detalhe, só de leitura: a missão do curso e o recurso; "Editar pedido" primeiro; "Registrar de novo…" preenche o formulário; "Cancelar pedido"', async ({ page }) => {
     await abrirComOsCursos(page);
     await registrarPedido(page, { aluno: 'Maria', codigo: 'NAV-150NM', horario: '08:20', horario2: '10:10', obs: 'Leva o fone' });
-    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: .+ na escala \d\d:\d\d\./);
+    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado: .+ na escala \d\d:\d\d\./);
     const { id } = (await agendaGuardada(page)).at(-1);
     await escolherPedido(page, id);
     await expect(page.locator('#form-agenda')).toBeHidden();
@@ -1140,19 +1142,15 @@ test.describe('A página dos pedidos', () => {
     await expect(campoDoDetalhe(page, '2ª preferência')).toHaveText('10:10');
     await expect(campoDoDetalhe(page, 'Duração')).toHaveText('3 h');
     await expect(campoDoDetalhe(page, 'Observação')).toHaveText('Leva o fone');
-    await expect(campoDoDetalhe(page, 'Situação')).toHaveText('Aprovado por Maria em 10/11 12:00');
+    await expect(campoDoDetalhe(page, 'Situação')).toHaveText('Registrado por Maria em 10/11 12:00');
     await expect(campoDoDetalhe(page, 'Na escala')).toHaveText(/^Na escala \d\d:\d\d$/);
-    // Nada se edita no detalhe
+    await expect(campoDoDetalhe(page, 'Editado por')).toHaveCount(0);
+    // Nada se edita no detalhe; as ações, nesta ordem: "Editar pedido", "Cancelar pedido", "Registrar de novo…" (nada da
+    // aprovação)
     await expect(page.locator('#det-age .det input, #det-age .det select')).toHaveCount(0);
-
-    await acaoDoPedido(page, 'retirar').click();
-    await expect(acaoDoPedido(page, 'retirar')).toHaveText('Confirmar retirada');
-    await acaoDoPedido(page, 'retirar').click();
-    // G2: a retirada se aplica sozinha: o voo sai, e o lugar dorme
-    await expect(page.locator('#toast-box')).toContainText('Aprovação retirada: o pedido volta a aguardar. Maria saiu da escala.');
-    await expect(campoDoDetalhe(page, 'Situação')).toHaveText('Aguardando aprovação');
-    await expect(campoDoDetalhe(page, 'Aprovação retirada')).toHaveText('por Maria em 10/11 12:00');
-    await expect(campoDoDetalhe(page, 'Na escala')).toHaveCount(0);
+    await expect(page.locator('#det-age .det-rodape button')).toHaveText(['Editar pedido', 'Cancelar pedido', 'Registrar de novo…']);
+    await expect(acaoDoPedido(page, 'aprovar')).toHaveCount(0);
+    await expect(acaoDoPedido(page, 'retirar')).toHaveCount(0);
 
     await acaoDoPedido(page, 'repetir').click();
     await expect(page.locator('#form-agenda')).toBeVisible();
@@ -1175,11 +1173,11 @@ test.describe('A página dos pedidos', () => {
     await expect(acaoDoPedido(page, 'repetir')).toBeVisible();
   });
 
-  test('registrar e aprovar numa data sem escala gravada não grava a data; "Atualizar a escala", no Processamento, põe o pedido na escala', async ({ page }) => {
+  test('registrar numa data sem escala gravada não grava a data; "Atualizar a escala", no Processamento, põe o pedido na escala', async ({ page }) => {
     await abrir(page, { estado: comAlunos(), url: './?data=2026-11-12' });
     await irPara(page, 'age');
     await registrarPedido(page);
-    await expect(page.locator('#toast-box')).toContainText('Pedido registrado e aprovado. A escala desta data ainda não foi gravada: “Atualizar a escala”, no Processamento, a começa.');
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado. A escala desta data ainda não foi gravada: “Atualizar a escala”, no Processamento, a começa.');
     expect(await page.evaluate(() => localStorage.getItem('acpm4_dia_2026-11-12'))).toBeNull();
     await expect(linhaDaLista(page, 'Aluno 1000')).toContainText('· Entra com Atualizar a escala');
     await atualizarAEscala(page);
@@ -1191,36 +1189,34 @@ test.describe('A página dos pedidos', () => {
     await expect(entradasDoHistorico(page, 'Pedidos: Aluno 1000 entrou na escala (Voo Local · às 06:30 · 1 h)')).toHaveCount(1);
   });
 
-  test('"Registrar sem aprovar": o pedido aguarda aprovação, fora da escala; o aviso, a linha de estado e a linha à vista', async ({ page }) => {
+  test('sem aprovação: o pedido registrado vai direto para a escala; o aviso, a linha de estado e a linha à vista', async ({ page }) => {
     await abrir(page, { estado: comAlunos() });
     await irPara(page, 'age');
-    await expect(botaoDoFormulario(page, 'aprovar')).toHaveText('Registrar e aprovar');
-    await expect(botaoDoFormulario(page, 'sem-aprovar')).toHaveText('Registrar sem aprovar');
-    await registrarPedido(page, { botao: 'sem-aprovar', horario: '12:40' });
-    await expect(page.locator('#toast-box')).toContainText('Pedido registrado: aguardando aprovação.');
-    await expect(estadoDoFormulario(page)).toHaveText('Último pedido: Aluno 1000 · Voo Local · C152 às 12:40 · aguardando aprovação.');
+    await expect(botaoDoFormulario(page, 'registrar')).toHaveText('Registrar pedido');
+    await expect(page.locator('#ag-registrar')).toHaveCount(0);
+    await registrarPedido(page, { horario: '12:40' });
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado: Aluno 1000 na escala 12:40.');
+    await expect(page.locator('#toast-box')).not.toContainText('aprova');
+    await expect(estadoDoFormulario(page)).toHaveText('Último pedido: Aluno 1000 · Voo Local · C152 às 12:40 · na escala 12:40.');
     const { id } = (await agendaGuardada(page)).at(-1);
     await expect(linhaDaLista(page, id)).toHaveAttribute('data-recente', '');
     await expect(linhaDaLista(page, id)).toBeInViewport();
-    await expect(linhaDaLista(page, id)).toContainText('Registrado por Maria às 12:00');
-    expect((await diaGuardadoDe(page)).importadas || []).toEqual([]);
-    // Aprovado depois, entra
-    await aprovarNaLinha(page, id).click();
-    await expect(page.locator('#toast-box')).toContainText(/Pedido aprovado: .+ na escala \d\d:\d\d · /);
+    await expect(linhaDaLista(page, id)).toContainText('Registrado por Maria às 12:00 · Na escala 12:40');
     await expect.poll(async () => (await diaGuardadoDe(page)).importadas).toEqual([id]);
+    expect((await agendaGuardada(page)).at(-1).aprovada_em ?? null).toBeNull();
   });
 
-  // O Pedro, na prévia: "I am making pedidos sem aprovar and they are not shown as requiring approval" (o roteiro, nos dois
-  // modos: test/e2e/telas/pedido-sem-aprovar.js)
-  test('"Registrar sem aprovar" na data aberta: listado aguardando, com "Aprovar"; o cartão e o trilho o contam; "Aprovar" o aprova', async ({ page }) => {
+  // O Pedro, na prévia: "I am making pedidos sem aprovar and they are not shown as requiring approval"; sem a aprovação, o
+  // roteiro é o do pedido onde ele está (nos dois modos: test/e2e/telas/pedido-em-outra-data.js)
+  test('na data aberta: o pedido é listado em "Pedidos", sem "Aprovar"; o cartão o conta; nada aguarda aprovação', async ({ page }) => {
     await abrir(page, { estado: comAlunos() });
-    await semAprovarNaDataAberta(page, { dia: '2026-11-11' });
+    await naDataAberta(page, { dia: '2026-11-11' });
   });
 
-  test('"Registrar sem aprovar" depois do prazo da data aberta: o aviso de Pedidos e o calendário dizem a data em que ele aguarda, que abre com ele listado; "Aprovar" o aprova', async ({ page, context }) => {
+  test('depois do prazo da data aberta: o pedido vai para a data do campo; o aviso diz a data, e o calendário a conta, que abre com ele listado', async ({ page, context }) => {
     await context.clock.setFixedTime(SABADO_AO_MEIO_DIA);
     await abrir(page, { estado: comAlunos() });
-    await semAprovarEmOutraData(page, { aberta: '2026-11-30', dia: '2026-12-01', rotulo: 'ter 01/12' });
+    await emOutraData(page, { aberta: '2026-11-30', dia: '2026-12-01', rotulo: 'ter 01/12' });
   });
 
   test('a 2ª preferência: desligada até a missão e o recurso; os horários do recurso, sem a 1ª; a que deixa de valer sai, e o app diz', async ({ page }) => {
@@ -1252,74 +1248,161 @@ test.describe('A página dos pedidos', () => {
     await expect(motivo).toHaveText('Um horário só: sem 2ª preferência.');
     // Registrada, fica no pedido
     await registrarPedido(page, { aluno: 'Aluno 1001', horario: '08:20', horario2: '12:40' });
-    await expect(page.locator('#toast-box')).toContainText('Pedido registrado e aprovado');
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado');
     expect((await agendaGuardada(page)).at(-1).horario2).toBe('12:40');
     await expect(linhaDaLista(page, 'Aluno 1001')).toContainText('Voo Local · C152 · 1 h · 2ª 12:40');
   });
 
-  test('o 7º voo local: "Registrar na lista de espera" registra sem a confirmação; "Registrar mesmo assim" continua registrando quem confirmou', async ({ page }) => {
-    await abrirComOsCursos(page, { agenda: seisLocais() });
-    const [erro, registrar, esperar] = [campoDaAgenda(page, 'erro'), botaoDoFormulario(page, 'aprovar'), botaoDoFormulario(page, 'esperar')];
+  test('o 7º voo local: "Sem confirmar o 7º" registra sem a confirmação; "Registrar mesmo assim" continua registrando quem confirmou', async ({ page }) => {
+    // A Ana só pode às 08:20 (as limitações dela): sem lugar, ela espera o horário em vez de ir para outro
+    await abrirComOsCursos(page, { agenda: seisLocais(), limitacoes: { 1002: { horarios: [{ de: 500, ate: 510 }] } } });
+    const [erro, registrar, esperar] = [campoDaAgenda(page, 'erro'), botaoDoFormulario(page, 'registrar'), botaoDoFormulario(page, 'esperar')];
     await expect(esperar).toBeHidden();
     await registrarPedido(page, { aluno: 'Aluno 1001', horario: '08:20' });
-    await expect(erro).toHaveText('Horário cheio: já há 6 voos locais (Voo Local, Voo Solo e TGL) às 08:20, o máximo no mesmo horário (determinação da diretoria). Próximo horário com vaga: 10:10. Para registrar este como o 7º, clique em “Registrar mesmo assim”; para ele esperar uma vaga às 08:20, em “Registrar na lista de espera”.');
+    await expect(erro).toHaveText('Horário cheio: já há 6 voos locais (Voo Local, Voo Solo e TGL) às 08:20, o máximo no mesmo horário (determinação da diretoria). Próximo horário com vaga: 10:10. Para este voar como o 7º, clique em “Registrar mesmo assim”; para a escala pôr o voo em outro horário (ou na lista de espera das 08:20, se o aluno só pode nele), em “Sem confirmar o 7º”.');
     await expect(registrar).toHaveText('Registrar mesmo assim');
     await expect(esperar).toBeVisible();
+    await expect(esperar).toHaveText('Sem confirmar o 7º');
     await esperar.click();
-    await expect(page.locator('#toast-box')).toContainText('Pedido registrado na lista de espera das 08:20: já há 6 voos locais.');
-    await expect(estadoDoFormulario(page)).toHaveText('Último pedido: Aluno 1001 · Voo Local · C152 às 08:20 · na lista de espera, aprovado, na escala 08:20.');
+    // Os seis locais são de alunos fora do cadastro (não voam): o horário pedido serviu
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado: Aluno 1001 na escala 08:20. Sem a confirmação do 7º local às 08:20 (já há 6): a escala o põe em outro horário.');
+    await expect(estadoDoFormulario(page)).toHaveText('Último pedido: Aluno 1001 · Voo Local · C152 às 08:20 · na escala 08:20.');
     await expect(esperar).toBeHidden();
     // O botão saiu: o foco fica no formulário, no envio
     await expect(registrar).toBeFocused();
-    await expect(registrar).toHaveText('Registrar e aprovar');
-    const espera = (await agendaGuardada(page)).at(-1);
-    expect([espera.aluno, espera.limite_confirmado_por, espera.limite_confirmado_em, Boolean(espera.aprovada_em)]).toEqual([1001, null, null, true]);
-    // A lista de espera é do pedido armado: outro horário a desarma
-    await registrarPedido(page, { aluno: 'Ana', codigo: 'IN-01', horario: '08:20' });
+    await expect(registrar).toHaveText('Registrar pedido');
+    const semConfirmar = (await agendaGuardada(page)).at(-1);
+    expect([semConfirmar.aluno, semConfirmar.limite_confirmado_por, semConfirmar.limite_confirmado_em, semConfirmar.aprovada_em ?? null]).toEqual([1001, null, null, null]);
+    // "Sem confirmar o 7º" é do pedido armado: outro horário o desarma
+    await registrarPedido(page, { aluno: 'Maria', codigo: 'IN-01', horario: '08:20' });
     await expect(esperar).toBeVisible();
     await campoDaAgenda(page, 'horario').selectOption('10:10');
     await expect(esperar).toBeHidden();
-    await campoDaAgenda(page, 'horario').selectOption('08:20');
-    await registrar.click();
+    // A Ana (presa às 08:20) confirma o 8º
+    await registrarPedido(page, { aluno: 'Ana', codigo: 'IN-01', horario: '08:20' });
     await expect(erro).toContainText('já há 7 voos locais');
+    await expect(esperar).toBeVisible();
     await registrar.click();
-    // Com um INVA só no dia (o de 1001 às 08:20), a Ana espera o horário: a fila dele (N14)
-    await expect(page.locator('#toast-box')).toContainText('Pedido registrado e aprovado: Ana em espera às 08:20 · 1º.');
+    // Com um INVA só no dia (o de 1001 às 08:20) e a Ana presa às 08:20 pelas limitações, ela espera o horário: a fila
+    // dele (N14)
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado: Ana em espera às 08:20 · 1º.');
     const setimo = (await agendaGuardada(page)).at(-1);
     expect([setimo.aluno, setimo.limite_confirmado_por, Boolean(setimo.limite_confirmado_em)]).toEqual([1002, 'Maria', true]);
   });
 
-  test('numa data que já passou: nenhum "Aprovar", e o que aguarda fica "Sem aprovação"', async ({ page }) => {
-    await abrirComOsCursos(page, { agenda: [comAprovacao(1, { ...doAluno1001, data: '2026-11-09' })], url: './?data=2026-11-09' });
-    await expect(linhaDaLista(page, 1)).toContainText('Sem aprovação');
-    await expect(aprovarNaLinha(page, 1)).toHaveCount(0);
-    await expect(botaoDosPedidos(page, 'aprovar-todos')).toBeHidden();
-    await expect(page.locator('#linha a.tarefa[data-tarefa="aguardando"]')).toHaveAttribute('data-estado', 'nenhum');
+  test('o horário pedido cheio: sem as limitações que o prendam, o aluno vai para outro horário, e a escala diz os dois', async ({ page }) => {
+    await abrirComOsCursos(page);
+    // Um INVA só no dia: o 1º pedido das 08:20 fica com ele; o 2º, sem limitações, voa em outro horário
+    await registrarPedido(page, { aluno: 'Aluno 1001', horario: '08:20' });
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado: Aluno 1001 na escala 08:20.');
+    await registrarPedido(page, { aluno: 'Ana', codigo: 'IN-01', horario: '08:20' });
+    await expect(page.locator('#toast-box .toast').last()).toHaveText(/^Pedido registrado: Ana na escala (?!08:20)\d\d:\d\d/);
+    await expect(linhaDaLista(page, 'Ana')).not.toContainText('Em espera');
+    await abrirEscala(page);
+    await expect.poll(async () => (await lerEscala(page)).alertas.find(t => t.includes('Ana'))).toMatch(/Pedido às 08:20, escalado às \d\d:\d\d: o horário pedido não serviu/);
+  });
+
+  test('numa data que já passou: o pedido não muda (nem "Editar pedido" nem "Cancelar pedido"), e não pede atenção', async ({ page }) => {
+    await abrirComOsCursos(page, { agenda: [guardadoNoBanco(1, { ...doAluno1001, data: '2026-11-09' })], url: './?data=2026-11-09' });
+    await expect(linhaDaLista(page, 1)).toContainText('Registrado por Maria às 11:00');
+    await expect(linhaDaLista(page, 1)).not.toContainText('aprova');
+    await escolherPedido(page, 1);
+    await expect(acaoDoPedido(page, 'editar')).toHaveCount(0);
+    await expect(acaoDoPedido(page, 'cancelar')).toHaveCount(0);
+    await expect(acaoDoPedido(page, 'repetir')).toBeVisible();
+    await expect(page.locator('#linha a.tarefa[data-tarefa="fora-da-escala"]')).toHaveAttribute('data-estado', 'nenhum');
   });
 
   // O último aviso (os de antes ainda podem estar na caixa)
   const ultimoAviso = page => page.locator('#toast-box .toast').last();
 
-  test('aprovar de novo depois de "Retirar aprovação": o voo saiu e o lugar dormiu; aprovado, ele volta (d25)', async ({ page }) => {
-    await abrirComOsCursos(page, { agenda: [comAprovacao(1, doAluno1001)] });
-    await aprovarNaLinha(page, 1).click();
-    await expect(ultimoAviso(page)).toHaveText(/^Pedido aprovado: .+ na escala \d\d:\d\d · qua 11\/11\.$/);
+  // Pedro, 30/11: "Make pedidos editable". O operador edita o horário e a duração do pedido que já voa: o mesmo pedido (o
+  // id, quem registrou), o voo muda na hora na data aberta já gravada (a conciliação "editados"), com a linha do Histórico;
+  // a linha e o detalhe dizem quem editou
+  test('"Editar pedido": a data e o aluno fixos; "Salvar alterações" muda o horário e a duração, e o voo muda na hora', async ({ page }) => {
+    await abrirComOsCursos(page);
+    await registrarPedido(page, { aluno: 'Aluno 1001', horario: '08:20' });
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado: Aluno 1001 na escala 08:20.');
+    const { id } = (await agendaGuardada(page)).at(-1);
+    await escolherPedido(page, id);
+    await acaoDoPedido(page, 'editar').click();
+    // O formulário em modo de edição: o título, a data e o aluno travados, os campos com o pedido, "Salvar alterações" e
+    // "Cancelar edição"
+    await expect(page.locator('#form-agenda')).toBeVisible();
+    await expect(tituloDoFormulario(page)).toHaveText('Editar o pedido de Aluno 1001 (qua 11/11)');
+    await expect(campoDaAgenda(page, 'data')).toBeDisabled();
+    await expect(campoDaAgenda(page, 'data')).toHaveValue(AMANHA);
+    await expect(campoDaAgenda(page, 'aluno')).toBeDisabled();
+    await expect(campoDaAgenda(page, 'aluno')).toHaveValue('1001');
+    await expect(campoDaAgenda(page, 'missao')).toHaveValue('Voo Local');
+    await expect(campoDaAgenda(page, 'recurso')).toHaveValue('C152');
+    await expect(campoDaAgenda(page, 'horario')).toHaveValue('08:20');
+    await expect(campoDaAgenda(page, 'horas')).toHaveValue('1');
+    await expect(campoDaAgenda(page, 'missao')).toBeFocused();
+    await expect(botaoDoFormulario(page, 'registrar')).toHaveText('Salvar alterações');
+    await expect(botaoDoFormulario(page, 'cancelar-edicao')).toBeVisible();
+    await expect(botaoDoFormulario(page, 'cancelar-edicao')).toHaveText('Cancelar edição');
+    // Outro horário e outra duração, por quem edita
+    await campoDaAgenda(page, 'horario').selectOption('10:10');
+    await campoDaAgenda(page, 'horas').fill('1.5');
+    await campoDaAgenda(page, 'por').fill('João');
+    await botaoDoFormulario(page, 'registrar').click();
+    await expect(page.locator('#toast-box')).toContainText('Pedido editado: Aluno 1001 na escala 10:10.');
+    await expect(estadoDoFormulario(page)).toHaveText('Último pedido editado: Aluno 1001 · Voo Local · C152 às 10:10 · na escala 10:10.');
+    // O formulário volta a ser o do pedido novo
+    await expect(tituloDoFormulario(page)).toHaveText('Novo pedido para qua 11/11');
+    await expect(botaoDoFormulario(page, 'registrar')).toHaveText('Registrar pedido');
+    await expect(botaoDoFormulario(page, 'cancelar-edicao')).toBeHidden();
+    await expect(campoDaAgenda(page, 'aluno')).toBeEnabled();
+    await expect(campoDaAgenda(page, 'data')).toBeEnabled();
+    // O mesmo pedido (o id e quem registrou), com a edição
+    const agenda = await agendaGuardada(page);
+    expect(agenda).toHaveLength(1);
+    expect(agenda[0]).toMatchObject({ id, horario: '10:10', horas: 1.5, registrado_por: 'Maria', editada_por: 'João' });
+    await expect(linhaDaLista(page, id)).toContainText('Editado por João às 12:00 · Na escala 10:10');
+    await expect(linhaDaLista(page, id)).toContainText('Voo Local · C152 · 1,5 h');
+    await escolherPedido(page, id);
+    await expect(campoDoDetalhe(page, 'Situação')).toHaveText('Editado por João em 10/11 12:00');
+    await expect(campoDoDetalhe(page, 'Editado por')).toHaveText('João em 10/11 12:00');
+    await expect(campoDoDetalhe(page, 'Registrado por')).toHaveText('Maria em 10/11 12:00');
+    await expect(campoDoDetalhe(page, '1ª preferência')).toHaveText('10:10');
+    await expect(campoDoDetalhe(page, 'Duração')).toHaveText('1,5 h');
+    // O voo mudou na hora: a escala gravada, o Histórico e a Escala
+    await expect.poll(async () => { const r = (await diaGuardadoDe(page)).pedidos[1001]; return [r.jan, r.nb]; }).toEqual(['h610', 1.5]);
+    await expect(entradasDoHistorico(page, 'Pedidos: pedido de Aluno 1001 editado por João (Voo Local · às 10:10 · 1,5 h)')).toHaveCount(1);
+    await abrirEscala(page);
+    expect((await lerEscala(page)).linhas.find(l => l.includes('Aluno 1001'))).toMatch(/^10:10–11:40/);
+  });
+
+  test('"Cancelar edição" sai sem salvar; "+ Novo pedido" também', async ({ page }) => {
+    await abrirComOsCursos(page, { agenda: [guardadoNoBanco(1, doAluno1001)] });
     await escolherPedido(page, 1);
-    await acaoDoPedido(page, 'retirar').click();
-    await acaoDoPedido(page, 'retirar').click();
-    await expect(ultimoAviso(page)).toContainText('Aprovação retirada: o pedido volta a aguardar. Aluno 1001 saiu da escala.');
-    await expect(campoDoDetalhe(page, 'Na escala')).toHaveCount(0);
-    await acaoDoPedido(page, 'aprovar').click();
-    await expect(campoDoDetalhe(page, 'Na escala')).toHaveText('Na escala 08:20');
-    await expect(ultimoAviso(page)).toHaveText(/^Pedido aprovado: .+ na escala \d\d:\d\d · qua 11\/11\.$/);
-    await expect(page.locator('#toast-box')).not.toContainText('não está ativo');
-    // O mesmo voo: entrou uma vez, saiu e voltou
-    await expect(entradasDoHistorico(page, 'Pedidos: Aluno 1001 entrou na escala (Voo Local · às 08:20 · 1 h)')).toHaveCount(1);
-    await expect(entradasDoHistorico(page, 'Pedidos: Aluno 1001 voltou à escala (Voo Local · às 08:20 · 1 h)')).toHaveCount(1);
+    await acaoDoPedido(page, 'editar').click();
+    await expect(tituloDoFormulario(page)).toHaveText('Editar o pedido de Aluno 1001 (qua 11/11)');
+    await campoDaAgenda(page, 'horario').selectOption('12:40');
+    await campoDaAgenda(page, 'obs').fill('não era para salvar');
+    await botaoDoFormulario(page, 'cancelar-edicao').click();
+    await expect(tituloDoFormulario(page)).toHaveText('Novo pedido para qua 11/11');
+    await expect(botaoDoFormulario(page, 'registrar')).toHaveText('Registrar pedido');
+    await expect(botaoDoFormulario(page, 'cancelar-edicao')).toBeHidden();
+    await expect(campoDaAgenda(page, 'aluno')).toBeEnabled();
+    await expect(campoDaAgenda(page, 'aluno')).toHaveValue('');
+    await expect(campoDaAgenda(page, 'obs')).toHaveValue('');
+    expect((await agendaGuardada(page))[0]).toMatchObject({ id: 1, horario: '08:20', observacao: null });
+    expect((await agendaGuardada(page))[0].editada_em ?? null).toBeNull();
+    await expect(linhaDaLista(page, 1)).toContainText('Registrado por Maria');
+    // "+ Novo pedido" no meio da edição também a deixa, sem salvar
+    await escolherPedido(page, 1);
+    await acaoDoPedido(page, 'editar').click();
+    await campoDaAgenda(page, 'horario').selectOption('12:40');
+    await botaoDosPedidos(page, 'novo').click();
+    await expect(tituloDoFormulario(page)).toHaveText('Novo pedido para qua 11/11');
+    await expect(botaoDoFormulario(page, 'cancelar-edicao')).toBeHidden();
+    expect((await agendaGuardada(page))[0].horario).toBe('08:20');
   });
 
   test('cancelar o pedido que já foi cancelado em outro computador: o aviso diz, e a lista mostra o cancelamento', async ({ page }) => {
-    await abrirComOsCursos(page, { agenda: [comAprovacao(1, doAluno1001)] });
+    await abrirComOsCursos(page, { agenda: [guardadoNoBanco(1, doAluno1001)] });
     await escolherPedido(page, 1);
     // Em outra janela, alguém já o cancelou: esta ainda não leu de novo
     await page.evaluate(() => {
@@ -1333,43 +1416,41 @@ test.describe('A página dos pedidos', () => {
     await expect(campoDoDetalhe(page, 'Situação')).toHaveText('Cancelado por Ana em 10/11 11:50');
   });
 
-  test('pelo teclado, o foco fica na tela depois de cada ação: "Aprovar" na linha, "Aprovar todos" e, no detalhe, "Retirar aprovação", "Aprovar pedido" e "Cancelar pedido"', async ({ page }) => {
-    await abrirComOsCursos(page, { agenda: [comAprovacao(1, daMaria), comAprovacao(2, { ...daAna, horario: '10:10' }), comAprovacao(3, { ...doAluno1001, horario: '12:40' })] });
+  test('pelo teclado, o foco fica na tela depois de cada ação: no detalhe, "Editar pedido" (e "Cancelar edição") e "Cancelar pedido"', async ({ page }) => {
+    await abrirComOsCursos(page, { agenda: [guardadoNoBanco(1, daMaria), guardadoNoBanco(2, { ...daAna, horario: '10:10' }), guardadoNoBanco(3, { ...doAluno1001, horario: '12:40' })] });
     // O foco num elemento à vista, dentro de um lugar da tela (nunca no body)
     const focoEm = lugar => page.evaluate(sel => {
       const a = document.activeElement;
       return Boolean(a) && a !== document.body && a.getClientRects().length > 0 && Boolean(a.closest(sel));
     }, lugar);
-    // "Aprovar" na linha: o botão sai com a linha (ela vai para os aprovados), e o foco fica na linha que tomou o lugar dela
-    // (o componente de lista: a do pedido seguinte, que aguarda)
-    await aprovarNaLinha(page, 1).focus();
-    await page.keyboard.press('Enter');
-    await expect(ultimoAviso(page)).toHaveText(/^Pedido aprovado: .+ na escala \d\d:\d\d · qua 11\/11\.$/);
-    await expect(linhaDaLista(page, 2)).toBeFocused();
-    // "Aprovar todos": aprovados os dois que aguardavam, o botão sai, e o foco vai para a lista
-    await botaoDosPedidos(page, 'aprovar-todos').focus();
-    await page.keyboard.press('Enter');
-    await expect(ultimoAviso(page)).toHaveText('2 pedidos aprovados: 2 na escala · qua 11/11.');
-    await expect(botaoDosPedidos(page, 'aprovar-todos')).toBeHidden();
-    await expect.poll(() => focoEm('#age')).toBe(true);
-    // No detalhe: cada ação troca o rodapé, e o foco fica no detalhe
+    // "Editar pedido": o formulário, com o foco na missão; "Cancelar edição" o deixa (o foco depois dele é um achado no
+    // app, js/eventos/agenda.js: o botão some e o foco vai para o body)
     await escolherPedido(page, 1);
-    await acaoDoPedido(page, 'retirar').focus();
+    await acaoDoPedido(page, 'editar').focus();
     await page.keyboard.press('Enter');
+    await expect(campoDaAgenda(page, 'missao')).toBeFocused();
+    await botaoDoFormulario(page, 'cancelar-edicao').focus();
     await page.keyboard.press('Enter');
-    await expect(ultimoAviso(page)).toContainText('Aprovação retirada');
-    await expect(acaoDoPedido(page, 'retirar')).toHaveCount(0);
-    await expect.poll(() => focoEm('#det-age')).toBe(true);
-    await acaoDoPedido(page, 'aprovar').focus();
+    await expect(botaoDoFormulario(page, 'cancelar-edicao')).toBeHidden();
+    await expect(tituloDoFormulario(page)).toHaveText('Novo pedido para qua 11/11');
+    // "Salvar alterações" pelo teclado (o pedido do Aluno 1001, sem curso): o foco fica na tela
+    await escolherPedido(page, 3);
+    await acaoDoPedido(page, 'editar').focus();
     await page.keyboard.press('Enter');
-    await expect(ultimoAviso(page)).toHaveText(/^Pedido aprovado: .+ na escala \d\d:\d\d · qua 11\/11\.$/);
-    await expect(acaoDoPedido(page, 'aprovar')).toHaveCount(0);
-    await expect.poll(() => focoEm('#det-age')).toBe(true);
+    await campoDaAgenda(page, 'horario').selectOption('11:30');
+    await campoDaAgenda(page, 'por').fill('Maria');
+    await botaoDoFormulario(page, 'registrar').focus();
+    await page.keyboard.press('Enter');
+    await expect(ultimoAviso(page)).toHaveText('Pedido editado: Aluno 1001 na escala 11:30.');
+    await expect.poll(() => focoEm('#s-age')).toBe(true);
+    // "Cancelar pedido": o rodapé troca, e o foco fica no detalhe
+    await escolherPedido(page, 1);
     await acaoDoPedido(page, 'cancelar').focus();
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter');
     await expect(ultimoAviso(page)).toContainText('Pedido cancelado.');
     await expect(acaoDoPedido(page, 'cancelar')).toHaveCount(0);
+    await expect(acaoDoPedido(page, 'editar')).toHaveCount(0);
     await expect.poll(() => focoEm('#det-age')).toBe(true);
   });
 
@@ -1385,23 +1466,13 @@ test.describe('A página dos pedidos', () => {
     await expect(campoDaAgenda(page, 'horario2-motivo')).toHaveText('A 2ª preferência 07:45 não é um dos horários de Voo Local (C152): escolha outra, se houver.');
   });
 
-  test('a lista de espera diz também se o pedido aguarda aprovação, na linha de estado', async ({ page }) => {
-    await abrirComOsCursos(page, { agenda: seisLocais() });
-    await registrarPedido(page, { aluno: 'Aluno 1001', horario: '08:20', botao: 'sem-aprovar' });
-    await expect(botaoDoFormulario(page, 'esperar')).toBeVisible();
-    await botaoDoFormulario(page, 'esperar').click();
-    await expect(ultimoAviso(page)).toHaveText('Pedido registrado na lista de espera das 08:20: já há 6 voos locais.');
-    await expect(estadoDoFormulario(page)).toHaveText('Último pedido: Aluno 1001 · Voo Local · C152 às 08:20 · na lista de espera, aguardando aprovação.');
-    expect(Boolean((await agendaGuardada(page)).at(-1).aprovada_em)).toBe(false);
-  });
-
   test('no celular, a linha do pedido registrado fica à vista na volta para a lista, com o foco nela', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await abrirComOsCursos(page, { agenda: Array.from({ length: 12 }, (_, i) => aprovadoGuardado(i + 1, { horario: '06:30' })) });
     await botaoDosPedidos(page, 'novo').click();
     await expect(page.locator('#s-age')).toHaveAttribute('data-vendo', 'detalhe');
     await registrarPedido(page, { aluno: 'Aluno 1001', horario: '16:20' });
-    await expect(ultimoAviso(page)).toContainText('Pedido registrado e aprovado');
+    await expect(ultimoAviso(page)).toContainText('Pedido registrado');
     const { id } = (await agendaGuardada(page)).at(-1);
     await page.goBack();
     await expect(page.locator('#s-age')).toHaveAttribute('data-vendo', 'lista');
@@ -1421,7 +1492,7 @@ test.describe('Os pedidos em dia (modo local)', () => {
     await abrir(outra, { estado: comAlunos() });
     await irPara(outra, 'age');
     await registrarPedido(outra, { horario: '08:20' });
-    await expect(outra.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: .+ na escala \d\d:\d\d\./);
+    await expect(outra.locator('#toast-box')).toContainText(/Pedido registrado: .+ na escala \d\d:\d\d\./);
     await expect(linhasDosPedidos(page)).toHaveCount(1);
     await expect(page.locator('#toast-box')).toContainText('Pedidos de qua 11/11: 1 novo.');
     // Os avisos de agora da outra aba (o "não contém" do expect esperaria o aviso sair sozinho)
@@ -1438,7 +1509,7 @@ test.describe('Os pedidos em dia (modo local)', () => {
     await abrir(outra, { estado: comAlunos() });
     await irPara(outra, 'age');
     await registrarPedido(outra, { horario: '08:20' });
-    await expect(outra.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: .+ na escala \d\d:\d\d\./);
+    await expect(outra.locator('#toast-box')).toContainText(/Pedido registrado: .+ na escala \d\d:\d\d\./);
     await expect(linhasDosPedidos(page)).toHaveCount(1);
     await expect(avisoDosPedidos(page)).toContainText('A escala desta data mudou em outro computador.');
     await botaoDosPedidos(page, 'atualizar-data').click();

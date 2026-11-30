@@ -108,7 +108,7 @@ export const avisosDoApp = page => page.locator('#toast-box');
 // O contador das entradas do Histórico no topo
 export const contagemDoHistorico = page => page.locator('#log-cnt');
 
-// As tarefas do cartão de uma etapa na linha ('registrados', 'aguardando', 'aprovados', 'fora-da-escala'): o estado delas
+// As tarefas do cartão de uma etapa na linha ('registrados', 'fora-da-escala'): o estado delas
 // ('nenhum', 'atencao', 'feito') e o número
 export const tarefaDaLinha = (page, tarefa) => page.locator(`#linha .tarefa[data-tarefa="${tarefa}"]`);
 
@@ -186,7 +186,7 @@ export async function lerMapa(page, vista) {
 
 // O Processamento como dados (a tela abre antes): uma linha por pedido da data e por voo sem pedido, { chave (o fKey do
 // voo, ou "p:<id>" do pedido sem voo), nome, situacao (a terceira linha: "Na escala 08:20–09:20 · PP-LJV · Instrutor 01",
-// "Em espera às 08:20 · 1º", "Não coube na escala: …", "Aguardando aprovação", "Cancelado por …"), apagado }
+// "Em espera às 08:20 · 1º", "Não coube na escala: …", "Entra com Atualizar a escala", "Cancelado por …"), apagado }
 export async function lerProcessamento(page) {
   await irPara(page, 'proc');
   await expect(linhasDoProcessamento(page).first()).toBeAttached();
@@ -241,8 +241,8 @@ export const prazoDaAgenda = page => page.locator('#agenda-prazo');
 export const datasDoFormulario = page => campoDaAgenda(page, 'data').locator('option').evaluateAll(os => os.map(o => o.value));
 
 // "Registrar de novo…" do pedido escolhido em outra data: o formulário vem preenchido com o pedido; a data muda, o "Por"
-// é o dado, e botao registra ('aprovar': "Registrar e aprovar"; 'sem-aprovar'; 'excecao')
-export async function registrarDeNovo(page, pedidoId, data, { por = 'Coordenação', botao = 'aprovar' } = {}) {
+// é o dado, e botao registra ('registrar': "Registrar pedido"; 'excecao')
+export async function registrarDeNovo(page, pedidoId, data, { por = 'Coordenação', botao = 'registrar' } = {}) {
   await escolherPedido(page, pedidoId);
   await acaoDoPedido(page, 'repetir').click();
   await expect(campoDaAgenda(page, 'aluno')).toBeFocused();

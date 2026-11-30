@@ -281,7 +281,7 @@ async function editarPedido(editado, dados, { recusar, armar, aluno }) {
     if (err.code === 'PT422') return armar();
     if (err.code === 'P0002') { lerPedidosDaAgenda(editado.data); terminarEdicao(); return recusar('Este pedido foi cancelado em outro computador: nada foi salvo.'); }
     if (resultadoIncerto(err)) { lerPedidosDaAgenda(editado.data); return recusar('Sem resposta do servidor: não se sabe se a edição foi salva. Confira o pedido na lista antes de salvar de novo.'); }
-    return recusar(...recusaDoServidor(err, missao));
+    return recusar(...recusaDoServidor(err, missao, { editar: true }));
   }
   lembrarRegistradoPor(por);
   desarmarConfirmacaoDaAgenda();
@@ -325,8 +325,8 @@ function aVistaNaVoltaDaLista() {
   return li;
 }
 
-// O texto e o campo da recusa do servidor (o código e a dica dele)
-function recusaDoServidor(err, missao) {
+// O texto e o campo da recusa do servidor (o código e a dica dele); editar: a recusa de "Salvar alterações"
+function recusaDoServidor(err, missao, { editar = false } = {}) {
   const fixo = HORARIOS_FIXOS[missao];
   if (err.code === '22023' && err.campo === 'recurso') return ['O servidor não aceitou este recurso para a missão: escolha o recurso de novo.', '#ag-recurso'];
   if (err.code === '22023' && err.campo === 'horario' && fixo) return [`${missao} sai sempre às ${fixo}: escolha o horário de novo.`, '#ag-horario'];
@@ -335,7 +335,16 @@ function recusaDoServidor(err, missao) {
     return ['Esta missão do curso saiu do programa ou mudou de tipo em Cursos: escolha a missão de novo.', '#ag-missao'];
   }
   if (err.code === 'PT403' && err.campo === 'domingo') return ['O aeroclube não opera aos domingos: escolha outra data.', '#ag-data'];
-  if (err.code === 'PT403' && err.campo === 'passada') return ['Esta data já passou: escolha outra data.', '#ag-data'];
+  if (err.code === 'PT403' && err.campo === 'passada') return [editar ? 'A data deste pedido já passou: ele não muda mais.' : 'Esta data já passou: escolha outra data.', '#ag-data'];
+  if (editar && err.code === '22023' && err.campo === 'editada_por') return ['Informe quem editou o pedido (“Registrado por”).', '#ag-por'];
+  if (editar) {
+    return [{
+      PT403: 'Prazo encerrado para esta data: depois das 13:00 do dia anterior, só a Exceção da Coordenação edita o pedido.',
+      42501: 'Esta conta não pode editar este pedido (a Exceção da Coordenação é só para operadores).',
+      23514: 'Pedido incompleto: confira missão, recurso, horário e quem editou.',
+      22023: `Pedido inválido: o horário é obrigatório, e a duração vai de 0,1 h a ${DURACAO_MAXIMA_H} h.`
+    }[err.code] || 'Não foi possível salvar as alterações. Verifique a conexão e tente de novo.'];
+  }
   return [{
     PT403: 'Prazo encerrado para esta data: os pedidos vão até as 13:00 do dia anterior (a segunda, até sábado às 10:00).',
     42501: 'Esta conta não pode registrar este pedido (a Exceção da Coordenação é só para operadores).',
@@ -391,6 +400,8 @@ $('#ag-cancelar-edicao').onclick = () => {
   desarmarConfirmacaoDaAgenda();
   apagarErroDaAgenda();
   esvaziarPedidoRegistrado();
+  // O botão sai com a edição: o foco vai para o primeiro campo do pedido novo
+  $('#ag-aluno').focus();
   anunciar('Edição cancelada: nada foi salvo.');
 };
 // Uma escolha nova: o erro era do pedido de antes. A confirmação armada vale para o pedido como estava: trocar o aluno, a

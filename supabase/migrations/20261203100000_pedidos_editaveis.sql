@@ -35,6 +35,8 @@
 -- - Desta mudança em diante, o app não lê nem grava a aprovação (aprovada_em e as outras colunas dela): todo pedido não
 --   cancelado vai para a escala. As colunas e as funções da aprovação ficam no banco, sem uso pelo app; a edição não as
 --   muda.
+-- - cancelar_solicitacao (trocada): o pedido de uma data que já passou não é cancelado, aprovado ou não (PT403, passada).
+--   Antes, a recusa era só do aprovado; sem a aprovação no app, todo pedido novo ficaria sem ela.
 -- - Sem "case": o Supabase CLI corta o corpo de uma função num "case ... end" dentro de um if (DbPushApplyError na prévia,
 --   29/11); aqui só if e else.
 -- As mesmas regras estão em JavaScript (o modo local, js/backends/local.js, e o servidor falso dos testes,
@@ -161,3 +163,32 @@ end;
 $$;
 revoke execute on function public.editar_solicitacao(bigint, text, text, numeric, text, text, boolean, text, uuid, boolean, text, boolean) from public, anon;
 grant execute on function public.editar_solicitacao(bigint, text, text, numeric, text, text, boolean, text, uuid, boolean, text, boolean) to authenticated;
+
+-- Cancelar: o pedido de uma data que já passou não é cancelado, aprovado ou não (a escala dessa data já voou). Antes, só
+-- o aprovado tinha a recusa; sem a aprovação no app, todo pedido novo ficaria sem ela
+create or replace function public.cancelar_solicitacao(p_id bigint, p_cancelada_por text)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+as $$
+declare
+  v public.solicitacoes;
+begin
+  if public.perfil_atual()::text is null or public.perfil_atual()::text not in ('secretaria', 'operador') then
+    raise exception 'somente a secretaria e os operadores cancelam pedidos da agenda' using errcode = '42501';
+  end if;
+  select * into v from public.solicitacoes where id = p_id for update;
+  if not found or v.cancelada_em is not null then
+    raise exception 'pedido % não encontrado ou já cancelado', p_id using errcode = 'P0002';
+  end if;
+  if v.data < (now() at time zone 'America/Sao_Paulo')::date then
+    raise exception 'o pedido de uma data que já passou não é cancelado' using errcode = 'PT403', hint = 'passada';
+  end if;
+  update public.solicitacoes
+  set cancelada_em = now(), cancelada_por = trim(p_cancelada_por), cancelada_usuario = auth.uid()
+  where id = p_id;
+end;
+$$;
+revoke execute on function public.cancelar_solicitacao(bigint, text) from public, anon;
+grant execute on function public.cancelar_solicitacao(bigint, text) to authenticated;

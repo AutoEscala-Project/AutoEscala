@@ -43,7 +43,7 @@ export function ambienteDaData() {
 // que cabe entra, fixo no lugar: Pedro, 2026-11-28) e uma por missão do curso trocada ('mod'). A gravação é a de sempre
 // (gravarAlteracao). so: só estes pedidos (as ações de Pedidos; sem ele, "Atualizar a escala", que também troca as missões
 // do curso que o programa passou).
-// Responde o resumo da conciliação, o que ela fez (feito), quantos entraram ou voltaram, quantos saíram, quantas missões
+// Responde o resumo da conciliação, o que ela fez (feito), quantos entraram ou voltaram, quantos editados mudaram, quantos saíram, quantas missões
 // trocaram (tudo 0: nada foi gravado) e se a gravação saiu
 export function conciliarADataAberta(solicitacoes, { so = null } = {}) {
   const importadasAntes = [...(S.importadas || [])];
@@ -62,14 +62,14 @@ export function conciliarADataAberta(solicitacoes, { so = null } = {}) {
   ];
   const outras = feito.historico;
   // Nada entrou, voltou, saiu nem trocou de missão: o dia fica como estava (os acertos das importadas também)
-  if (!entradas.length && !outras.length) { S.importadas = importadasAntes; return { resumo, feito, entraram: 0, sairam: 0, missoes: 0, gravou: false }; }
+  if (!entradas.length && !outras.length) { S.importadas = importadasAntes; return { resumo, feito, entraram: 0, editados: 0, sairam: 0, missoes: 0, gravou: false }; }
   // Uma gravação: a primeira entrada com ela e as outras depois, no mesmo Histórico
   const todas = [...entradas.map(texto => ['inc', texto]), ...outras];
   const [tipo, primeira] = todas[0];
   const gravou = gravarAlteracao(tipo, entradas.length ? entradas : primeira);
   if (gravou) for (const [t, texto] of todas.slice(entradas.length ? entradas.length : 1)) logChange(t, texto);
   redesenharPorNome('pedidos-do-dia', 'pedidos');
-  return { resumo, feito, entraram: entradas.length, sairam: feito.sairam.length, missoes: feito.missoes.length, gravou };
+  return { resumo, feito, entraram: entradas.length, editados: feito.editados.length, sairam: feito.sairam.length, missoes: feito.missoes.length, gravou };
 }
 
 // O que aconteceu com os pedidos (ids) da data aberta depois de uma ação de Pedidos ("Registrar pedido", "Salvar

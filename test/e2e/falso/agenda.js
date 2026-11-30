@@ -6,18 +6,24 @@
 // tabelas), a 2ª preferência, a confirmação e a lista de espera juntas, o domingo e a data que já passou, o limite de voos
 // locais no horário (o 7º só com a confirmação, que fica registrada, ou na lista de espera), o prazo, a exceção da
 // coordenação e a aprovação, só dos operadores. E aprovar (uma lista), retirar a aprovação,
-// cancelar (o aprovado de uma data que já passou, não) e a contagem por dia (com a regra de leitura). O roteador lê a
-// tabela (GET /rest/v1/solicitacoes) e manda as funções para cá
+// cancelar (o aprovado de uma data que já passou, não) e a contagem por dia (com a regra de leitura). E editar o pedido
+// no lugar (a migração pedidos_editaveis), com as regras dela, na ordem do banco: quem pode, o pedido (não cancelado), a
+// data que já passou, quem editou, o horário e a duração, o recurso, o horário fixo e a missão do curso, a 2ª
+// preferência, a confirmação e a lista de espera juntas, o limite de voos locais sem contar o próprio pedido (a
+// confirmação que ele já tem fica quando o horário e a missão não mudam), o prazo e a exceção da coordenação. O roteador
+// lê a tabela (GET /rest/v1/solicitacoes) e manda as funções para cá
 import { prazoDaAgendaPermite, RECURSO_DO_PEDIDO, recusaDoPedido, recusaDaSegundaPreferencia, recusaDaData, recusaDaChave, hojeEmSaoPaulo } from '../../../js/agenda.js';
 import { GROUND_DURATION_H, MISSOES_LOCAIS, LIMITE_DE_VOOS_LOCAIS } from '../../../js/config.js';
 
-export const FUNCOES_DA_AGENDA = ['registrar_solicitacao', 'cancelar_solicitacao', 'aprovar_solicitacoes', 'retirar_aprovacao_da_solicitacao', 'solicitacoes_por_dia'];
+export const FUNCOES_DA_AGENDA = ['registrar_solicitacao', 'editar_solicitacao', 'cancelar_solicitacao', 'aprovar_solicitacoes', 'retirar_aprovacao_da_solicitacao', 'solicitacoes_por_dia'];
 
 // Os status do PostgREST para os códigos das funções (PTxyz: o status xyz)
 const STATUS = { 42501: 403, P0002: 404, 22023: 400, 23514: 400, PT403: 403, PT409: 409, PT422: 422 };
 const ARGUMENTOS_DE_16 = ['p_data', 'p_aluno', 'p_aluno_nome', 'p_missao', 'p_janela', 'p_horario', 'p_horas', 'p_registrado_por', 'p_observacao', 'p_excecao',
   'p_recurso', 'p_missao_do_curso', 'p_confirmar_limite', 'p_horario2', 'p_aprovar', 'p_esperar'];
 const ARGUMENTOS_DE_17 = [...ARGUMENTOS_DE_16, 'p_chave'];
+const ARGUMENTOS_DA_EDICAO = ['p_id', 'p_missao', 'p_horario', 'p_horas', 'p_editada_por', 'p_observacao', 'p_excecao', 'p_recurso', 'p_missao_do_curso',
+  'p_confirmar_limite', 'p_horario2', 'p_esperar'];
 const comOsArgumentos = (args, nomes) => Object.keys(args).length === nomes.length && nomes.every(n => Object.hasOwn(args, n));
 
 // agora: o relógio do servidor para o prazo da agenda; cursos: os cursos das tabelas agora (a missão do curso do pedido).
@@ -72,9 +78,49 @@ export function criarAgenda({ agora, cursos = () => [] }) {
       limite_confirmado_por: alemDoLimite ? conta.nome : null, limite_confirmado_em: alemDoLimite ? agora.toISOString() : null,
       aprovada_em: aprovado ? agora.toISOString() : null, aprovada_por: aprovado ? conta.nome : null, aprovada_usuario: aprovado ? conta.id : null,
       aprovacao_retirada_em: null, aprovacao_retirada_por: null, aprovacao_retirada_usuario: null,
-      cancelada_em: null, cancelada_por: null
+      cancelada_em: null, cancelada_por: null, editada_em: null, editada_por: null, editada_usuario: null
     });
     return [200, id];
+  }
+
+  // Editar o pedido no lugar: a resposta é a hora da edição (editada_em)
+  function editar(args, conta, operador) {
+    if (!comOsArgumentos(args, ARGUMENTOS_DA_EDICAO)) {
+      return [404, { code: 'PGRST202', message: 'Could not find the function public.editar_solicitacao in the schema cache' }];
+    }
+    const s = solicitacoes.find(x => x.id === args.p_id && !x.cancelada_em);
+    if (!s) return recusa('P0002', 'pedido não encontrado ou cancelado');
+    if (s.data < hoje()) return recusa('PT403', 'a data do pedido já passou', 'passada');
+    const editadaPor = typeof args.p_editada_por === 'string' ? args.p_editada_por.trim() : '';
+    if (!editadaPor || editadaPor.length > 80) return recusa('22023', 'informe quem editou o pedido', 'editada_por');
+    if (!/^[0-2][0-9]:[0-5][0-9]$/.test(args.p_horario || '')) return recusa('22023', 'o pedido é num horário específico', 'horario');
+    const horas = String(args.p_missao).startsWith('Ground') ? GROUND_DURATION_H : Math.round(+args.p_horas * 10) / 10;
+    if (!(horas > 0 && horas <= 5)) return recusa('22023', 'a duração vai de 0,1 h a 5 h', 'horas');
+    const esperar = Boolean(args.p_esperar);
+    const regra = recusaDoPedido({ missao: args.p_missao, recurso: args.p_recurso, horario: args.p_horario, horas, missaoDoCurso: args.p_missao_do_curso }, cursos())
+      || recusaDaSegundaPreferencia({ missao: args.p_missao, horario: args.p_horario, horario2: args.p_horario2 })
+      || (args.p_confirmar_limite && esperar ? { code: '22023', campo: 'esperar', mensagem: 'confirmação ou lista de espera, não as duas' } : null);
+    if (regra) return recusa(regra.code, regra.mensagem, regra.campo);
+    const cheio = MISSOES_LOCAIS.includes(args.p_missao) && solicitacoes.filter(x => x.id !== s.id && x.data === s.data && !x.cancelada_em
+      && x.horario === args.p_horario && MISSOES_LOCAIS.includes(x.missao)).length >= LIMITE_DE_VOOS_LOCAIS;
+    let confirmacao = { por: null, em: null };
+    if (cheio) {
+      if (s.limite_confirmado_em && s.horario === args.p_horario && s.missao === args.p_missao) confirmacao = { por: s.limite_confirmado_por, em: s.limite_confirmado_em };
+      else if (args.p_confirmar_limite) confirmacao = { por: conta.nome, em: agora.toISOString() };
+      else if (!esperar) return recusa('PT422', 'já há 6 voos locais no horário', 'locais');
+    }
+    if (!prazoDaAgendaPermite(s.data, agora)) {
+      if (!args.p_excecao) return recusa('PT403', 'prazo encerrado', 'prazo');
+      if (!operador) return recusa('42501', 'exceção só para operadores', 'excecao');
+    }
+    const recurso = args.p_recurso.trim();
+    if (!RECURSO_DO_PEDIDO.test(recurso)) return recusa('23514', 'violates check constraint');
+    Object.assign(s, {
+      missao: args.p_missao, missao_do_curso: args.p_missao_do_curso, recurso, janela: 'horario', horario: args.p_horario, horario2: args.p_horario2 ?? null, horas,
+      observacao: (args.p_observacao || '').trim() || null, limite_confirmado_por: confirmacao.por, limite_confirmado_em: confirmacao.em,
+      editada_em: agora.toISOString(), editada_por: editadaPor, editada_usuario: conta.id
+    });
+    return [200, s.editada_em];
   }
 
   function atender(funcao, args, conta) {
@@ -112,10 +158,11 @@ export function criarAgenda({ agora, cursos = () => [] }) {
     if (funcao === 'cancelar_solicitacao') {
       const s = solicitacoes.find(x => x.id === args.p_id && !x.cancelada_em);
       if (!s) return recusa('P0002', 'pedido não encontrado');
-      if (s.aprovada_em && s.data < hoje()) return recusa('PT403', 'o pedido aprovado de uma data que já passou não é cancelado', 'passada');
+      if (s.data < hoje()) return recusa('PT403', 'o pedido de uma data que já passou não é cancelado', 'passada');
       Object.assign(s, { cancelada_em: agora.toISOString(), cancelada_por: args.p_cancelada_por.trim() });
       return [204];
     }
+    if (funcao === 'editar_solicitacao') return editar(args, conta, operador);
     return registrar(args, conta, operador);
   }
 

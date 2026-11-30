@@ -53,12 +53,14 @@ test.describe('Noturno de dois dias', () => {
     await expect(volta.locator('[data-act="rm-fly"], [data-act="trocar-instrutor"]')).toHaveCount(0);
     await expect(textosDaEscala(page, 'avisos').filter({ hasText: '9h00 de repouso entre o noturno de ontem (até 21:30) e o translado de volta (07:30)' })).toHaveCount(1);
 
-    // Um voo pedido às 08:20 com o mesmo instrutor (o único) não voa às 08:20: o instrutor descansa até as 10:10 (G2: o
-    // pedido da Agenda é um horário exato, N14; o app não o move para depois)
+    // Um voo pedido às 08:20 com o mesmo instrutor (o único) não voa às 08:20: o instrutor descansa até as 10:10. O horário
+    // do pedido é a 1ª preferência (Pedro, 30/11): sem lugar nele, o motor o põe em outro horário, depois das 10:10, e avisa
     await voarPeloPedido(page, { aluno: 'Aluno 1001', horario: '08:20' });
     await abrirEscala(page);
-    await expect(linha(page, 'Aluno 1001')).toHaveCount(0);
-    await expect(textosDaEscala(page, 'erros').filter({ hasText: 'Aluno 1001' })).toHaveCount(1);
+    await expect(linha(page, 'Aluno 1001')).toHaveCount(1);
+    const [inicio] = (await linha(page, 'Aluno 1001').locator('.c-hr').innerText()).match(/\d\d:\d\d/);
+    expect(inicio >= '10:10', `o Aluno 1001 voa às ${inicio}`).toBe(true);
+    await expect(textosDaEscala(page, 'avisos').filter({ hasText: 'Aluno 1001' })).toContainText(/Pedido às 08:20, escalado às \d\d:\d\d/);
   });
 
   // O Noturno no mesmo avião (2026-11-27): gravado, ele fica fixo no avião e com o INVA dele; o editor o leva para outro

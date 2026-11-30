@@ -490,9 +490,10 @@ test.describe('Sugestões do voo cancelado: o mapa, a confirmação, o resultado
 // A lista de espera (F1h, N14): na escala aprovada, o voo cancelado oferece a vaga ao 1º da lista de espera do horário,
 // depois das sugestões do próprio aluno, só com o clique; aplicada, o pedido entra no lugar que o app achou (fixo), nenhum
 // outro voo muda e o Histórico desfaz (a recusa volta, com o lugar na lista)
-// A escala aprovada com três pedidos das 08:20 e um INVA: o voo do aluno 1000, e os outros dois na lista de espera
+// A escala aprovada com três pedidos das 08:20 e um INVA: o voo do aluno 1000, e os outros dois na lista de espera (eles só
+// podem às 08:20, as limitações deles: sem elas, o motor os poria em outro horário)
 async function abrirComAListaDeEspera(page, { alunos = 3 } = {}) {
-  const as0820 = (id, solicitacao) => aluno(id, { p1: 500, p2: -1, jan: 'h500', solicitacao });
+  const as0820 = (id, solicitacao) => aluno(id, { p1: 500, p2: -1, jan: 'h500', solicitacao, limitacoes: { horarios: [{ de: 500, ate: 510 }] } });
   await abrir(page, {
     estado: {
       ...cenario({ ins: [instrutor(1, 9)], stu: Array.from({ length: alunos }, (_, i) => as0820(1000 + i, i + 1)) }),

@@ -115,6 +115,7 @@ function textoDoFeito({ feito, resumo }) {
     entraram.length ? `${entraram.length === 1 ? 'entrou' : 'entraram'} ${listaDeNomes(entraram)}` : '',
     esperam.length ? `${esperam.length === 1 ? 'ficou em espera' : 'ficaram em espera'} ${listaDeNomes(esperam)}` : '',
     fora.length ? `${fora.length === 1 ? 'não coube' : 'não couberam'} ${listaDeNomes(fora)}` : '',
+    feito.editados.length ? `${feito.editados.length === 1 ? 'mudou o voo do pedido editado de' : 'mudaram os voos dos pedidos editados de'} ${listaDeNomes(feito.editados.map(x => x.nome))}` : '',
     feito.sairam.length ? `${feito.sairam.length === 1 ? 'saiu' : 'saíram'} ${listaDeNomes(feito.sairam.map(x => x.nome))}` : '',
     feito.missoes.length ? `${feito.missoes.length === 1 ? 'trocou a missão do curso de' : 'trocaram a missão do curso'} ${listaDeNomes(feito.missoes.map(x => x.nome))}` : ''
   ].filter(Boolean);
@@ -122,7 +123,7 @@ function textoDoFeito({ feito, resumo }) {
 }
 // A linha que a ação mostra: a do primeiro que entrou, voltou ou saiu (o voo dele), ou a do primeiro com a missão trocada
 const chaveDoFeito = ({ feito }) => {
-  const x = feito.entraram[0] || feito.voltaram[0] || feito.sairam[0] || feito.missoes[0];
+  const x = feito.entraram[0] || feito.voltaram[0] || feito.editados[0] || feito.sairam[0] || feito.missoes[0];
   return x ? `${x.stuId}_${x.mid}_1` : null;
 };
 
@@ -178,7 +179,7 @@ aoAcionar('atualizar-escala', b => umaDeCadaVez(b, async () => {
   if (lidos.motivo === 'outra-data') { showToast(RECUSA['outra-data']); return; }
   if (lidos.motivo) { responderNoProcessamento({ chave: null, texto: RECUSA[lidos.motivo], ok: false }); return; }
   const r = conciliarADataAberta(lidos.lista);
-  if (!r.entraram && !r.sairam && !r.missoes) {
+  if (!r.entraram && !r.editados && !r.sairam && !r.missoes) {
     responderNoProcessamento({ chave: null, texto: `Nada a atualizar na escala${notasDaConciliacao(r.resumo)}`, ok: false });
     return;
   }

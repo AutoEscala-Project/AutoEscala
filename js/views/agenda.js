@@ -690,11 +690,15 @@ function desenharFormulario() {
 // o mesmo (o id, o lugar na fila de quem pediu primeiro); a escala da data recebe o pedido editado na conciliação
 let editando = null;
 export const pedidoEmEdicao = () => editando;
+// O "Registrado por" da edição é quem edita: o nome lembrado neste computador, senão o da conta. A linha do pedido em
+// edição ganha o ponto (o redesenho da lista)
 export function comecarEdicao(p) {
   editando = p.id;
   dataDoPedido = p.data;
   preencherComOPedido(p, { editar: true });
+  if (!$('#ag-por').value.trim()) $('#ag-por').value = lembradoRegistradoPor() || ApiClient.autorAtual || '';
   desenharFormulario();
+  redesenharPorNome('pedidos');
 }
 export function terminarEdicao() {
   if (editando === null) return;
@@ -702,6 +706,7 @@ export function terminarEdicao() {
   $('#ag-aluno').disabled = false;
   $('#ag-data').disabled = false;
   desenharFormulario();
+  redesenharPorNome('pedidos');
 }
 
 // A data aberta da lista: outra data aberta, nada fica escolhido (o pedido escolhido é da data de antes)
@@ -754,4 +759,10 @@ export function preencherComOPedido(p, { editar = false } = {}) {
   if (!$('#ag-horas').disabled && p.horas !== null && p.horas !== undefined) $('#ag-horas').value = String(+p.horas);
   $('#ag-obs').value = p.observacao || '';
   apagarErroDaAgenda();
+  // A missão do pedido que a lista do aluno não tem (o aluno de um curso com o pedido de um tipo de missão, sem a missão do
+  // curso: o de antes dos cursos): o campo diz qual era, e a pessoa escolhe a missão do curso
+  if (!$('#ag-missao').value && $('#ag-aluno').value) {
+    avisoDaMissao = `O pedido era ${p.missao}${p.recurso ? ` no ${p.recurso}` : ''}${p.horario ? ` às ${p.horario}` : ''}, sem a missão do curso: escolha a missão.`;
+    atualizarRecursoEHorario();
+  }
 }
