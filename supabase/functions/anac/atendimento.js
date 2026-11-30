@@ -5,8 +5,9 @@
 //   e secretaria leem dados pessoais) vale aqui também, e o CPF nunca passa pelo navegador
 // - Com eles, chama o POST /summary da civ-api (https://github.com/AutoEscala-Project/civ-api), que consulta a ANAC
 //   (CMA, licenças, habilitações, exames teóricos) e analisa a CIV pelo RBAC 61, e devolve a resposta dela
-// - A civ-api pede a chave, o segredo CIV_API_KEY do projeto, que vai só no cabeçalho x-api-key (nunca no endereço, nos
-//   logs nem nas respostas); o endereço é o segredo CIV_API_URL. Sem eles, a função responde 503
+// - A civ-api pede o token de API do AutoEscala, o segredo CIV_API_TOKEN do projeto, que vai só no cabeçalho
+//   Authorization: Bearer (nunca no endereço, nos logs nem nas respostas); o endereço é o segredo CIV_API_URL. Sem eles,
+//   a função responde 503
 // - CORS só para as origens do app (_shared/origens.js), com o OPTIONS da verificação prévia do navegador
 // - A civ-api que não responde em 30 segundos conta como fora do ar (ela espera a ANAC até 15 segundos por consulta)
 import { origemPermitida } from '../_shared/origens.js';
@@ -88,7 +89,7 @@ async function lerDadosPessoais({ urlDoProjeto, chavePadrao, buscar, tempoMaximo
 
 // O POST /summary da civ-api, com os dados da pessoa e a CIV. O erro diz só o que falhou, com o texto nosso (nunca a
 // chave nem o que a civ-api mandou)
-async function consultarCivApi({ civApiUrl, civApiKey, buscar, tempoMaximo }, req, dados, arquivo) {
+async function consultarCivApi({ civApiUrl, civApiToken, buscar, tempoMaximo }, req, dados, arquivo) {
   const form = new FormData();
   if (dados.canac) form.append('canac', dados.canac);
   if (dados.cpf) form.append('cpf', dados.cpf);
@@ -100,14 +101,14 @@ async function consultarCivApi({ civApiUrl, civApiKey, buscar, tempoMaximo }, re
   const endereco = `${civApiUrl.replace(/\/$/, '')}/summary${consulta.size ? `?${consulta}` : ''}`;
   let resposta;
   try {
-    resposta = await buscar(endereco, { method: 'POST', headers: { 'x-api-key': civApiKey }, body: form, signal: AbortSignal.timeout(tempoMaximo) });
+    resposta = await buscar(endereco, { method: 'POST', headers: { Authorization: `Bearer ${civApiToken}` }, body: form, signal: AbortSignal.timeout(tempoMaximo) });
   } catch (e) {
     const tempo = Boolean(e) && (e.name === 'TimeoutError' || e.name === 'AbortError');
     throw falha(502, tempo ? 'A civ-api não respondeu a tempo.' : 'A conexão com a civ-api falhou.');
   }
   if (resposta.status === 401) {
     if (resposta.body) await resposta.body.cancel().catch(() => {});
-    throw falha(503, 'A consulta à ANAC está mal configurada no servidor: a civ-api recusou a chave (o segredo CIV_API_KEY).');
+    throw falha(503, 'A consulta à ANAC está mal configurada no servidor: a civ-api recusou o token (o segredo CIV_API_TOKEN).');
   }
   let corpo;
   try {
@@ -118,22 +119,22 @@ async function consultarCivApi({ civApiUrl, civApiKey, buscar, tempoMaximo }, re
   return { status: resposta.status, corpo };
 }
 
-// urlDoProjeto e chavePadrao: o SUPABASE_URL e a SUPABASE_ANON_KEY que o Supabase dá; civApiUrl e civApiKey: os segredos
-// CIV_API_URL e CIV_API_KEY (vazios, a função responde 503); buscar: o fetch; tempoMaximo: a espera (ms). O tipo em JSDoc
+// urlDoProjeto e chavePadrao: o SUPABASE_URL e a SUPABASE_ANON_KEY que o Supabase dá; civApiUrl e civApiToken: os segredos
+// CIV_API_URL e CIV_API_TOKEN (vazios, a função responde 503); buscar: o fetch; tempoMaximo: a espera (ms). O tipo em JSDoc
 // é o que o Deno lê ao conferir o index.ts (deno check)
 /**
- * @param {{ urlDoProjeto: string, chavePadrao?: string, civApiUrl?: string, civApiKey?: string, buscar?: typeof fetch, tempoMaximo?: number }} opcoes
+ * @param {{ urlDoProjeto: string, chavePadrao?: string, civApiUrl?: string, civApiToken?: string, buscar?: typeof fetch, tempoMaximo?: number }} opcoes
  */
-export function criarAtendimento({ urlDoProjeto, chavePadrao = '', civApiUrl = '', civApiKey = '', buscar = fetch, tempoMaximo = TEMPO_MAXIMO_MS }) {
-  const config = { urlDoProjeto, chavePadrao, civApiUrl, civApiKey, buscar, tempoMaximo };
+export function criarAtendimento({ urlDoProjeto, chavePadrao = '', civApiUrl = '', civApiToken = '', buscar = fetch, tempoMaximo = TEMPO_MAXIMO_MS }) {
+  const config = { urlDoProjeto, chavePadrao, civApiUrl, civApiToken, buscar, tempoMaximo };
   return async req => {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cabecalhosCors(req) });
     if (req.method !== 'POST') return responder(req, 405, { erro: 'Use POST.' });
     const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
     // Um JWT tem três partes; a chave publicável (sb_publishable_…) não é uma sessão
     if (token.split('.').length !== 3) return responder(req, 401, { erro: 'Entre no app para consultar a ANAC.' });
-    if (!civApiUrl || !civApiKey) {
-      return responder(req, 503, { erro: 'A consulta à ANAC não está configurada no servidor: faltam os segredos CIV_API_URL e CIV_API_KEY.' });
+    if (!civApiUrl || !civApiToken) {
+      return responder(req, 503, { erro: 'A consulta à ANAC não está configurada no servidor: faltam os segredos CIV_API_URL e CIV_API_TOKEN.' });
     }
     try {
       const { tipo, id, arquivo } = await lerPedido(req);
