@@ -313,14 +313,15 @@ cadastro) e, se quiser, a CIV exportada do SACI (`arquivo`, multipart). A funç�
 - lê o CPF, o CANAC e o nascimento em `dados_pessoais` **com a sessão de quem chama**: a regra do banco (só operador,
   administrador e secretaria leem dados pessoais) decide quem consulta; os outros perfis recebem 403. O CPF nunca passa
   pelo navegador;
-- chama o `POST /summary` da civ-api com esses dados e a CIV, a chave da civ-api só no cabeçalho `x-api-key`, e devolve
+- chama o `POST /summary` da civ-api com esses dados e a CIV, o token de API do AutoEscala só no cabeçalho
+  `Authorization: Bearer`, e devolve
   a resposta dela (CMA, licenças, habilitações, exames teóricos, requisitos da CIV, idade e prontidão por licença) com
   `consultado` (quais dados havia: cpf, canac, nascimento, civ);
 - repassa à civ-api os parâmetros da análise que vierem no endereço (`licencas`, `curso`, `copiloto`);
 - responde CORS só às origens do app (`supabase/functions/_shared/origens.js`, a mesma lista da meteorologia).
 
 Respostas: 401 sem sessão, 403 perfil sem acesso aos dados pessoais, 400 pedido inválido, 413 CIV acima de 5 MB, 422 sem
-CPF, CANAC, nascimento e CIV, 503 sem os segredos (ou chave recusada pela civ-api), 502 civ-api fora do ar; os erros da
+CPF, CANAC, nascimento e CIV, 503 sem os segredos (ou token recusado pela civ-api), 502 civ-api fora do ar; os erros da
 civ-api (404 da ANAC, por exemplo) passam com o status dela. O atendimento (`atendimento.js`) é JavaScript puro, testado
 no Node (`test/unit/anac-funcao.test.js`).
 
@@ -332,8 +333,9 @@ const { data, error } = await cliente.functions.invoke('anac?curso=PPA', { body:
 ### Publicar
 
 ```sh
-# Os segredos da função (os mesmos na prévia e na produção): o endereço da civ-api e a chave dela (API_KEY do Worker)
-supabase secrets set CIV_API_URL=https://civ-api.autoescala-acpm.workers.dev CIV_API_KEY=<a chave> --project-ref <ref da prévia>
+# Os segredos da função (os mesmos na prévia e na produção): o endereço da civ-api e o token de API do AutoEscala nela
+# (criado na civ-api com `npm run token -- criar autoescala-anac`; um token por cliente, revogável sozinho)
+supabase secrets set CIV_API_URL=https://civ-api.autoescala-acpm.workers.dev CIV_API_TOKEN=<o token> --project-ref <ref da prévia>
 supabase functions deploy anac --project-ref <ref da prévia>
 # conferida a prévia, o mesmo com o ref de produção
 ```

@@ -1,13 +1,13 @@
 // A função anac do Supabase (supabase/functions/anac): o atendimento (atendimento.js) com a rede trocada. Os dados
 // pessoais vêm do banco com a sessão de quem chama (a regra do banco decide quem lê); a civ-api recebe o CPF, o CANAC, o
-// nascimento e a CIV, com a chave só no cabeçalho. Dados fictícios.
+// nascimento e a CIV, com o token só no cabeçalho Authorization. Dados fictícios.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { criarAtendimento } from '../../supabase/functions/anac/atendimento.js';
 
 const PROJETO = 'https://projeto.supabase.co';
 const CIV_API = 'https://civ-api.exemplo.workers.dev';
-const CHAVE = 'chave-da-civ-api';
+const TOKEN = 'civ_tokenFicticioDoAutoEscala0123456789abcdefgh';
 const JWT = 'aaa.bbb.ccc';
 const ORIGEM = 'https://autoescala.autoescala-acpm.workers.dev';
 const DADOS = { cpf: '52998224725', canac: '123456', nascimento: '1990-07-15' };
@@ -30,7 +30,7 @@ function rede({ pode = true, linhas = [DADOS], civApi = { status: 200, corpo: RE
   return { buscar, chamadas };
 }
 
-const atendimento = (r, extra = {}) => criarAtendimento({ urlDoProjeto: PROJETO, chavePadrao: 'publicavel', civApiUrl: CIV_API, civApiKey: CHAVE, buscar: r.buscar, ...extra });
+const atendimento = (r, extra = {}) => criarAtendimento({ urlDoProjeto: PROJETO, chavePadrao: 'publicavel', civApiUrl: CIV_API, civApiToken: TOKEN, buscar: r.buscar, ...extra });
 
 function pedido({ corpo = { tipo: 'aluno', id: 7 }, metodo = 'POST', jwt = JWT, origem = ORIGEM, consulta = '' } = {}) {
   const headers = { origin: origem };
@@ -47,7 +47,7 @@ function pedido({ corpo = { tipo: 'aluno', id: 7 }, metodo = 'POST', jwt = JWT, 
 const civApiDe = r => r.chamadas.find(c => c.url.startsWith(CIV_API));
 
 describe('anac: o atendimento', () => {
-  it('lê os dados pessoais com a sessão de quem chama e manda tudo à civ-api, com a chave só no cabeçalho', async () => {
+  it('lê os dados pessoais com a sessão de quem chama e manda tudo à civ-api, com o token só no cabeçalho', async () => {
     const r = rede();
     const resposta = await atendimento(r)(pedido());
     assert.equal(resposta.status, 200);
@@ -60,13 +60,13 @@ describe('anac: o atendimento', () => {
     for (const c of banco) assert.equal(c.opcoes.headers.Authorization, `Bearer ${JWT}`);
     assert.ok(banco.some(c => c.url.endsWith('dados_pessoais?select=cpf,canac,nascimento&tipo=eq.aluno&id_cadastro=eq.7')));
 
-    // A civ-api: a chave no cabeçalho, os dados no corpo; nada disso no endereço
+    // A civ-api: o token no cabeçalho Authorization, os dados no corpo; nada disso no endereço
     const c = civApiDe(r);
     assert.equal(c.url, `${CIV_API}/summary`);
-    assert.equal(c.opcoes.headers['x-api-key'], CHAVE);
+    assert.equal(c.opcoes.headers.Authorization, `Bearer ${TOKEN}`);
     const form = c.opcoes.body;
     assert.deepEqual([form.get('canac'), form.get('cpf'), form.get('dataNascimento'), form.get('arquivo')], ['123456', '52998224725', '1990-07-15', null]);
-    assert.ok(!/52998224725|123456|chave/.test(c.url));
+    assert.ok(!/52998224725|123456|civ_/.test(c.url));
   });
 
   it('com a CIV (multipart) e os parâmetros da análise no endereço', async () => {
@@ -127,26 +127,26 @@ describe('anac: o atendimento', () => {
     assert.equal((await atendimento(rede())(pedido({ metodo: 'GET' }))).status, 405);
   });
 
-  it('sem os segredos CIV_API_URL e CIV_API_KEY: 503, sem consultar nada', async () => {
-    for (const extra of [{ civApiUrl: '' }, { civApiKey: '' }]) {
+  it('sem os segredos CIV_API_URL e CIV_API_TOKEN: 503, sem consultar nada', async () => {
+    for (const extra of [{ civApiUrl: '' }, { civApiToken: '' }]) {
       const r = rede();
       const resposta = await atendimento(r, extra)(pedido());
       assert.equal(resposta.status, 503);
-      assert.match((await resposta.json()).erro, /CIV_API_URL e CIV_API_KEY/);
+      assert.match((await resposta.json()).erro, /CIV_API_URL e CIV_API_TOKEN/);
       assert.equal(r.chamadas.length, 0);
     }
   });
 
-  it('a civ-api recusa a chave: 503 de configuração; fora do ar ou lenta: 502; os erros dela passam com o status', async () => {
+  it('a civ-api recusa o token: 503 de configuração; fora do ar ou lenta: 502; os erros dela passam com o status', async () => {
     const recusada = await atendimento(rede({ civApi: { status: 401, corpo: { erro: 'Chave da API ausente' } } }))(pedido());
     assert.equal(recusada.status, 503);
-    assert.match((await recusada.json()).erro, /CIV_API_KEY/);
+    assert.match((await recusada.json()).erro, /CIV_API_TOKEN/);
 
     for (const erro of [new TypeError('fetch failed'), Object.assign(new Error('x'), { name: 'TimeoutError' })]) {
       const resposta = await atendimento(rede({ falhaCivApi: erro }))(pedido());
       assert.equal(resposta.status, 502);
       const texto = await resposta.text();
-      assert.ok(!texto.includes(CHAVE));
+      assert.ok(!texto.includes(TOKEN));
     }
 
     const anacFora = await atendimento(rede({ civApi: { status: 502, corpo: { erro: 'ANAC fora do ar' } } }))(pedido());
