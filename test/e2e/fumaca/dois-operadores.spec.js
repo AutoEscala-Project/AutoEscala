@@ -4,7 +4,7 @@
 // local, duas abas do mesmo navegador, do mesmo jeito: a segunda a gravar fica só para consulta, com o aviso de que foi
 // outra aba deste navegador, sem apagar a mudança da primeira (B2). E as invariantes acham o que está errado (o pino que
 // sumiu da escala)
-import { test, expect, atualizarAEscala, abrirEscala, refazer, appPronto, vigiarErros, URL_APP, perguntaDoRefazer } from '../fixtures.js';
+import { test, expect, atualizarAEscala, abrirEscala, refazer, appPronto, vigiarErros, URL_APP, perguntaDoRefazer, mudarData } from '../fixtures.js';
 import { lerVoos, mudarStatus, avisoDoConflito, textoDoConflito } from '../telas/operacao.js';
 import { DIA, CONTAS, mundo, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, comHistorico, conferirInvariantes, abrirLocal, fonteLocal, contarGravacoesLocais, violacoes } from './mundo.js';
 
@@ -136,4 +136,26 @@ test('(C15) local: duas abas do mesmo navegador na mesma data: a segunda a grava
   await conferirInvariantes(b, fonteLocal(b));
   expect(errosDeB, 'a outra aba não deve registrar erros').toEqual([]);
   await b.close();
+});
+
+// O cadastro que o servidor devolve tem as chaves noutra ordem (o jsonb): a primeira gravação de cada computador não o
+// regrava, e quem trabalha noutra data, sem mexer no cadastro, não é recusado
+test('dois Operadores em datas diferentes, sem mudar o cadastro: as duas gravações valem, e ninguém recebe o aviso de conflito', async ({ browser }) => {
+  const OUTRA = '2026-11-12';
+  const servidor = servidorDoMundo({ estado: mundo(), solicitacoes: pedidosDoDia(16) });
+  const primeiro = await abrirConta(browser, servidor, CONTAS.operador);
+  const segundo = await abrirConta(browser, servidor, CONTAS.operador);
+  await mudarData(segundo.page, OUTRA);
+  await atualizarAEscala(primeiro.page);
+  await expect.poll(() => servidor.gravacoes.some(g => g.chave === `dia:${DIA}`)).toBe(true);
+  await segundo.page.evaluate(async () => {
+    const { S } = await import('./js/state.js');
+    const { gravarAlteracao } = await import('./js/actions.js');
+    S.av['PR-BTB'] = !S.av['PR-BTB'];
+    gravarAlteracao('mod', 'PR-BTB: mudou');
+  });
+  await expect.poll(() => servidor.dias.has(OUTRA)).toBe(true);
+  await expect(avisoDoConflito(segundo.page)).toBeHidden();
+  expect(servidor.gravacoes.filter(g => g.chave === 'cadastro')).toEqual([]);
+  await fecharContas(primeiro, segundo);
 });
