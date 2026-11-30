@@ -410,6 +410,11 @@ deno_version = 2
 [functions.meteorologia]
 verify_jwt = true
 
+# A situação de um aluno ou instrutor na ANAC e o que falta para cada licença, pela civ-api (supabase/functions/anac):
+# só com a sessão de uma conta do app; quem lê dados pessoais (operador, administrador, secretaria) decide o banco
+[functions.anac]
+verify_jwt = true
+
 [analytics]
 enabled = true
 port = 54327

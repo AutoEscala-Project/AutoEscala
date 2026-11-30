@@ -296,6 +296,45 @@ escala deriva a lista de cada pedido pela missão do curso dele (`exige`, nunca 
 **A ordem:** a migração na prévia com `npm run test:db`, e só então o merge (o app novo manda a lista em cada missão). Ela
 só acrescenta: o app no ar continua igual com ela.
 
+## Consulta à ANAC (função `anac`)
+
+A situação de um aluno ou instrutor na ANAC e o que falta para cada licença vêm da
+[civ-api](https://github.com/AutoEscala-Project/civ-api) (um Worker do Cloudflare), pela Edge Function
+`supabase/functions/anac` (Deno). O navegador manda só **quem** consultar (`tipo`: `aluno` ou `instrutor`, e o `id` do
+cadastro) e, se quiser, a CIV exportada do SACI (`arquivo`, multipart). A função:
+
+- lê o CPF, o CANAC e o nascimento em `dados_pessoais` **com a sessão de quem chama**: a regra do banco (só operador,
+  administrador e secretaria leem dados pessoais) decide quem consulta; os outros perfis recebem 403. O CPF nunca passa
+  pelo navegador;
+- chama o `POST /summary` da civ-api com esses dados e a CIV, a chave da civ-api só no cabeçalho `x-api-key`, e devolve
+  a resposta dela (CMA, licenças, habilitações, exames teóricos, requisitos da CIV, idade e prontidão por licença) com
+  `consultado` (quais dados havia: cpf, canac, nascimento, civ);
+- repassa à civ-api os parâmetros da análise que vierem no endereço (`licencas`, `curso`, `copiloto`);
+- responde CORS só às origens do app (`supabase/functions/_shared/origens.js`, a mesma lista da meteorologia).
+
+Respostas: 401 sem sessão, 403 perfil sem acesso aos dados pessoais, 400 pedido inválido, 413 CIV acima de 5 MB, 422 sem
+CPF, CANAC, nascimento e CIV, 503 sem os segredos (ou chave recusada pela civ-api), 502 civ-api fora do ar; os erros da
+civ-api (404 da ANAC, por exemplo) passam com o status dela. O atendimento (`atendimento.js`) é JavaScript puro, testado
+no Node (`test/unit/anac-funcao.test.js`).
+
+```js
+// No app (conta de operador, administrador ou secretaria)
+const { data, error } = await cliente.functions.invoke('anac?curso=PPA', { body: { tipo: 'aluno', id: 7 } });
+```
+
+### Publicar
+
+```sh
+# Os segredos da função (os mesmos na prévia e na produção): o endereço da civ-api e a chave dela (API_KEY do Worker)
+supabase secrets set CIV_API_URL=https://civ-api.autoescala-acpm.workers.dev CIV_API_KEY=<a chave> --project-ref <ref da prévia>
+supabase functions deploy anac --project-ref <ref da prévia>
+# conferida a prévia, o mesmo com o ref de produção
+```
+
+Os segredos ficam só no Supabase (como o `REDEMET_API_KEY`); nunca os escreva no repositório, nos testes nem em
+mensagens de commit. Sem eles, a função responde 503. `verify_jwt = true` está em `supabase/config.toml` (veja a nota
+da meteorologia sobre `--no-verify-jwt`: a função continua exigindo a sessão, que o banco confere).
+
 ## A sessão da TV da recepção
 
 A TV fica ligada dias seguidos, sem ninguém por perto, e nunca mostra um quadro velho como se fosse o de agora
