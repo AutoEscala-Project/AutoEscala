@@ -189,7 +189,7 @@ function linhaQueEdita(curso, fase, m, i, total, fases, onde, abertas) {
     <td class="c-nb"><input type="number" class="duracao" data-cf="nb" min="0.1" max="${DURACAO_MAXIMA_H}" step="0.1" inputmode="decimal" value="${esc(m.nb)}" aria-label="Horas de ${codigo}"${ground ? ' disabled' : ''}></td>
     <td class="c-quando"><select data-cf="regra" aria-label="Quando voar ${codigo}">${opcoesDaRegra(QUANDO_VOAR, m.regra, semAnteriores)}</select>${m.regra === 'depois' ? requisitosDaMissao(curso, m, abertas) : ''}</td>
     <td class="c-marcas"><div class="marcas-da-missao"><label class="chk"><input type="checkbox" data-cf="dispensada" aria-label="${codigo} dispensada"${m.dispensada ? ' checked' : ''}> Dispensada</label><label class="chk"><input type="checkbox" data-cf="avaliacao" aria-label="${codigo} de avaliação"${m.avaliacao ? ' checked' : ''}> Avaliação</label></div>${exigeDaMissao(m, abertas)}</td>
-    <td class="acoes"><div class="acoes-da-missao">${botao('missao-subir', '↑', i === 0)}${botao('missao-descer', '↓', i === total - 1)}${outraFase}${botao('missao-retirar', '✕', false)}</div></td>
+    <td class="acoes"><div class="acoes-da-missao">${outraFase}${botao('missao-descer', '↓', i === total - 1)}${botao('missao-subir', '↑', i === 0)}${botao('missao-retirar', '✕', false)}</div></td>
   </tr>`;
 }
 
@@ -232,7 +232,7 @@ function cabecalhoQueEdita(curso, f, i, total, comMissoes, nivel, abertas) {
     <label class="campo-da-fase modulo-da-fase"><span>Módulo</span> <input data-cfa="modulo" value="${esc(f.modulo || '')}" maxlength="80" autocomplete="off" list="cur-modulos" aria-label="Módulo da ${rotulo}"></label>
     <label class="campo-da-fase"><span>Abre</span> <select data-cfa="regra" aria-label="Quando a ${rotulo} abre">${opcoesDaRegra(QUANDO_ABRE, f.regra, i === 0)}</select></label>
     ${f.regra === 'depois' ? requisitosDaFase(curso, f, abertas) : ''}
-    <span class="acoes">${botao('fase-subir', '↑', `Subir a ${rotulo}`, i === 0)}${botao('fase-descer', '↓', `Descer a ${rotulo}`, i === total - 1)}${botao('fase-retirar', '✕', `Tirar a ${rotulo} do programa`, comMissoes, comMissoes ? 'Só a fase sem missões sai do programa: tire as missões dela ou mude-as de fase antes' : '')}</span>
+    <span class="acoes">${botao('fase-descer', '↓', `Descer a ${rotulo}`, i === total - 1)}${botao('fase-subir', '↑', `Subir a ${rotulo}`, i === 0)}${botao('fase-retirar', '✕', `Tirar a ${rotulo} do programa`, comMissoes, comMissoes ? 'Só a fase sem missões sai do programa: tire as missões dela ou mude-as de fase antes' : '')}</span>
   </div>`;
 }
 
