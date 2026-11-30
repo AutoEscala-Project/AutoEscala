@@ -5,12 +5,12 @@ import { test, expect, abrir, abrirEscala, aprovar, reabrir, lerEscala, abrirHis
   editorDoVoo, editarPelaLista, editarPeloMapa, barraDoVoo, botaoEditar, salvarVoo, perguntaDoRefazer, refazer, naoRefazer, diaSeguinte } from './fixtures.js';
 import { aluno, cenario, instrutor, apenas, GROUND_C152 } from '../helpers/montar.js';
 
-// Um C152 só (PP-LJV): o Aluno 1000 às 06:30, o 1001 às 08:20 e o 1002 às 10:10; o 1003 só às 06:30 (o minuto exato), que
-// fica fora: o avião já está com o 1000
+// Um C152 só (PP-LJV): o Aluno 1000 às 06:30, o 1001 às 08:20 e o 1002 às 10:10; o 1003 só às 06:30 (o minuto exato e as
+// limitações dele: sem elas, o motor o poria em outro horário), que fica fora: o avião já está com o 1000
 const dia = () => cenario({
   ins: [instrutor(1, 9), instrutor(2, 9), instrutor(3, 9)],
   semAeronaves: apenas('C152', 'PP-LJV'),
-  stu: [aluno(1000, { p1: 390, p2: -1 }), aluno(1001, { p1: 500, p2: -1 }), aluno(1002, { p1: 610, p2: -1 }), aluno(1003, { p1: 390, p2: -1, jan: 'h390' })]
+  stu: [aluno(1000, { p1: 390, p2: -1 }), aluno(1001, { p1: 500, p2: -1 }), aluno(1002, { p1: 610, p2: -1 }), aluno(1003, { p1: 390, p2: -1, jan: 'h390', limitacoes: { horarios: [{ de: 390, ate: 400 }] } })]
 });
 const diaGuardado = page => page.evaluate(d => localStorage.getItem(`acpm4_dia_${d}`), AMANHA);
 const linhaDe = (escala, nome) => escala.linhas.find(l => l.includes(`| ${nome} |`));

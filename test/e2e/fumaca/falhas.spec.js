@@ -1,12 +1,12 @@
 // Fumaça (C13, C14): o servidor que recusa ou cai no meio do dia, e a página recarregada no meio de uma edição. Cada chamada
-// dos pedidos (registrar, aprovar todos, cancelar) que falha diz ao operador e não grava nada pela metade; o segundo clique
+// dos pedidos (registrar, editar, cancelar) que falha diz ao operador e não grava nada pela metade; o segundo clique
 // grava uma vez só. A resposta que se perde depois de o servidor gravar o pedido: a página acha o pedido gravado e o trata
 // como registrado, e o mesmo pedido de novo pede a confirmação (não o duplica). A aprovação da data recusada pelo servidor
 // não fica gravada, e a tela volta ao que está gravado, com a faixa de que algo deu errado; a mudança de status sem conexão espera e
 // é gravada uma vez, com uma entrada no Histórico, quando a conexão volta. O editor do voo fechado por um recarregamento
 // não muda nada; a página com uma gravação esperando pede confirmação antes de fechar
 import {
-  test, expect, irPara, registrarPedido, botaoDosPedidos, escolherPedido, campoDaAgenda, enviarDaAgenda, confirmar, atualizarAEscala, abrirEscala, aprovar,
+  test, expect, irPara, registrarPedido, editarPedido, escolherPedido, campoDaAgenda, enviarDaAgenda, confirmar, atualizarAEscala, abrirEscala, aprovar,
   botaoAprovar, botaoReabrir, editarPelaLista, appPronto, refazer
 } from '../fixtures.js';
 import { avisosDoApp, lerVoos, mudarStatus, campoDoEditor, avisoDoConflito, textoDoConflito, ALGO_DEU_ERRADO } from '../telas/operacao.js';
@@ -16,9 +16,9 @@ test.describe.configure({ timeout: 60_000 });
 
 const doAluno = (servidor, aluno) => servidor.solicitacoes.filter(p => p.aluno === aluno && !p.cancelada_em);
 
-test('(C13) os pedidos com o servidor fora do ar: registrar, "Aprovar todos" e cancelar dizem que não deu e não gravam nada; o segundo clique grava uma vez', async ({ browser }) => {
-  // 14 aprovados e dez que aguardam (Aluno 1020 a 1029)
-  const servidor = servidorDoMundo({ estado: mundo(), solicitacoes: [...pedidosDoDia(14), ...Array.from({ length: 10 }, (_, i) => pedido(100 + i, 1020 + i, { horario: '06:30', aprovado: false, missao: 'Simulador', recurso: 'Sim. Mono', horas: 2 }))] });
+test('(C13) os pedidos com o servidor fora do ar: registrar, editar e cancelar dizem que não deu e não gravam nada; o segundo clique grava uma vez', async ({ browser }) => {
+  // 14 do dia e dez simuladores às 06:30 (Aluno 1020 a 1029)
+  const servidor = servidorDoMundo({ estado: mundo(), solicitacoes: [...pedidosDoDia(14), ...Array.from({ length: 10 }, (_, i) => pedido(100 + i, 1020 + i, { horario: '06:30', missao: 'Simulador', recurso: 'Sim. Mono', horas: 2 }))] });
   const fonte = fonteDoServidor(servidor);
   const operador = await abrirConta(browser, servidor, CONTAS.operador, { statusEsperados: [503] });
   const o = operador.page;
@@ -31,16 +31,21 @@ test('(C13) os pedidos com o servidor fora do ar: registrar, "Aprovar todos" e c
   await expect(campoDaAgenda(o, 'erro')).toContainText('Não foi possível registrar o pedido. Verifique a conexão e tente de novo.');
   expect(doAluno(servidor, 1030)).toEqual([]);
   await comHistorico(fonte, () => enviarDaAgenda(o).click());
-  await expect(avisosDoApp(o)).toContainText(/Pedido registrado e aprovado: Aluno 1030 na escala/);
+  await expect(avisosDoApp(o)).toContainText(/Pedido registrado: Aluno 1030 na escala/);
   expect(doAluno(servidor, 1030)).toHaveLength(1);
 
-  // "Aprovar todos" (os dez que aguardam): fora do ar, nenhum aprovado; de novo, os dez, cada um com a entrada no Histórico
-  servidor.falhar('/rpc/aprovar_solicitacoes');
-  await botaoDosPedidos(o, 'aprovar-todos').click();
-  await expect(avisosDoApp(o)).toContainText('Não foi possível aprovar. Verifique a conexão e tente de novo.');
-  expect(servidor.solicitacoes.filter(p => p.id >= 100 && p.id < 110 && p.aprovada_em)).toEqual([]);
-  await comHistorico(fonte, () => botaoDosPedidos(o, 'aprovar-todos').click());
-  await expect.poll(() => servidor.solicitacoes.filter(p => p.id >= 100 && p.id < 110 && p.aprovada_em).length).toBe(10);
+  // "Salvar alterações" (o simulador do Aluno 1020 das 06:30 para as 11:30): fora do ar, nada muda, e o formulário diz que
+  // não se sabe (a edição não tem chave: salvar de novo não cria outro pedido); de novo (ainda na edição), salvo uma vez,
+  // com a entrada no Histórico
+  servidor.falhar('/rpc/editar_solicitacao');
+  await editarPedido(o, 100, { horario: '11:30', por: 'Coordenação' });
+  await expect(campoDaAgenda(o, 'erro')).toContainText('Sem resposta do servidor: não se sabe se a edição foi salva. Confira o pedido na lista antes de salvar de novo.');
+  expect(servidor.solicitacoes.find(p => p.id === 100)).toMatchObject({ horario: '06:30', editada_em: null });
+  await expect(enviarDaAgenda(o)).toHaveText('Salvar alterações');
+  await comHistorico(fonte, () => enviarDaAgenda(o).click());
+  await expect(avisosDoApp(o)).toContainText(/Pedido editado: Aluno 1020 /);
+  expect(servidor.solicitacoes.find(p => p.id === 100)).toMatchObject({ horario: '11:30', editada_por: 'Coordenação' });
+  expect(servidor.requisicoes.filter(r => r.funcao === 'editar_solicitacao' && r.status === 200)).toHaveLength(1);
 
   // Cancelar: fora do ar, o pedido continua; de novo, cancelado uma vez
   await campoDaAgenda(o, 'por').fill('Coordenação');

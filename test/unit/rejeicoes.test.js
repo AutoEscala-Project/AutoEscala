@@ -99,7 +99,9 @@ describe('O 1º da lista de espera da vaga do pedido cancelado', () => {
   const pedido = (id, alunoId) => ({ id, data: '2026-11-11', aluno: alunoId, aluno_nome: `Aluno ${alunoId}`, cancelada_em: '2026-11-10T15:00:00Z', aprovada_em: '2026-11-10T14:00:00Z' });
   // A escala da data com o motor: um C152 só, dois pedidos da agenda às 08:20 (jan h500); o 1º voa, o 2º espera
   const nove = Array.from({ length: 9 }, (_, i) => instrutor(i + 1, 9));
-  const as0820 = (id, solicitacao, extra = {}) => aluno(id, { p1: 500, p2: -1, jan: 'h500', solicitacao, ...extra });
+  // Os alunos só podem começar às 08:20 (as limitações): a lista de espera é só de quem elas prendem ao horário cheio
+  // (Pedro, 30/11); sem elas, o motor os põe em outro horário
+  const as0820 = (id, solicitacao, extra = {}) => aluno(id, { p1: 500, p2: -1, jan: 'h500', solicitacao, ...extra }, { limitacoes: { horarios: [{ de: 500, ate: 510 }] } });
   const montarDia = ({ stu, semAeronaves = apenas('C152', 'PP-LJV'), fStatus = {} }) => {
     const estado = { ...cenario({ ins: nove, stu, semAeronaves, fStatus }), importadas: stu.map(s => s.solicitacao).filter(Boolean) };
     return { estado, resultado: runAllocationEngine(estado) };
@@ -128,9 +130,9 @@ describe('O 1º da lista de espera da vaga do pedido cancelado', () => {
     assert.equal(primeiroDaListaDeEspera(pedido(1, 1000), estado, null), null);
   });
 
-  // A revisão do D3: o que espera e cujo pedido já foi cancelado ou ficou sem aprovação (a escala ainda não foi refeita)
+  // A revisão do D3: o que espera e cujo pedido já foi cancelado (a escala ainda não foi refeita)
   // não é o 1º: o seguinte da lista é. naoEspera: o pedido (o id) que não espera mais, pela lista dos pedidos lida agora
-  it('o que espera com o pedido cancelado ou sem aprovação não é o 1º: o seguinte é; o voo posto à mão, sem pedido, espera', () => {
+  it('o que espera com o pedido cancelado não é o 1º: o seguinte é; o voo posto à mão, sem pedido, espera', () => {
     const { estado, resultado } = montarDia({ stu: [as0820(1000, 1), as0820(1001, 3), as0820(1002, 2), as0820(1003, null)] });
     assert.deepEqual(resultado.al.filter(a => a.espera).map(a => [a.s, a.espera.lugar]), [['Aluno 1002', 1], ['Aluno 1001', 2], ['Aluno 1003', 3]]);
     assert.deepEqual(primeiroDaListaDeEspera(pedido(1, 1000), estado, resultado, { naoEspera: id => id === 2 }), { minuto: 500, aluno: 'Aluno 1001' });

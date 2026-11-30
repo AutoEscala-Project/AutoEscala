@@ -442,9 +442,10 @@ describe('O editor do voo: o que a revisão achou', async () => {
   const { apenas } = await import('../helpers/montar.js');
   const { comVolta, gerarCenario } = await import('../helpers/cenarios.js');
   const aprovacao = { em: '2026-11-26T10:00:00Z', por: 'Operador' };
+  // O Aluno 1003 só pode às 06:30 (as limitações) e espera pelo avião: sem elas, ele iria para outro horário (Pedro, 30/11)
   const dia = () => cenario({
     ins: [instrutor(1, 9), instrutor(2, 9), instrutor(3, 9)], semAeronaves: apenas('C152', 'PP-LJV'),
-    stu: [aluno(1000, { p1: 390, p2: -1 }), aluno(1001, { p1: 500, p2: -1 }), aluno(1002, { p1: 610, p2: -1 }), aluno(1003, { p1: 390, p2: -1, jan: 'h390' })]
+    stu: [aluno(1000, { p1: 390, p2: -1 }), aluno(1001, { p1: 500, p2: -1 }), aluno(1002, { p1: 610, p2: -1 }), aluno(1003, { p1: 390, p2: -1, jan: 'h390' }, { limitacoes: { horarios: [{ de: 390, ate: 400 }] } })]
   });
   const ida = rev => validarReversao(JSON.parse(JSON.stringify({ ...rev, label: '↶ Reverter' })), []);
   const linha = (r, fKey) => { const o = r.out.find(v => v.fKey === fKey); return o ? `${o.a}-${o.b} ${o.r} ${o.insId}` : null; };

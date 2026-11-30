@@ -1,10 +1,10 @@
 // Pedidos no modo compartilhado: a Secretaria registra pedidos (a escala ela só consulta), o
 // Operador usa a exceção da coordenação e o Gestor só consulta. O servidor falso aplica o mesmo prazo do banco.
 import { test, expect, entrar, preencherLogin, irPara, abrirMenuDaConta, AMANHA, URL_APP, botaoDaTela, campoDaAgenda, dataAberta, diaSeguinte, escolherNoCalendario, registrarPedido, contagemDoDia, prepararContexto, vigiarErros, atualizarAEscala, botaoAtualizarAEscala, avisoDoProcessamento, situacaoNoProcessamento, rotuloDaData, rotulosDasTelas,
-  missaoDoCursoNaAgenda, enviarDaAgenda, estadoDoFormulario, linhasDosPedidos, linhaDaLista, grupoDosPedidos, aprovarNaLinha, botaoDosPedidos, escolherPedido, campoDoDetalhe,
-  acaoDoPedido, botaoDoFormulario, detalheDoPedido, avisoDosPedidos, abrirHistorico, abrirOTrilho, diaDoCalendario, aguardandoEmOutrasDatas, appPronto, AGORA } from './fixtures.js';
+  missaoDoCursoNaAgenda, enviarDaAgenda, estadoDoFormulario, linhasDosPedidos, linhaDaLista, grupoDosPedidos, botaoDosPedidos, escolherPedido, campoDoDetalhe,
+  acaoDoPedido, detalheDoPedido, avisoDosPedidos, abrirHistorico, abrirOTrilho, diaDoCalendario, appPronto, editarPedido, tituloDoFormulario, escolherNoProcessamento, campoDoProcessamento, AGORA } from './fixtures.js';
 import { instalarSupabaseFalso, criarSupabaseFalso, documentosAtuais, CONTAS } from './supabase-falso.js';
-import { semAprovarNaDataAberta, semAprovarEmOutraData, SABADO_AO_MEIO_DIA } from './telas/pedido-sem-aprovar.js';
+import { naDataAberta, emOutraData, SABADO_AO_MEIO_DIA } from './telas/pedido-em-outra-data.js';
 import { estadoSintetico } from '../helpers/estado.js';
 import { aluno, apenas } from '../helpers/montar.js';
 import { cursosIniciais, novoCurso } from '../../js/programa.js';
@@ -17,7 +17,8 @@ const pedidoDe = (id, data, extra = {}) => ({
   id, data, aluno: 1000, aluno_nome: 'Aluno 1000', missao: 'Voo Local', janela: 'horario', horario: '08:20', horas: 1, observacao: null,
   registrado_por: 'Maria', registrado_em: '2026-11-10T14:00:00.000Z', conta: 'Secretaria de Teste', excecao: false, cancelada_em: null, cancelada_por: null, ...extra
 });
-// O pedido aprovado (as colunas da aprovação: só o aprovado entra na escala)
+// O pedido aprovado antes (as colunas da aprovação ficam no banco, sem uso: Pedro, 30/11, todo pedido não cancelado entra na
+// escala, aprovado ou não)
 const APROVADO = { aprovada_em: '2026-11-10T14:30:00.000Z', aprovada_por: 'Operador de Teste', aprovacao_retirada_em: null };
 // Segura as leituras dos pedidos de uma data até soltar()
 async function segurarPedidos(context, dia) {
@@ -96,10 +97,13 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     await expect(linhasDosPedidos(page)).toHaveCount(1);
     const pedido = linhasDosPedidos(page).first();
     await expect(pedido).toContainText('Registrado por Maria às 12:00');
-    await expect(grupoDosPedidos(page, 'aguardando')).toBeVisible();
+    // Sem aprovação: o pedido dela é um pedido como os outros
+    await expect(grupoDosPedidos(page, 'pedidos')).toBeVisible();
+    await expect(grupoDosPedidos(page, 'aguardando')).toHaveCount(0);
     await escolherPedido(page, servidor.solicitacoes[0].id);
     await expect(campoDoDetalhe(page, 'Registrado por')).toHaveText('Maria em 10/11 12:00 (conta: Secretaria de Teste)');
-    // Ela cancela e registra de novo, mas não aprova
+    // Ela edita, cancela e registra de novo (nada de aprovar)
+    await expect(acaoDoPedido(page, 'editar')).toBeVisible();
     await expect(acaoDoPedido(page, 'cancelar')).toBeVisible();
     await expect(acaoDoPedido(page, 'repetir')).toBeVisible();
     await expect(acaoDoPedido(page, 'aprovar')).toHaveCount(0);
@@ -130,8 +134,8 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     await campoDaAgenda(page, 'horario').selectOption('07:30');
     await campoDaAgenda(page, 'por').fill('Coordenação');
     await campoDaAgenda(page, 'excecao').click();
-    await expect(page.locator('#toast-box')).toContainText('Pedido registrado e aprovado para ter 10/11 pela Exceção da Coordenação.');
-    expect(servidor.solicitacoes.map(s => [s.data, s.excecao, s.recurso, s.aprovada_por])).toEqual([['2026-11-10', true, 'PA-34', 'Operador de Teste']]);
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado para ter 10/11 pela Exceção da Coordenação.');
+    expect(servidor.solicitacoes.map(s => [s.data, s.excecao, s.recurso])).toEqual([['2026-11-10', true, 'PA-34']]);
     // A lista é a da data aberta: aberta a data do pedido, ele aparece nela
     await escolherNoCalendario(page, '2026-11-10');
     await expect(linhasDosPedidos(page).first()).toContainText('Exceção da Coordenação');
@@ -193,11 +197,11 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     await campoDaAgenda(page, 'data').selectOption('2026-11-12');
     await campoDaAgenda(page, 'data').selectOption('2026-11-13');
     await registrarPedido(page, { aluno: 'Aluno 1000', horario: '08:20' });
-    await expect(campoDaAgenda(page, 'erro')).toHaveText('Horário cheio: já há 6 voos locais (Voo Local, Voo Solo e TGL) às 08:20, o máximo no mesmo horário (determinação da diretoria). Próximo horário com vaga: 10:10. Para registrar este como o 7º, clique em “Registrar mesmo assim”; para ele esperar uma vaga às 08:20, em “Registrar na lista de espera”.');
+    await expect(campoDaAgenda(page, 'erro')).toHaveText('Horário cheio: já há 6 voos locais (Voo Local, Voo Solo e TGL) às 08:20, o máximo no mesmo horário (determinação da diretoria). Próximo horário com vaga: 10:10. Para este voar como o 7º, clique em “Registrar mesmo assim”; para a escala pôr o voo em outro horário (ou na lista de espera das 08:20, se o aluno só pode nele), em “Sem confirmar o 7º”.');
     expect(servidor.solicitacoes).toHaveLength(6);
     falhar = false;
     await page.locator('#form-agenda [type="submit"]').click();
-    await expect(page.locator('#toast-box')).toContainText('Pedido registrado e aprovado para sex 13/11.');
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado para sex 13/11.');
     expect(servidor.solicitacoes.map(s => [s.aluno, s.limite_confirmado_por])).toContainEqual([1000, 'Operador de Teste']);
     // Registrado, só duas leituras: os pedidos da data dele e os de cada dia do calendário
     await expect(contagemDoDia(page, '2026-11-13')).toHaveText('7');
@@ -274,46 +278,45 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     await context.close();
   });
 
-  // A aprovação no servidor (D1) pelos botões do D2: o do operador nasce aprovado (por ele) com "Registrar e aprovar" e
-  // aguarda com "Registrar sem aprovar"; o da secretaria ("Registrar pedido") aguarda. A 2ª preferência vai com ele
-  for (const [quem, conta, botao, aprovadoPor, aviso] of [
-    ['do operador com "Registrar e aprovar" nasce aprovado', CONTAS.operador, 'aprovar', 'Operador de Teste', /Pedido registrado e aprovado: .+ na escala \d\d:\d\d\./],
-    ['do operador com "Registrar sem aprovar" aguarda a aprovação', CONTAS.operador, 'sem-aprovar', null, 'Pedido registrado: aguardando aprovação.'],
-    ['da secretaria aguarda a aprovação', CONTAS.secretaria, 'aprovar', null, 'Pedido registrado: aguardando aprovação.']
-  ]) {
-    test(`o pedido ${quem}`, async ({ page, context }) => {
+  // Sem aprovação (Pedro, 30/11): o app registra sempre com p_aprovar false, e o servidor guarda o pedido sem ela; o do
+  // operador e o da secretaria são iguais ("Registrar pedido"). A 2ª preferência vai com ele
+  for (const [quem, conta] of [['do operador', CONTAS.operador], ['da secretaria', CONTAS.secretaria]]) {
+    test(`o pedido ${quem} vai sem aprovação, com "Registrar pedido"`, async ({ page, context }) => {
       const servidor = await instalarSupabaseFalso(context, comAlunos());
+      const enviados = [];
+      page.on('request', r => { if (r.url().endsWith('/rpc/registrar_solicitacao')) enviados.push(r.postDataJSON().p_aprovar); });
       await entrar(page, conta);
       await irPara(page, 'age');
-      await registrarPedido(page, { horario: '08:20', horario2: '10:10', botao });
-      await expect(page.locator('#toast-box')).toContainText(aviso);
-      expect(servidor.solicitacoes.map(s => [s.aluno, s.aprovada_por, s.horario2])).toEqual([[1000, aprovadoPor, '10:10']]);
+      await expect(enviarDaAgenda(page)).toHaveText('Registrar pedido');
+      await expect(page.locator('#ag-registrar')).toHaveCount(0);
+      await registrarPedido(page, { horario: '08:20', horario2: '10:10' });
+      await expect(page.locator('#toast-box')).toContainText('Pedido registrado');
+      await expect(page.locator('#toast-box')).not.toContainText('aprova');
+      expect(enviados).toEqual([false]);
+      expect(servidor.solicitacoes.map(s => [s.aluno, s.aprovada_por, s.horario2])).toEqual([[1000, null, '10:10']]);
     });
   }
 
-  // O Pedro, na prévia: "I am making pedidos sem aprovar and they are not shown as requiring approval" (o roteiro, nos dois
-  // modos: test/e2e/telas/pedido-sem-aprovar.js). O servidor guarda o pedido sem a aprovação (p_aprovar false) até o "Aprovar"
-  test('"Registrar sem aprovar" na data aberta: listado aguardando, com "Aprovar"; o cartão e o trilho o contam; "Aprovar" o aprova', async ({ page, context }) => {
+  // O Pedro, na prévia: "I am making pedidos sem aprovar and they are not shown as requiring approval"; sem a aprovação, o
+  // roteiro é o do pedido onde ele está (nos dois modos: test/e2e/telas/pedido-em-outra-data.js)
+  test('na data aberta: o pedido é listado em "Pedidos", sem "Aprovar"; o cartão o conta; nada aguarda aprovação', async ({ page, context }) => {
     const servidor = await instalarSupabaseFalso(context, comAlunos());
-    const enviados = [];
-    page.on('request', r => { if (r.url().endsWith('/rpc/registrar_solicitacao')) enviados.push(r.postDataJSON().p_aprovar); });
     await entrar(page, CONTAS.operador);
-    await semAprovarNaDataAberta(page, { dia: AMANHA });
-    expect(enviados).toEqual([false]);
-    expect(servidor.solicitacoes.map(s => [s.aluno, s.data, s.aprovada_por])).toEqual([[1000, AMANHA, 'Operador de Teste']]);
+    await naDataAberta(page, { dia: AMANHA });
+    expect(servidor.solicitacoes.map(s => [s.aluno, s.data, s.aprovada_por])).toEqual([[1000, AMANHA, null]]);
   });
 
-  test('"Registrar sem aprovar" depois do prazo da data aberta: o aviso de Pedidos e o calendário dizem a data em que ele aguarda, que abre com ele listado; "Aprovar" o aprova', async ({ page, context }) => {
+  test('depois do prazo da data aberta: o pedido vai para a data do campo; o aviso diz a data, e o calendário a conta, que abre com ele listado', async ({ page, context }) => {
     await context.clock.setFixedTime(SABADO_AO_MEIO_DIA);
     const servidor = await instalarSupabaseFalso(context, documentosAtuais({ ...estadoSintetico(), stu: [aluno(1000), aluno(1001)] }, '2026-11-30'));
     await entrar(page, CONTAS.operador);
-    await semAprovarEmOutraData(page, { aberta: '2026-11-30', dia: '2026-12-01', rotulo: 'ter 01/12' });
-    expect(servidor.solicitacoes.map(s => [s.aluno, s.data, s.aprovada_por])).toEqual([[1000, '2026-12-01', 'Operador de Teste']]);
+    await emOutraData(page, { aberta: '2026-11-30', dia: '2026-12-01', rotulo: 'ter 01/12' });
+    expect(servidor.solicitacoes.map(s => [s.aluno, s.data, s.aprovada_por])).toEqual([[1000, '2026-12-01', null]]);
   });
 
-  // A Secretaria não aprova: o aviso das outras datas não é dela; o calendário marca o dia para todos. Ela abre na primeira
-  // data que aceita pedidos (a terça, 01/12, no sábado depois das 10:00): o pedido de outra data é o de uma escolhida
-  test('o pedido da Secretaria em outra data: o calendário marca o dia, sem o aviso das outras datas', async ({ page, context }) => {
+  // A Secretaria abre na primeira data que aceita pedidos (a terça, 01/12, no sábado depois das 10:00): o pedido de outra data
+  // é o de uma escolhida; o calendário o conta no dia dele, sem marca de aprovação
+  test('o pedido da Secretaria em outra data: o calendário conta o dia, sem marca de aprovação', async ({ page, context }) => {
     await context.clock.setFixedTime(SABADO_AO_MEIO_DIA);
     await instalarSupabaseFalso(context, documentosAtuais({ ...estadoSintetico(), stu: [aluno(1000), aluno(1001)] }, '2026-12-01'));
     await entrar(page, CONTAS.secretaria);
@@ -322,9 +325,10 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     await expect(dataAberta(page)).toHaveAttribute('data-data', '2026-12-01');
     await campoDaAgenda(page, 'data').selectOption('2026-12-02');
     await registrarPedido(page, { horario: '08:20' });
-    await expect(page.locator('#toast-box')).toContainText('Pedido registrado para qua 02/12: aguardando aprovação.');
-    await expect(diaDoCalendario(page, '2026-12-02')).toHaveClass(/\baguarda\b/);
-    await expect(aguardandoEmOutrasDatas(page)).toHaveCount(0);
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado para qua 02/12.');
+    await expect(contagemDoDia(page, '2026-12-02')).toHaveText('1');
+    await expect(diaDoCalendario(page, '2026-12-02')).not.toHaveClass(/\baguarda\b/);
+    await expect(page.locator('#agenda-aguardando-outras')).toHaveCount(0);
   });
 
   // Outra pessoa registra para a data do campo, que não é a aberta: abrir a Agenda de novo lê os pedidos dela
@@ -372,8 +376,8 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     await expect(page.locator('#form-agenda')).toHaveAttribute('aria-busy', 'true');
     await registrar.click();
     soltar();
-    await expect(page.locator('#toast-box')).toContainText('Pedido registrado e aprovado para sex 13/11.');
-    await expect(registrar).toHaveText('Registrar e aprovar');
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado para sex 13/11.');
+    await expect(registrar).toHaveText('Registrar pedido');
     await expect(page.locator('#form-agenda')).not.toHaveAttribute('aria-busy');
     await expect(contagemDoDia(page, '2026-11-13')).toHaveText('1');
     expect(servidor.solicitacoes).toHaveLength(1);
@@ -400,7 +404,7 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     await expect(excecao).toHaveText('Registrando…');
     await excecao.click();
     soltar();
-    await expect(page.locator('#toast-box')).toContainText('Pedido registrado e aprovado para ter 10/11 pela Exceção da Coordenação.');
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado para ter 10/11 pela Exceção da Coordenação.');
     await expect(excecao).toHaveText(nome);
     expect(servidor.solicitacoes).toHaveLength(1);
   });
@@ -424,7 +428,7 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     expect(servidor.solicitacoes[0].cancelada_por).toBe('Maria');
   });
 
-  test('o Gestor vê a agenda, sem registrar nem cancelar', async ({ page, context }) => {
+  test('o Gestor vê a agenda, sem registrar, editar nem cancelar', async ({ page, context }) => {
     const servidor = await instalarSupabaseFalso(context, comAlunos());
     servidor.solicitacoes.push({ id: 1, data: AMANHA, aluno: 1000, aluno_nome: 'Aluno 1000', missao: 'Voo Local', janela: 'manha', horario: null,
       observacao: null, registrado_por: 'Maria', registrado_em: '2026-11-10T14:00:00.000Z', conta: 'Secretaria de Teste', excecao: false, cancelada_em: null, cancelada_por: null });
@@ -436,9 +440,9 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     await expect(page.locator('#form-agenda')).toBeHidden();
     await expect(page.locator('#det-age')).toContainText('Escolha um pedido na lista.');
     await expect(botaoDosPedidos(page, 'novo')).toBeHidden();
-    await expect(aprovarNaLinha(page, 1)).toBeHidden();
     await escolherPedido(page, 1);
     await expect(detalheDoPedido(page)).toBeVisible();
+    await expect(acaoDoPedido(page, 'editar')).toHaveCount(0);
     await expect(acaoDoPedido(page, 'cancelar')).toHaveCount(0);
     await expect(acaoDoPedido(page, 'repetir')).toHaveCount(0);
     await expect(acaoDoPedido(page, 'aprovar')).toHaveCount(0);
@@ -484,7 +488,7 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
         await expect(linhasDosPedidos(page)).toHaveCount(1);
         await enviarDaAgenda(page).click();
         await expect(campoDaAgenda(page, 'erro')).toContainText('já tem este mesmo pedido');
-      } else await expect(page.locator('#toast-box')).toContainText('Pedido registrado: aguardando aprovação.');
+      } else await expect(page.locator('#toast-box')).toContainText('Pedido registrado.');
       expect(servidor.solicitacoes.map(p => p.aluno)).toEqual([1001]);
       expect(erros).toEqual([]);
       await contexto.close();
@@ -537,7 +541,7 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     await expect(campoDaAgenda(page, 'erro')).toContainText('Aluno 1001 já tem este mesmo pedido em 11/11: Voo Local · C152 às 14:30, registrado por Coordenação. É mais um voo igual?');
     expect(doAluno()).toHaveLength(1);
     await enviarDaAgenda(page).click();
-    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: Aluno 1001/);
+    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado: Aluno 1001/);
     expect(doAluno()).toHaveLength(2);
     // A chave é do envio (#125): o mesmo pedido, confirmado, é mais um, com outra
     const chaves = doAluno().map(p => p.chave_do_registro);
@@ -567,7 +571,7 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     await appPronto(outra);
     await irPara(outra, 'age');
     await registrarPedido(outra, { aluno: 'Aluno 1001', horario: '14:30', por: 'Coordenação' });
-    await expect(outra.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: Aluno 1001/);
+    await expect(outra.locator('#toast-box')).toContainText(/Pedido registrado: Aluno 1001/);
     expect(doAluno()).toHaveLength(1);
     await expect(linhaDaLista(page, doAluno()[0].id)).toHaveCount(0);
 
@@ -624,7 +628,7 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
         await expect(linhaDaLista(page, doAluno()[0].id)).toBeVisible();
       }
       await enviarDaAgenda(page).click();
-      await expect(page.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: Aluno 1001/);
+      await expect(page.locator('#toast-box')).toContainText(/Pedido registrado: Aluno 1001/);
       await expect(campoDaAgenda(page, 'erro')).toHaveText('');
       expect(doAluno()).toHaveLength(1);
       expect(chaves).toHaveLength(2);
@@ -643,18 +647,9 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     expect(doAluno()).toHaveLength(1);
     expect(chaves[1]).toBe(chaves[0]);
     await enviarDaAgenda(page).click();
-    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: Aluno 1001/);
+    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado: Aluno 1001/);
     expect(doAluno()).toHaveLength(2);
     expect(chaves[2]).not.toBe(chaves[0]);
-    await fim();
-  });
-
-  test('"Registrar sem aprovar" depois do "Registrar e aprovar" sem resposta: o app não diz que aguarda nem registra outro', async ({ browser }) => {
-    const { page, chaves, doAluno, fim } = await registroSemSaber(browser);
-    await botaoDoFormulario(page, 'sem-aprovar').click();
-    await expect(campoDaAgenda(page, 'erro')).toContainText(MUDOU);
-    expect(doAluno()).toHaveLength(1);
-    expect(chaves[1]).toBe(chaves[0]);
     await fim();
   });
 
@@ -669,7 +664,7 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
     await expect(campoDaAgenda(page, 'erro')).toContainText('já tem este mesmo pedido em 11/11');
     expect(chaves).toHaveLength(1);
     await enviarDaAgenda(page).click();
-    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: Aluno 1001/);
+    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado: Aluno 1001/);
     expect(doAluno()).toHaveLength(2);
     expect(chaves[1]).not.toBe(chaves[0]);
     await fim();
@@ -697,16 +692,16 @@ test.describe('Agenda de Solicitações (modo compartilhado)', () => {
   });
 });
 
-// A página dos pedidos (D2) no modo compartilhado: "Registrar e aprovar" e "Registrar na lista de espera" só pelo teclado
-// (o aviso, a linha de estado do formulário e a linha do pedido à vista), a Secretaria que registra sem aprovar e o
-// Operador que aprova o pedido dela. D3: os pedidos em dia (a vigia a cada minuto, com o relógio dos testes: nada espera o
+// A página dos pedidos (D2) no modo compartilhado: "Registrar pedido" e "Sem confirmar o 7º" só pelo teclado (o aviso, a
+// linha de estado do formulário e a linha do pedido à vista), a Secretaria e o Operador que editam pedidos (sem
+// aprovação: Pedro, 30/11). D3: os pedidos em dia (a vigia a cada minuto, com o relógio dos testes: nada espera o
 // tempo de verdade) e o aviso das novidades
 test.describe('A página dos pedidos (modo compartilhado)', () => {
-  // Um pedido já no servidor, com as colunas da aprovação (aprovado: pelo Operador de Teste)
-  const noServidor = (id, extra = {}, { aprovado = true } = {}) => ({
+  // Um pedido já no servidor, com as colunas do banco (as da aprovação, vazias e sem uso; as da edição)
+  const noServidor = (id, extra = {}) => ({
     ...pedidoDe(id, AMANHA, { recurso: 'C152', horario2: null, missao_do_curso: null, usuario: null, limite_confirmado_por: null, limite_confirmado_em: null }),
-    aprovada_em: aprovado ? '2026-11-10T14:30:00.000Z' : null, aprovada_por: aprovado ? 'Operador de Teste' : null, aprovada_usuario: null,
-    aprovacao_retirada_em: null, aprovacao_retirada_por: null, aprovacao_retirada_usuario: null, ...extra
+    aprovada_em: null, aprovada_por: null, aprovada_usuario: null, aprovacao_retirada_em: null, aprovacao_retirada_por: null, aprovacao_retirada_usuario: null,
+    editada_em: null, editada_por: null, editada_usuario: null, ...extra
   });
   // Escolhe a opção pelo texto digitado no campo (a busca do próprio campo), e vai para o seguinte com Tab
   const digitarETab = async (page, texto) => { await page.keyboard.type(texto); await page.keyboard.press('Tab'); };
@@ -723,7 +718,7 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
     await page.keyboard.press('Tab'); // a observação
   }
 
-  test('"Registrar e aprovar" só pelo teclado: o aviso, a linha de estado e a linha à vista; dois alunos com o mesmo nome', async ({ page, context }) => {
+  test('"Registrar pedido" só pelo teclado: o aviso, a linha de estado e a linha à vista; dois alunos com o mesmo nome', async ({ page, context }) => {
     const docs = documentosAtuais({ ...estadoSintetico(), stu: [aluno(1000, { fly: false }, { nm: 'Maria Silva' }), aluno(1001, { fly: false }, { nm: 'Maria Silva' }),
       ...Array.from({ length: 24 }, (_, i) => aluno(1002 + i, { fly: false }))] }, AMANHA);
     const servidor = await instalarSupabaseFalso(context, docs);
@@ -735,12 +730,12 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
     await expect(linhasDosPedidos(page)).toHaveCount(25);
     await preencherPeloTeclado(page, { aluno: 'Maria Silva', horario: '16:20' });
     await expect(enviarDaAgenda(page)).toBeFocused();
-    await expect(enviarDaAgenda(page)).toHaveText('Registrar e aprovar');
+    await expect(enviarDaAgenda(page)).toHaveText('Registrar pedido');
     await page.keyboard.press('Enter');
-    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: .+ na escala \d\d:\d\d\./);
-    await expect(estadoDoFormulario(page)).toHaveText('Último pedido: Maria Silva · Voo Local · C152 às 16:20 · aprovado, na escala 16:20.');
+    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado: .+ na escala \d\d:\d\d\./);
+    await expect(estadoDoFormulario(page)).toHaveText('Último pedido: Maria Silva · Voo Local · C152 às 16:20 · na escala 16:20.');
     const novo = servidor.solicitacoes.at(-1);
-    expect([novo.aluno, novo.horario, novo.aprovada_por]).toEqual([1000, '16:20', 'Operador de Teste']);
+    expect([novo.aluno, novo.horario, novo.aprovada_por]).toEqual([1000, '16:20', null]);
     await expect(linhaDaLista(page, novo.id)).toHaveAttribute('data-recente', '');
     await expect(linhaDaLista(page, novo.id)).toBeInViewport();
     await expect(page.locator('#age > li[data-recente]')).toHaveCount(1);
@@ -752,7 +747,7 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
     await expect(campoDaAgenda(page, 'aluno')).toHaveValue('');
   });
 
-  test('"Registrar na lista de espera" pelo teclado, com o aviso dele; a recusa do servidor (o 6º registrado em outro computador) arma os dois botões; "Registrar mesmo assim" ainda registra a confirmação', async ({ browser }) => {
+  test('"Sem confirmar o 7º" pelo teclado, com o aviso dele; a recusa do servidor (o 6º registrado em outro computador) arma os dois botões; "Registrar mesmo assim" ainda registra a confirmação', async ({ browser }) => {
     const context = await browser.newContext();
     await prepararContexto(context);
     const page = await context.newPage();
@@ -767,20 +762,20 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
     servidor.solicitacoes.push(noServidor(6, { aluno: 1015, aluno_nome: 'Aluno 1015' }));
     await preencherPeloTeclado(page, { aluno: 'Aluno 1000', horario: '08:20' });
     await page.keyboard.press('Enter');
-    await expect(campoDaAgenda(page, 'erro')).toHaveText('Horário cheio: já há 6 voos locais (Voo Local, Voo Solo e TGL) às 08:20, o máximo no mesmo horário (determinação da diretoria). Próximo horário com vaga: 10:10. Para registrar este como o 7º, clique em “Registrar mesmo assim”; para ele esperar uma vaga às 08:20, em “Registrar na lista de espera”.');
+    await expect(campoDaAgenda(page, 'erro')).toHaveText('Horário cheio: já há 6 voos locais (Voo Local, Voo Solo e TGL) às 08:20, o máximo no mesmo horário (determinação da diretoria). Próximo horário com vaga: 10:10. Para este voar como o 7º, clique em “Registrar mesmo assim”; para a escala pôr o voo em outro horário (ou na lista de espera das 08:20, se o aluno só pode nele), em “Sem confirmar o 7º”.');
     await expect(enviarDaAgenda(page)).toHaveText('Registrar mesmo assim');
     await expect(campoDaAgenda(page, 'esperar')).toBeVisible();
     expect(servidor.solicitacoes).toHaveLength(6);
-    // Pelo teclado: de "Registrar mesmo assim", Tab passa por "Registrar sem aprovar" e chega à lista de espera
+    // Pelo teclado: de "Registrar mesmo assim", Tab chega a "Sem confirmar o 7º"
     await expect(enviarDaAgenda(page)).toBeFocused();
     await page.keyboard.press('Tab');
-    await page.keyboard.press('Tab');
     await expect(campoDaAgenda(page, 'esperar')).toBeFocused();
+    await expect(campoDaAgenda(page, 'esperar')).toHaveText('Sem confirmar o 7º');
     await page.keyboard.press('Enter');
-    await expect(page.locator('#toast-box')).toContainText('Pedido registrado na lista de espera das 08:20: já há 6 voos locais.');
-    await expect(estadoDoFormulario(page)).toContainText('Aluno 1000 · Voo Local · C152 às 08:20 · na lista de espera');
-    const espera = servidor.solicitacoes.at(-1);
-    expect([espera.aluno, espera.limite_confirmado_por, Boolean(espera.aprovada_em)]).toEqual([1000, null, true]);
+    await expect(page.locator('#toast-box')).toContainText('Sem a confirmação do 7º local às 08:20 (já há 6): a escala o põe em outro horário.');
+    await expect(estadoDoFormulario(page)).toContainText('Último pedido: Aluno 1000 · Voo Local · C152 às 08:20');
+    const semConfirmar = servidor.solicitacoes.at(-1);
+    expect([semConfirmar.aluno, semConfirmar.limite_confirmado_por, semConfirmar.aprovada_em]).toEqual([1000, null, null]);
     await expect(campoDaAgenda(page, 'esperar')).toBeHidden();
     // O seguinte confirma o 8º: a confirmação fica registrada
     await preencherPeloTeclado(page, { aluno: 'Aluno 1001', horario: '08:20' });
@@ -788,14 +783,17 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
     await expect(campoDaAgenda(page, 'erro')).toContainText('já há 7 voos locais');
     await expect(enviarDaAgenda(page)).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: .+ na escala \d\d:\d\d\./);
+    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado: .+ na escala \d\d:\d\d\./);
     const confirmado = servidor.solicitacoes.at(-1);
     expect([confirmado.aluno, confirmado.limite_confirmado_por]).toEqual([1001, 'Operador de Teste']);
     expect(erros).toEqual([]);
     await context.close();
   });
 
-  test('a Secretaria registra sem aprovar, sem "Aprovar" na lista; o Operador aprova o pedido dela na linha, e ele entra na escala', async ({ browser }) => {
+  // Pedro, 30/11: "there should only be pedidos from now on" e "Make pedidos editable". A Secretaria registra (sem
+  // "Aprovar" na lista) e edita o pedido dela: nada muda na escala (quem a opera é o Operador); o Operador vê o pedido
+  // editado, que o Processamento diz que entra com "Atualizar a escala", e o põe na escala no horário editado
+  test('a Secretaria registra e edita o pedido dela (sem aprovação); o Operador o vê editado, e "Atualizar a escala" o põe na escala no horário novo', async ({ browser }) => {
     const servidor = criarSupabaseFalso(comAlunos());
     const abrirComo = async conta => {
       const context = await browser.newContext();
@@ -807,25 +805,77 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
       return { context, page };
     };
     const secretaria = await abrirComo(CONTAS.secretaria);
-    await expect(enviarDaAgenda(secretaria.page)).toHaveText('Registrar pedido');
-    await expect(campoDaAgenda(secretaria.page, 'registrar')).toBeHidden();
-    await registrarPedido(secretaria.page, { horario: '08:20' });
-    await expect(secretaria.page.locator('#toast-box')).toContainText('Pedido registrado: aguardando aprovação.');
+    const s = secretaria.page;
+    await expect(enviarDaAgenda(s)).toHaveText('Registrar pedido');
+    await registrarPedido(s, { horario: '08:20' });
+    await expect(s.locator('#toast-box')).toContainText('Pedido registrado');
+    await expect(s.locator('#toast-box')).not.toContainText('aprova');
     const { id } = servidor.solicitacoes.at(-1);
-    await expect(grupoDosPedidos(secretaria.page, 'aguardando')).toContainText('Aguardando aprovação');
-    await expect(linhaDaLista(secretaria.page, id)).toBeVisible();
-    await expect(aprovarNaLinha(secretaria.page, id)).toBeHidden();
-    await expect(botaoDosPedidos(secretaria.page, 'aprovar-todos')).toBeHidden();
+    await expect(grupoDosPedidos(s, 'pedidos')).toBeVisible();
+    await expect(grupoDosPedidos(s, 'aguardando')).toHaveCount(0);
+    await expect(linhaDaLista(s, id)).toBeVisible();
+    await expect(linhaDaLista(s, id).locator('[data-act="aprovar-pedido"]')).toHaveCount(0);
+    // Ela edita: o horário e a duração; a data e o aluno ficam travados
+    await escolherPedido(s, id);
+    await acaoDoPedido(s, 'editar').click();
+    await expect(tituloDoFormulario(s)).toHaveText('Editar o pedido de Aluno 1000 (qua 11/11)');
+    await expect(campoDaAgenda(s, 'data')).toBeDisabled();
+    await expect(campoDaAgenda(s, 'aluno')).toBeDisabled();
+    await expect(enviarDaAgenda(s)).toHaveText('Salvar alterações');
+    await campoDaAgenda(s, 'horario').selectOption('10:10');
+    await campoDaAgenda(s, 'horas').fill('1.5');
+    await campoDaAgenda(s, 'por').fill('Júlia');
+    await enviarDaAgenda(s).click();
+    await expect(s.locator('#toast-box')).toContainText('Pedido editado');
+    await expect(linhaDaLista(s, id)).toContainText('Editado por Júlia às 12:00');
+    expect(servidor.solicitacoes).toHaveLength(1);
+    expect(servidor.solicitacoes[0]).toMatchObject({ id, horario: '10:10', horas: 1.5, registrado_por: 'Maria', editada_por: 'Júlia', editada_usuario: CONTAS.secretaria.id, aprovada_em: null });
+    // A secretaria não opera a escala: nada foi gravado no dia
     expect(servidor.gravacoes).toEqual([]);
     await secretaria.context.close();
 
     const operador = await abrirComo(CONTAS.operador);
-    await aprovarNaLinha(operador.page, id).click();
-    await expect(operador.page.locator('#toast-box')).toContainText(/Pedido aprovado: .+ na escala \d\d:\d\d · /);
-    expect([servidor.solicitacoes.at(-1).aprovada_por]).toEqual(['Operador de Teste']);
+    const o = operador.page;
+    await expect(linhaDaLista(o, id)).toContainText('Editado por Júlia às 12:00');
+    await escolherPedido(o, id);
+    await expect(campoDoDetalhe(o, 'Editado por')).toHaveText('Júlia em 10/11 12:00');
+    await expect(campoDoDetalhe(o, '1ª preferência')).toHaveText('10:10');
+    await irPara(o, 'proc');
+    await expect(situacaoNoProcessamento(o, 'p:' + id)).toHaveText('Entra com Atualizar a escala');
+    await atualizarAEscala(o);
+    await expect(o.locator('#toast-box')).toContainText('Escala atualizada: entrou Aluno 1000');
+    await expect(situacaoNoProcessamento(o, '1000_0_1')).toHaveText(/^Na escala 10:10–11:40/);
     await expect.poll(() => servidor.dias.get(AMANHA).conteudo.importadas).toEqual([id]);
-    await expect(linhaDaLista(operador.page, id)).toContainText('Aprovado por Operador de Teste às 12:00 · Na escala 08:20');
     await operador.context.close();
+  });
+
+  // O Operador edita o pedido que já voa (a data aberta, gravada): o voo muda na hora (a conciliação "editados"), com a
+  // linha do Histórico; o mesmo pedido no servidor (editar_solicitacao, sem registrar outro)
+  test('o Operador edita o horário e a duração do pedido que já voa: o voo muda na hora, e o Histórico diz', async ({ page, context }) => {
+    const servidor = await instalarSupabaseFalso(context, documentosAtuais({ ...estadoSintetico(), stu: [aluno(1000, { fly: false }), aluno(1001, { fly: false })] }, AMANHA));
+    const funcoes = [];
+    page.on('request', r => { const m = r.url().match(/\/rpc\/(registrar_solicitacao|editar_solicitacao)$/); if (m) funcoes.push(m[1]); });
+    await entrar(page, CONTAS.operador);
+    await irPara(page, 'age');
+    await registrarPedido(page, { aluno: 'Aluno 1001', horario: '08:20', por: 'Coordenação' });
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado: Aluno 1001 na escala 08:20.');
+    const { id } = servidor.solicitacoes.at(-1);
+    await expect.poll(() => servidor.dias.get(AMANHA).conteudo.importadas).toEqual([id]);
+    await editarPedido(page, id, { horario: '10:10', horas: 1.5, por: 'Coordenação' });
+    await expect(page.locator('#toast-box')).toContainText('Pedido editado: Aluno 1001 na escala 10:10.');
+    await expect(estadoDoFormulario(page)).toHaveText('Último pedido editado: Aluno 1001 · Voo Local · C152 às 10:10 · na escala 10:10.');
+    expect(funcoes).toEqual(['registrar_solicitacao', 'editar_solicitacao']);
+    expect(servidor.solicitacoes).toHaveLength(1);
+    expect(servidor.solicitacoes[0]).toMatchObject({ id, horario: '10:10', horas: 1.5, editada_por: 'Coordenação' });
+    await expect.poll(() => { const r = servidor.dias.get(AMANHA).conteudo.pedidos[1001]; return [r.jan, r.nb, r.solicitacao]; }).toEqual(['h610', 1.5, id]);
+    await expect.poll(() => servidor.historico.map(h => h.descricao)).toContainEqual('Pedidos: pedido de Aluno 1001 editado por Coordenação (Voo Local · às 10:10 · 1,5 h)');
+    await expect(linhaDaLista(page, id)).toContainText('Editado por Coordenação às 12:00 · Na escala 10:10');
+    await irPara(page, 'proc');
+    await expect(situacaoNoProcessamento(page, '1001_0_1')).toHaveText(/^Na escala 10:10–11:40/);
+    // O detalhe do Processamento diz quem editou (no lugar de "Aprovado por")
+    await escolherNoProcessamento(page, '1001_0_1');
+    await expect(campoDoProcessamento(page, 'Editado por')).toHaveText('Coordenação');
+    await expect(campoDoProcessamento(page, 'Aprovado por')).toHaveCount(0);
   });
 
   test('dois alunos com o mesmo nome: o pedido do segundo é dele, na agenda e na escala (o nome não vira o primeiro)', async ({ page, context }) => {
@@ -839,7 +889,7 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
     await campoDaAgenda(page, 'horario').selectOption('08:20');
     await campoDaAgenda(page, 'por').fill('Maria');
     await enviarDaAgenda(page).click();
-    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado e aprovado: .+ na escala \d\d:\d\d\./);
+    await expect(page.locator('#toast-box')).toContainText(/Pedido registrado: .+ na escala \d\d:\d\d\./);
     const novo = servidor.solicitacoes.at(-1);
     expect([novo.aluno, novo.aluno_nome]).toEqual([1001, 'Maria Silva']);
     await expect.poll(() => servidor.dias.get(AMANHA).conteudo.importadas).toEqual([novo.id]);
@@ -847,10 +897,10 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
     expect([pedidos[1001].solicitacao, pedidos[1000]?.solicitacao ?? null]).toEqual([novo.id, null]);
   });
 
-  test('a escala mudou em outro computador: o aprovado não entra na hora, o aviso pede "Atualizar"; depois dele, "Atualizar a escala" o põe lá', async ({ browser }) => {
+  test('a escala mudou em outro computador: o pedido editado não entra na hora, o aviso pede "Atualizar"; depois dele, "Atualizar a escala" o põe lá', async ({ browser }) => {
     const docs = documentosAtuais({ ...estadoSintetico(), stu: [aluno(1000, { fly: false }), aluno(1001, { fly: false }), aluno(1002, { fly: false })] }, AMANHA);
     const servidor = criarSupabaseFalso(docs);
-    servidor.solicitacoes.push(noServidor(1, {}, { aprovado: false }), noServidor(2, { aluno: 1001, aluno_nome: 'Aluno 1001', horario: '10:10' }, { aprovado: false }),
+    servidor.solicitacoes.push(noServidor(1), noServidor(2, { aluno: 1001, aluno_nome: 'Aluno 1001', horario: '10:10' }),
       noServidor(3, { aluno: 1002, aluno_nome: 'Aluno 1002', horario: '12:40' }));
     const abrirComo = async conta => {
       const context = await browser.newContext();
@@ -863,44 +913,45 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
     };
     const a = await abrirComo(CONTAS.operador);
     const b = await abrirComo(CONTAS.operador);
-    // B aprova o 1: ele entra, e a escala desta data é gravada
-    await aprovarNaLinha(b.page, 1).click();
-    await expect(b.page.locator('#toast-box')).toContainText(/Pedido aprovado: .+ na escala \d\d:\d\d · /);
+    // B edita o 1 (fora da escala até aqui): ele entra, e a escala desta data é gravada
+    await editarPedido(b.page, 1, { horario: '06:30', por: 'Coordenação' });
+    await expect(b.page.locator('#toast-box')).toContainText(/Pedido editado: .+ na escala 06:30/);
     await expect.poll(() => servidor.dias.get(AMANHA).conteudo.importadas).toEqual([1]);
-    // A, que leu a escala antes, aprova o 2: ele não entra por cima da escala de B
-    await aprovarNaLinha(a.page, 2).click();
-    await expect(a.page.locator('#toast-box')).toContainText('Pedido aprovado. A escala desta data mudou em outro computador: “Atualizar” e depois “Atualizar a escala”, no Processamento.');
+    // A, que leu a escala antes, edita o 2: ele não entra por cima da escala de B
+    await editarPedido(a.page, 2, { horario: '11:30', por: 'Coordenação' });
+    await expect(a.page.locator('#toast-box')).toContainText('Pedido editado. A escala desta data mudou em outro computador: “Atualizar” e depois “Atualizar a escala”, no Processamento.');
     await expect(avisoDosPedidos(a.page)).toContainText('A escala desta data mudou em outro computador.');
     await expect(botaoDosPedidos(a.page, 'atualizar-data')).toBeVisible();
-    expect(servidor.solicitacoes.find(s => s.id === 2).aprovada_por).toBe('Operador de Teste');
+    expect(servidor.solicitacoes.find(s => s.id === 2)).toMatchObject({ horario: '11:30', editada_por: 'Coordenação' });
     expect(servidor.dias.get(AMANHA).conteudo.importadas).toEqual([1]);
     // No Processamento, o aviso pede "Atualizar" (a escala desta data é a de antes); lida de novo, "Atualizar a escala" põe os
-    // aprovados fora da escala (o 2 e o 3), sem apagar o 1
+    // pedidos fora da escala (o 2, no horário editado, e o 3), sem apagar o 1
     await irPara(a.page, 'proc');
     await expect(botaoAtualizarAEscala(a.page)).toHaveCount(0);
     await a.page.locator('#proc-atualizar-data').click();
     await atualizarAEscala(a.page);
     await expect(a.page.locator('#toast-box')).toContainText('Escala atualizada: entraram Aluno 1001, Aluno 1002 · qua 11/11.');
     await expect.poll(() => [...servidor.dias.get(AMANHA).conteudo.importadas].sort()).toEqual([1, 2, 3]);
+    await expect(situacaoNoProcessamento(a.page, '1001_0_1')).toHaveText(/^Na escala 11:30/);
     await a.context.close();
     await b.context.close();
   });
 
-  test('outra data aberta enquanto o servidor diz se a escala mudou: o pedido fica aprovado, fora da escala, e o aviso diz', async ({ page, context }) => {
+  test('outra data aberta enquanto o servidor diz se a escala mudou: o pedido fica editado, fora da escala, e o aviso diz', async ({ page, context }) => {
     const servidor = await instalarSupabaseFalso(context, comAlunos());
-    servidor.solicitacoes.push(noServidor(1, {}, { aprovado: false }));
+    servidor.solicitacoes.push(noServidor(1));
     await entrar(page, CONTAS.operador);
     await irPara(page, 'age');
     // Segura a pergunta "a escala mudou?" (a versão gravada da data) até a outra data abrir
     let soltar, perguntas = 0;
     const espera = new Promise(resolve => { soltar = resolve; });
     await context.route(url => url.pathname.endsWith('/rest/v1/dias') && url.searchParams.get('select') === 'versao', async route => { perguntas++; await espera; await route.fallback(); });
-    await aprovarNaLinha(page, 1).click();
+    await editarPedido(page, 1, { horario: '10:10', por: 'Coordenação' });
     await expect.poll(() => perguntas).toBe(1);
     await diaSeguinte(page);
     soltar();
-    await expect(page.locator('#toast-box')).toContainText('Pedido aprovado. Outra data foi aberta enquanto isso: na data dele, “Atualizar a escala”, no Processamento, atualiza a escala.');
-    expect(servidor.solicitacoes[0].aprovada_por).toBe('Operador de Teste');
+    await expect(page.locator('#toast-box')).toContainText('Pedido editado. Outra data foi aberta enquanto isso: na data dele, “Atualizar a escala”, no Processamento, atualiza a escala.');
+    expect(servidor.solicitacoes[0]).toMatchObject({ horario: '10:10', editada_por: 'Coordenação' });
     expect(servidor.dias.get(AMANHA).conteudo.importadas || []).toEqual([]);
   });
 
@@ -913,19 +964,20 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
     await irPara(page, 'age');
     await expect(linhasDosPedidos(page)).toHaveCount(0);
     // Outro computador registra um pedido: esta tela ainda não leu
-    servidor.solicitacoes.push(noServidor(1, {}, { aprovado: false }));
+    servidor.solicitacoes.push(noServidor(1));
     await expect(linhasDosPedidos(page)).toHaveCount(0);
     await umMinuto(page);
     await expect(linhaDaLista(page, 1)).toBeVisible();
-    await expect(grupoDosPedidos(page, 'aguardando')).toContainText('Aguardando aprovação');
+    await expect(grupoDosPedidos(page, 'pedidos')).toBeVisible();
     await expect(page.locator('#toast-box')).toContainText('Pedidos de qua 11/11: 1 novo.');
-    // Outro computador aprova e grava a escala da data: a vigia pergunta pela escala, e o aviso pede "Atualizar"
-    Object.assign(servidor.solicitacoes[0], { aprovada_em: '2026-11-10T15:00:00.000Z', aprovada_por: 'Outro Operador' });
+    // Outro computador edita o pedido e grava a escala da data: a vigia pergunta pela escala, e o aviso pede "Atualizar"
+    Object.assign(servidor.solicitacoes[0], { horario: '10:10', editada_em: '2026-11-10T15:00:00.000Z', editada_por: 'Outro Operador' });
     servidor.dias.get(AMANHA).versao++;
     await umMinuto(page);
-    await expect(page.locator('#toast-box')).toContainText('Pedidos de qua 11/11: 1 aprovado.');
+    await expect(page.locator('#toast-box')).toContainText('Pedidos de qua 11/11: 1 editado.');
     await expect(avisoDosPedidos(page)).toContainText('A escala desta data mudou em outro computador.');
-    await expect(linhaDaLista(page, 1)).toContainText('Aprovado por Outro Operador');
+    await expect(linhaDaLista(page, 1)).toContainText('Editado por Outro Operador');
+    await expect(linhaDaLista(page, 1).locator('.lista-meta')).toHaveText('10:10');
     await botaoDosPedidos(page, 'atualizar-data').click();
     await expect(avisoDosPedidos(page)).not.toContainText('mudou em outro computador');
     // A vigia só lê: nada foi gravado
@@ -943,7 +995,7 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     }, estado);
     await visibilidade('hidden');
-    servidor.solicitacoes.push(noServidor(1, {}, { aprovado: false }));
+    servidor.solicitacoes.push(noServidor(1));
     await umMinuto(page);
     await umMinuto(page);
     await expect(linhasDosPedidos(page)).toHaveCount(0);
@@ -954,11 +1006,13 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
     expect(leituras).toBe(1);
   });
 
-  // Um C152 só e dois pedidos da agenda às 08:20, na escala: o 1º voa, o 2º espera a vaga (a espera da recusa, F1h)
+  // Um C152 só e dois pedidos da agenda às 08:20, na escala: o 1º voa, o 2º espera a vaga (a espera da recusa, F1h; o 2º
+  // só pode às 08:20, as limitações dele: Pedro, 30/11, sem elas o motor o poria em outro horário)
   // Aprovada (E): a escala aprovada com o voo do 1º fixo
   // extra(estado): o que o teste muda no dia antes de gravá-lo (o status de um voo, um aluno a mais)
+  const SO_AS_08_20 = { limitacoes: { horarios: [{ de: 500, ate: 510 }] } };
   const comListaDeEspera = ({ espera, aprovada = false, extra = () => {} }) => {
-    const estado = { ...estadoSintetico(), stu: [1000, 1001].map((id, i) => aluno(id, { p1: 500, p2: -1, jan: 'h500', solicitacao: i + 1 })) };
+    const estado = { ...estadoSintetico(), stu: [1000, 1001].map((id, i) => aluno(id, { p1: 500, p2: -1, jan: 'h500', solicitacao: i + 1 }, i ? SO_AS_08_20 : {})) };
     for (const r of espera ? apenas('C152', 'PP-LJV') : apenas('C152', 'PP-LJV', 'PR-BTB')) estado.av[r] = false;
     estado.importadas = [1, 2];
     if (aprovada) Object.assign(estado, { fixos: fixosAoAprovar({}, runAllocationEngine(estado).out), aprovacao: { em: '2026-11-10T18:00:00.000Z', por: 'Operador de Teste' } });
@@ -988,7 +1042,7 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
       // Ninguém foi posto na escala: o voo do cancelado continua lá até "Atualizar a escala" (o cancelamento de outro
       // computador não se aplica sozinho aqui), e nada foi gravado
       await irPara(page, 'proc');
-      await expect(avisoDoProcessamento(page)).toContainText('1 cancelado ou sem aprovação ainda na escala.');
+      await expect(avisoDoProcessamento(page)).toContainText('1 cancelado ainda na escala.');
       await expect(situacaoNoProcessamento(page, '1000_0_1')).toHaveText('Pedido cancelado por Maria: sai com Atualizar a escala');
       expect(servidor.gravacoes).toEqual([]);
     });
@@ -1003,7 +1057,7 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
       const erros = vigiarErros(page);
       await entrar(page, CONTAS.operador);
       await atualizarAEscala(page);
-      await expect(page.locator('#toast-box')).toContainText('1 pedido cancelado ou sem aprovação saiu da escala: Aluno 1000 (no lugar entrou Aluno 1001)');
+      await expect(page.locator('#toast-box')).toContainText('1 pedido cancelado saiu da escala: Aluno 1000 (no lugar entrou Aluno 1001)');
       await expect.poll(() => servidor.historico.map(h => h.descricao)).toContainEqual(
         expect.stringMatching(/^Pedidos: Aluno 1000 saiu da escala, pedido cancelado \(Voo Local · estava às 08:20–09:20 no PP-LJV com .+\); no lugar entrou Aluno 1001 \(1º da lista de espera das 08:20\)$/));
       const dia = servidor.dias.get(AMANHA).conteudo;
@@ -1025,8 +1079,9 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
     const servidor = await instalarSupabaseFalso(context, comListaDeEspera({
       espera: true,
       extra: e => {
-        Object.assign(e.stu[1], { jan: 'h500|h390', p2: 390 });
-        e.stu.push(aluno(1002, { p1: 500, p2: -1, jan: 'h500', solicitacao: 3 }));
+        // O 1001 pode às 08:20 e às 06:30 (a 2ª preferência); o 1002, só às 08:20
+        Object.assign(e.stu[1], { jan: 'h500|h390', p2: 390, limitacoes: { horarios: [{ de: 390, ate: 400 }, { de: 500, ate: 510 }] } });
+        e.stu.push(aluno(1002, { p1: 500, p2: -1, jan: 'h500', solicitacao: 3 }, SO_AS_08_20));
         e.importadas.push(3);
       }
     }));
@@ -1035,7 +1090,7 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
     const erros = vigiarErros(page);
     await entrar(page, CONTAS.operador);
     await atualizarAEscala(page);
-    await expect(page.locator('#toast-box')).toContainText('1 pedido cancelado ou sem aprovação saiu da escala: Aluno 1000 (no lugar entrou Aluno 1002)');
+    await expect(page.locator('#toast-box')).toContainText('1 pedido cancelado saiu da escala: Aluno 1000 (no lugar entrou Aluno 1002)');
     await expect.poll(() => servidor.historico.map(h => h.descricao)).toContainEqual(
       expect.stringMatching(/^Pedidos: Aluno 1000 saiu da escala, pedido cancelado \(Voo Local · estava às 08:20–09:20 no PP-LJV com (.+)\); no lugar entrou Aluno 1002 \(1º da lista de espera das 08:20 · fica fixo às 08:20 no PP-LJV com \1\)$/));
     const dia = servidor.dias.get(AMANHA).conteudo;
@@ -1075,7 +1130,7 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
     servidor.solicitacoes.push(noServidor(1), noServidor(2, { aluno: 1001, aluno_nome: 'Aluno 1001', cancelada_em: '2026-11-10T15:00:00.000Z', cancelada_por: 'Maria' }));
     await entrar(page, CONTAS.operador);
     await atualizarAEscala(page);
-    await expect(page.locator('#toast-box')).toContainText('Escala atualizada: saiu Aluno 1001 · 1 pedido cancelado ou sem aprovação saiu da lista de espera: Aluno 1001 · qua 11/11.');
+    await expect(page.locator('#toast-box')).toContainText('Escala atualizada: saiu Aluno 1001 · 1 pedido cancelado saiu da lista de espera: Aluno 1001 · qua 11/11.');
     await expect.poll(() => servidor.historico.map(h => h.descricao)).toEqual(['Pedidos: Aluno 1001 saiu da lista de espera das 08:20, pedido cancelado (Voo Local · era o 1º)']);
   });
 
@@ -1109,7 +1164,7 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
     const gravacoes = servidor.gravacoes.length;
     await abrirHistorico(page);
     await page.locator('#audit-log-list .audit-item', { hasText: 'Voo editado' }).locator('[data-act="rev-log"]').click();
-    await expect(page.locator('#toast-box')).toContainText('O pedido da agenda deste voo saiu da escala (cancelado ou sem a aprovação): desfazer o poria de volta nela.');
+    await expect(page.locator('#toast-box')).toContainText('O pedido da agenda deste voo saiu da escala (cancelado): desfazer o poria de volta nela.');
     const dia = servidor.dias.get(AMANHA).conteudo;
     expect([dia.pedidos[1000].fly, dia.importadas, dia.resultado.out.map(o => o.fKey)]).toEqual([false, [2], ['1001_0_1']]);
     expect([servidor.gravacoes.length, servidor.historico.length]).toEqual([gravacoes, 2]);
@@ -1117,30 +1172,34 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
   });
 
   // A revisão do D3
-  test('D3: duas aprovações seguidas deste navegador, a leitura da 1ª trocada pela da 2ª: nenhuma vira novidade de outro computador', async ({ page, context }) => {
+  // Duas ações do detalhe (o formulário espera a leitura da data: a 2ª edição esperaria a 1ª), cada uma com a releitura dela
+  test('D3: dois cancelamentos seguidos deste navegador, a leitura do 1º trocada pela do 2º: nenhum vira novidade de outro computador', async ({ page, context }) => {
     const servidor = await instalarSupabaseFalso(context, comAlunos());
-    servidor.solicitacoes.push(noServidor(1, {}, { aprovado: false }), noServidor(2, { aluno: 1001, aluno_nome: 'Aluno 1001', horario: '10:10' }, { aprovado: false }));
+    servidor.solicitacoes.push(noServidor(1), noServidor(2, { aluno: 1001, aluno_nome: 'Aluno 1001', horario: '10:10' }));
     await entrar(page, CONTAS.operador);
     await irPara(page, 'age');
     await expect(linhasDosPedidos(page)).toHaveCount(2);
     let leituras = 0;
     page.on('request', r => { if (new URL(r.url()).pathname.endsWith('/rest/v1/solicitacoes') && r.method() === 'GET') leituras++; });
-    // As releituras das duas aprovações esperam juntas no servidor: a da 2ª vale, a da 1ª é trocada
+    await campoDaAgenda(page, 'por').fill('Maria');
+    // As releituras dos dois cancelamentos esperam juntas no servidor: a do 2º vale, a do 1º é trocada
     const soltar = servidor.segurar('/rest/v1/solicitacoes');
-    await aprovarNaLinha(page, 1).click();
-    await expect.poll(() => leituras).toBe(1);
-    await aprovarNaLinha(page, 2).click();
-    await expect.poll(() => leituras).toBe(2);
+    for (const [id, vez] of [[1, 1], [2, 2]]) {
+      await escolherPedido(page, id);
+      await acaoDoPedido(page, 'cancelar').click();
+      await acaoDoPedido(page, 'cancelar').click();
+      await expect.poll(() => leituras).toBe(vez);
+    }
     soltar();
-    await expect(page.locator('#toast-box .toast', { hasText: 'Pedido aprovado' })).toHaveCount(2);
+    await expect(page.locator('#toast-box .toast', { hasText: 'Pedido cancelado' })).toHaveCount(2);
     // Os avisos de agora (o "não contém" do expect esperaria o aviso sair sozinho)
-    const aprovado = expect.stringMatching(/^Pedido aprovado: .+ na escala \d\d:\d\d · qua 11\/11\.$/);
-    expect(await page.locator('#toast-box .toast').allTextContents()).toEqual([aprovado, aprovado]);
+    const cancelado = expect.stringMatching(/^Pedido cancelado\./);
+    expect(await page.locator('#toast-box .toast').allTextContents()).toEqual([cancelado, cancelado]);
   });
 
   test('D3: a resposta da vigia "a escala mudou?" que chega depois de uma gravação deste navegador não diz que ela mudou em outro computador', async ({ page, context }) => {
     const servidor = await instalarSupabaseFalso(context, comAlunos());
-    servidor.solicitacoes.push(noServidor(1, {}, { aprovado: false }));
+    servidor.solicitacoes.push(noServidor(1));
     await entrar(page, CONTAS.operador);
     await irPara(page, 'age');
     await expect(linhasDosPedidos(page)).toHaveCount(1);
@@ -1156,21 +1215,21 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
     });
     await umMinuto(page);
     await expect.poll(() => foto).not.toBeNull();
-    // Este navegador aprova: o pedido entra na escala e a escala da data é gravada (a versão sobe)
-    await aprovarNaLinha(page, 1).click();
-    await expect(page.locator('#toast-box')).toContainText(/Pedido aprovado: .+ na escala/);
+    // Este navegador edita: o pedido entra na escala e a escala da data é gravada (a versão sobe)
+    await editarPedido(page, 1, { horario: '10:10', por: 'Coordenação' });
+    await expect(page.locator('#toast-box')).toContainText(/Pedido editado: .+ na escala/);
     await expect.poll(() => servidor.dias.get(AMANHA).versao).toBe(foto + 1);
     soltar();
     await expect.poll(() => entregue).toBe(true);
     // Um pedido de outro computador, lido no minuto seguinte: a resposta de antes já chegou
-    servidor.solicitacoes.push(noServidor(2, { aluno: 1001, aluno_nome: 'Aluno 1001', horario: '10:10' }, { aprovado: false }));
+    servidor.solicitacoes.push(noServidor(2, { aluno: 1001, aluno_nome: 'Aluno 1001', horario: '10:10' }));
     await umMinuto(page);
     await expect(page.locator('#toast-box')).toContainText('Pedidos de qua 11/11: 1 novo.');
     await expect(avisoDosPedidos(page)).not.toContainText('mudou em outro computador');
   });
 
   test('D3: o 1º da lista de espera é o que ainda espera: o que espera com o pedido cancelado junto não é dito', async ({ page, context }) => {
-    const estado = { ...estadoSintetico(), stu: [1000, 1001, 1002].map((id, i) => aluno(id, { p1: 500, p2: -1, jan: 'h500', solicitacao: i + 1 })) };
+    const estado = { ...estadoSintetico(), stu: [1000, 1001, 1002].map((id, i) => aluno(id, { p1: 500, p2: -1, jan: 'h500', solicitacao: i + 1 }, i ? SO_AS_08_20 : {})) };
     for (const r of apenas('C152', 'PP-LJV')) estado.av[r] = false;
     estado.importadas = [1, 2, 3];
     const servidor = await instalarSupabaseFalso(context, documentosAtuais(estado, AMANHA));
@@ -1187,7 +1246,7 @@ test.describe('A página dos pedidos (modo compartilhado)', () => {
 
   test('D3: o pedido aberto no detalhe que outro computador cancela: o foco que estava no botão que saiu fica no detalhe', async ({ page, context }) => {
     const servidor = await instalarSupabaseFalso(context, comAlunos());
-    servidor.solicitacoes.push(noServidor(1, {}, { aprovado: false }));
+    servidor.solicitacoes.push(noServidor(1));
     await entrar(page, CONTAS.operador);
     await irPara(page, 'age');
     await escolherPedido(page, 1);

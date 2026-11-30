@@ -801,7 +801,9 @@ describe('As Sugestões e o 7º voo local confirmado', () => {
 // lista de espera do horário que o motor põe nele, sem mudar nenhum outro voo; só com um clique (a tela grava o pino
 // agendado e a reversão devolve a recusa, com a espera)
 describe('A vaga do voo cancelado para a lista de espera', () => {
-  const as0820 = (id, solicitacao, extra = {}) => aluno(id, { p1: 500, p2: -1, jan: 'h500', solicitacao }, extra);
+  // Os alunos só podem começar às 08:20 (as limitações): a lista de espera é só de quem elas prendem ao horário cheio
+  // (Pedro, 30/11); sem elas, o motor os põe em outro horário
+  const as0820 = (id, solicitacao, extra = {}) => aluno(id, { p1: 500, p2: -1, jan: 'h500', solicitacao }, { limitacoes: { horarios: [{ de: 500, ate: 510 }] }, ...extra });
   // A escala aprovada (todos os voos fixos) e, depois, o voo do aluno cancelado pelo status: a escala da tela não muda (sem
   // o motor, F1g)
   const aprovadaECancelada = (base, stuId) => {

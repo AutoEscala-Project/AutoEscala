@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { runAllocationEngine } from '../../js/engine.js';
 import { EQ, GROUND_REG, ACROBAT_REG, DEFAULT_LIM, AIRCRAFT_EQ_TYPES } from '../../js/config.js';
-import { isGroundMission, doesGroundGateFlight } from '../../js/rules.js';
+import { isGroundMission, doesGroundGateFlight, minutosExatos } from '../../js/rules.js';
 import { podeFazer } from '../../js/habilitacoes.js';
 import { categoriaDoRodizio } from '../../js/rodizio.js';
 import { gerarCenario, comEscolhas, comAtributos, comVolta, comAgenda, comLimitacoes, FORA_DO_CADASTRO, mulberry32 } from '../helpers/cenarios.js';
@@ -130,6 +130,10 @@ describe('Invariantes do motor de alocação', () => {
         const exato = /^h\d+$/.test(d.jan || '') ? Number(d.jan.slice(1)) : null;
         const espera = exato !== null && ['limite-de-locais', 'avioes-ocupados', 'instrutores-ocupados'].includes(a.codigo);
         if (!espera) { assert.equal(a.espera, undefined, `${fKey}: espera sem horário exato ou por outro motivo (${a.codigo})`); continue; }
+        // O horário do pedido é a preferência (Pedro, 30/11): o pedido recusado no horário dele por outro motivo (fora das
+        // limitações, a lei, fechado) tenta os outros horários, e a recusa dessa 2ª passada, mesmo por falta de lugar em
+        // todos, não espera (a lista de espera é do horário pedido)
+        if (a.espera === undefined) continue;
         esperas++;
         lugares[exato] = (lugares[exato] || 0) + 1;
         assert.deepEqual(a.espera, { minuto: exato, lugar: lugares[exato] }, fKey);
@@ -137,7 +141,8 @@ describe('Invariantes do motor de alocação', () => {
       }
       assert.ok(al.every(a => a.espera === undefined || a.t === 'err'), 'espera fora de uma recusa');
     });
-    assert.ok(esperas > 200, `${esperas} pedidos esperando (o teste não passa por falta deles)`);
+    // Com o horário do pedido como preferência (Pedro, 30/11), espera menos gente: o aluno sem limitações vai para outro horário
+    assert.ok(esperas > 150, `${esperas} pedidos esperando (o teste não passa por falta deles)`);
   });
 
   it('nenhuma aeronave ou simulador é escalado em horários sobrepostos', () => emTodos(({ out }) => {
@@ -284,6 +289,9 @@ describe('Invariantes do motor de alocação', () => {
       // “Priorizar com”, não (o voo que muda perderia o dele)
       const moverInva = o => (o.insEscolhido || o.insPar ? [] : [{ evitar: [o.fKey, 'ins', o.insId] }]);
       const moverInvaParaOAlmoco = o => (o.insEscolhido ? [] : [{ evitar: [o.fKey, 'ins', o.insId] }]);
+      // O voo no horário exato do pedido (um só) fica nele: o horário pedido é a preferência (Pedro, 30/11), e o almoço não
+      // tira dele quem o pediu (o motor, emOutroHorario); antes, tirado dele, o voo saía da escala
+      const moverHorario = o => { const exatos = minutosExatos(pedidoDe(estado, o).d.jan); return exatos.length === 1 && exatos[0] === o.a ? [] : [{ evitar: [o.fKey, 'a', o.a] }]; };
       for (const x of estado.ins.filter(i => avisados.has(i.id))) {
         const { pausas } = faixasEPausas(x);
         if (pausas.some(p => Math.min(p.ate, 840) - Math.max(p.de, 660) >= 60)) continue;
@@ -293,9 +301,9 @@ describe('Invariantes do motor de alocação', () => {
         const mudancas = [
           ...(almoco.guarda.has(x.id) ? [] : [{}]),
           ...horas.map(de => ({ hora: { insId: x.id, de } })),
-          ...meus.flatMap(w => [{ evitar: [w.fKey, 'a', w.a] }, ...moverInvaParaOAlmoco(w)]),
-          ...meus.flatMap(w => linhas.filter(o => o.insId !== x.id && movel(o) && toca(o, w.a, w.b) && podeVoar(o.insId, w)).flatMap(o => [{ evitar: [o.fKey, 'a', o.a] }, ...moverInvaParaOAlmoco(o)])),
-          ...meus.flatMap(w => linhas.filter(o => o !== w && movel(o) && o.eqType === w.eqType && !toca(o, w.a, w.b) && toca(o, 660 - (w.b - w.a), 840 + (w.b - w.a))).flatMap(o => [{ evitar: [o.fKey, 'a', o.a] }, { evitar: [o.fKey, 'r', o.r] }]))
+          ...meus.flatMap(w => [...moverHorario(w), ...moverInvaParaOAlmoco(w)]),
+          ...meus.flatMap(w => linhas.filter(o => o.insId !== x.id && movel(o) && toca(o, w.a, w.b) && podeVoar(o.insId, w)).flatMap(o => [...moverHorario(o), ...moverInvaParaOAlmoco(o)])),
+          ...meus.flatMap(w => linhas.filter(o => o !== w && movel(o) && o.eqType === w.eqType && !toca(o, w.a, w.b) && toca(o, 660 - (w.b - w.a), 840 + (w.b - w.a))).flatMap(o => [...moverHorario(o), { evitar: [o.fKey, 'r', o.r] }]))
         ];
         for (const m of mudancas) {
           const r = montar(m, x.id);
@@ -319,9 +327,9 @@ describe('Invariantes do motor de alocação', () => {
         const { stu } = pedidoDe(estado, p);
         const pares = (stu.voaCom || []).filter(id => porId.has(id) && porId.get(id).on);
         const mudancas = [
-          { antes: [p.fKey] }, { evitar: [p.fKey, 'a', p.a] },
+          { antes: [p.fKey] }, ...moverHorario(p),
           ...pares.filter(z => almoco.guarda.has(z)).flatMap(z => horasDe(z).map(de => ({ hora: { insId: z, de } }))),
-          ...pares.flatMap(z => linhas.filter(o => o !== p && o.insId === z && movel(o) && (naJanela(o) || toca(o, p.a, p.b))).flatMap(o => [{ evitar: [o.fKey, 'a', o.a] }, ...moverInva(o)]))
+          ...pares.flatMap(z => linhas.filter(o => o !== p && o.insId === z && movel(o) && (naJanela(o) || toca(o, p.a, p.b))).flatMap(o => [...moverHorario(o), ...moverInva(o)]))
         ];
         for (const m of mudancas) {
           const r = montar(m);

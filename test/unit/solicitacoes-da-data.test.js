@@ -128,7 +128,8 @@ function vigiado(opcoes = {}) {
   const evento = (alvo, tipo, extra = {}) => alvo.dispatchEvent(Object.assign(new Event(tipo), extra));
   return { ...m, documento, janela, relogio, parar, responder, evento };
 }
-const aprovado = (id, data) => ({ ...pedido(id, data), aprovada_em: '2026-11-10T14:00:00Z' });
+// A mudança de um pedido que a vigia vê: a edição (editada_em; a aprovação saiu, Pedro, 30/11)
+const editado = (id, data) => ({ ...pedido(id, data), editada_em: '2026-11-10T14:00:00Z', editada_por: 'Maria' });
 
 describe('Os pedidos em dia (D3: a vigia e as novidades)', () => {
   it('a cada minuto, com a página à vista e a data já lida, uma leitura que pergunta também pela escala da data', async () => {
@@ -249,15 +250,15 @@ describe('Os pedidos em dia (D3: a vigia e as novidades)', () => {
     await responder([pedido(1), pedido(2)]);
     assert.deepEqual(estado.novidades, [], 'nada mudou');
     relogio.fn();
-    await responder([aprovado(1), pedido(2), pedido(3)]);
+    await responder([editado(1), pedido(2), pedido(3)]);
     assert.equal(estado.novidades.length, 1);
-    assert.deepEqual([estado.novidades[0].data, estado.novidades[0].novidades.novas.map(p => p.id), estado.novidades[0].novidades.aprovadas.map(p => p.id)], ['2026-11-11', [3], [1]]);
+    assert.deepEqual([estado.novidades[0].data, estado.novidades[0].novidades.novas.map(p => p.id), estado.novidades[0].novidades.editadas.map(p => p.id)], ['2026-11-11', [3], [1]]);
     // A leitura que falha não é comparada; a seguinte compara com a última lida
     relogio.fn();
     leitura.pendentes.at(-1).reject(new Error('sem conexão'));
     await new Promise(r => setTimeout(r, 0));
     relogio.fn();
-    await responder([aprovado(1), pedido(2), pedido(3), pedido(4)]);
+    await responder([editado(1), pedido(2), pedido(3), pedido(4)]);
     assert.deepEqual(estado.novidades.map(n => n.novidades.novas.map(p => p.id)), [[3], [4]]);
     // Outra data: a primeira leitura dela não compara com a de antes
     estado.aberta = '2026-11-12';
@@ -266,13 +267,13 @@ describe('Os pedidos em dia (D3: a vigia e as novidades)', () => {
     assert.equal(estado.novidades.length, 2);
   });
 
-  it('o que este navegador acabou de mudar (registrar, aprovar, retirar, cancelar) não é novidade; o que outro mudou junto, é', async () => {
+  it('o que este navegador acabou de mudar (registrar, editar, cancelar) não é novidade; o que outro mudou junto, é', async () => {
     const { estado, cache, responder } = vigiado();
     cache.lerSolicitacoesDaData();
     await responder([pedido(1), pedido(2)]);
     cache.lerSolicitacoesDaData({ deste: [1, 3] });
-    await responder([aprovado(1), aprovado(2), pedido(3)]);
-    assert.deepEqual(estado.novidades.map(n => [n.novidades.aprovadas.map(p => p.id), n.novidades.novas.map(p => p.id)]), [[[2], []]]);
+    await responder([editado(1), editado(2), pedido(3)]);
+    assert.deepEqual(estado.novidades.map(n => [n.novidades.editadas.map(p => p.id), n.novidades.novas.map(p => p.id)]), [[[2], []]]);
   });
 });
 
@@ -286,8 +287,8 @@ describe('Os pedidos em dia (D3, a revisão)', () => {
     await responder([pedido(1), pedido(2)]);
     cache.lerSolicitacoesDaData({ deste: [1] });
     cache.lerSolicitacoesDaData({ deste: [2] });
-    await responder([aprovado(1), pedido(2)], 0 + 1);
-    await responder([aprovado(1), aprovado(2)]);
+    await responder([editado(1), pedido(2)], 0 + 1);
+    await responder([editado(1), editado(2)]);
     assert.deepEqual(estado.novidades, []);
   });
 
@@ -299,11 +300,11 @@ describe('Os pedidos em dia (D3, a revisão)', () => {
     leitura.pendentes.at(-1).reject(new Error('sem conexão'));
     await new Promise(r => setTimeout(r, 0));
     relogio.fn();
-    await responder([aprovado(1), aprovado(2)]);
-    assert.deepEqual(estado.novidades.map(n => n.novidades.aprovadas.map(p => p.id)), [[2]], 'só o que outro computador aprovou');
+    await responder([editado(1), editado(2)]);
+    assert.deepEqual(estado.novidades.map(n => n.novidades.editadas.map(p => p.id)), [[2]], 'só o que outro computador editou');
     // Depois de uma leitura boa que o mostrou, o pedido volta a ser de todos: outra mudança dele é novidade
     relogio.fn();
-    await responder([{ ...aprovado(1), cancelada_em: '2026-11-10T16:00:00Z' }, aprovado(2)]);
+    await responder([{ ...editado(1), cancelada_em: '2026-11-10T16:00:00Z' }, editado(2)]);
     assert.deepEqual(estado.novidades.at(-1).novidades.canceladas.map(p => p.id), [1]);
   });
 
@@ -313,8 +314,8 @@ describe('Os pedidos em dia (D3, a revisão)', () => {
     await responder([pedido(1)]);
     cache.lerSolicitacoesDaData({ deste: [1] });
     cache.lerSolicitacoesDaData();
-    await responder([aprovado(1)], 1);
-    await responder([aprovado(1)]);
+    await responder([editado(1)], 1);
+    await responder([editado(1)]);
     assert.deepEqual(estado.novidades, []);
   });
 
@@ -325,11 +326,11 @@ describe('Os pedidos em dia (D3, a revisão)', () => {
     cache.lerSolicitacoesDaData({ deste: [1] });
     estado.aberta = '2026-11-12';
     cache.lerSolicitacoesDaData({ dataLida: true });
-    await responder([aprovado(1)], 1);
+    await responder([editado(1)], 1);
     await responder([pedido(1, '2026-11-12')]);
     cache.lerSolicitacoesDaData();
-    await responder([aprovado(1, '2026-11-12')]);
-    assert.deepEqual(estado.novidades.map(n => n.novidades.aprovadas.map(p => p.id)), [[1]]);
+    await responder([editado(1, '2026-11-12')]);
+    assert.deepEqual(estado.novidades.map(n => n.novidades.editadas.map(p => p.id)), [[1]]);
   });
 
   it('uma pergunta pela escala de cada vez: com uma que não volta (a gravação presa deste navegador), a vigia não abre outra', async () => {

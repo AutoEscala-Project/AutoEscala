@@ -276,6 +276,18 @@ export function criarBackendSupabase(cliente, { aoConflito = () => {}, aoErro = 
       return id;
     },
 
+    // A edição do pedido no lugar (a migração pedidos_editaveis): o mesmo id, e o servidor confere as regras do registro
+    // (o código do erro e o campo, a dica dele, são repassados). Devolve a hora da edição (editada_em)
+    async editarSolicitacao({ id, missao, horario = null, horas, editadoPor, observacao = null, excecao = false, recurso = null, missaoDoCurso = null, confirmarLimite = false, horario2 = null, esperar = false }) {
+      const { data, error } = await cliente.rpc('editar_solicitacao', {
+        p_id: id, p_missao: missao, p_horario: horario, p_horas: horas, p_editada_por: editadoPor, p_observacao: observacao, p_excecao: Boolean(excecao),
+        p_recurso: recurso, p_missao_do_curso: missaoDoCurso || null, p_confirmar_limite: Boolean(confirmarLimite), p_horario2: horario2 ?? null,
+        p_esperar: Boolean(esperar)
+      });
+      if (error) throw erroComCampo(error);
+      return data;
+    },
+
     async cancelarSolicitacao(id, por) {
       const { error } = await cliente.rpc('cancelar_solicitacao', { p_id: id, p_cancelada_por: por });
       if (error) throw erroComCampo(error);

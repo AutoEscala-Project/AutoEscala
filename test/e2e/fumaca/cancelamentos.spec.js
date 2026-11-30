@@ -1,5 +1,6 @@
 // Fumaça (3): os cancelamentos num dia de tamanho real, nos dois modos. Doze Voos Locais pedidos às 08:20 (o máximo é 6
-// no mesmo horário): os seis últimos esperam, na ordem do registro (N14, U3). Cancelar o pedido antes e depois de
+// no mesmo horário) por alunos que só podem nesse horário (as limitações deles: sem elas, o motor poria os outros em outro
+// horário, Pedro, 30/11): os seis últimos esperam, na ordem do registro (N14, U3). Cancelar o pedido antes e depois de
 // aprovar a data e cancelar o voo pelo status (Cancelado, com o motivo) dão o lugar ao 1º da lista de espera: fora da
 // escala aprovada, sozinhos; na aprovada, o pedido cancelado também, e o voo cancelado pelas Sugestões ("Dar a vaga", com
 // três ainda esperando: a vaga é do 1º, e a lista anda: o 2º passa a 1º, o 3º a 2º). Depois de "Dar a vaga", os números
@@ -8,7 +9,7 @@ import {
   test, expect, irPara, abrirEscala, appPronto, escolherPedido, campoDaAgenda, confirmar, atualizarAEscala, situacaoNoProcessamento, aprovar, refazer, abrirHistorico, entradasDoHistorico
 } from '../fixtures.js';
 import { avisosDoApp, lerVoos, linhaDoVoo, mudarStatus, detalheDoStatus, abrirSugestoes, vagaDaListaDeEspera, darAVaga } from '../telas/operacao.js';
-import { MODOS, mundo, pedido, pedidosDoDia, abrirOperador, idDoPedido, comHistorico, conferirInvariantes, conferirPinosDaAprovacao } from './mundo.js';
+import { MODOS, mundo, pedido, presosAs, pedidosDoDia, abrirOperador, idDoPedido, comHistorico, conferirInvariantes, conferirPinosDaAprovacao } from './mundo.js';
 
 // Os testes de fumaça percorrem um dia inteiro: o dobro do tempo padrão de cada teste
 test.describe.configure({ timeout: 60_000 });
@@ -16,6 +17,8 @@ test.describe.configure({ timeout: 60_000 });
 // Os pedidos: 14 do dia em outros horários (Aluno 1000 a 1013) e os doze locais das 08:20 (Aluno 1020 a 1031, registrados
 // nesta ordem)
 const PEDIDOS = [...pedidosDoDia(14), ...Array.from({ length: 12 }, (_, i) => pedido(100 + i, 1020 + i, { horario: '08:20' }))];
+// Os alunos dos locais das 08:20 só podem nesse horário
+const PRESOS = presosAs('08:20', Array.from({ length: 12 }, (_, i) => 1020 + i));
 const situacao = (o, id) => situacaoNoProcessamento(o, `Aluno ${id}`);
 // Os locais das 08:20 que ocupam lugar (os cancelados não): nunca mais que seis
 async function locaisDas0820(o) {
@@ -35,7 +38,7 @@ async function cancelarPedido(op, alunoId) {
 
 for (const modo of MODOS) {
   test(`(3) ${modo}: cancelar pedidos e voos antes e depois de aprovar a data; o 1º da lista de espera recebe o lugar`, async ({ browser, page }) => {
-    const op = await abrirOperador({ modo, browser, page, estado: mundo({ alunos: 36 }), pedidos: PEDIDOS });
+    const op = await abrirOperador({ modo, browser, page, estado: mundo({ alunos: 36, presos: PRESOS }), pedidos: PEDIDOS });
     const { o, fonte } = op;
     await atualizarAEscala(o);
     for (const [id, lugar] of [[1026, 1], [1027, 2], [1028, 3], [1029, 4], [1030, 5], [1031, 6]]) await expect(situacao(o, id)).toHaveText(`Em espera às 08:20 · ${lugar}º`);
@@ -104,7 +107,7 @@ for (const modo of MODOS) {
 // página, e a próxima vaga é dele
 test('(3) local: depois de "Dar a vaga" na data aprovada, a lista de espera do horário anda: quem era o 2º passa a 1º, também recarregada a página e na próxima vaga', async ({ browser, page }) => {
   const pedidos = [...pedidosDoDia(14), ...Array.from({ length: 9 }, (_, i) => pedido(100 + i, 1020 + i, { horario: '08:20' }))];
-  const op = await abrirOperador({ modo: 'local', browser, page, estado: mundo({ alunos: 36 }), pedidos });
+  const op = await abrirOperador({ modo: 'local', browser, page, estado: mundo({ alunos: 36, presos: PRESOS }), pedidos });
   const { o, fonte } = op;
   await atualizarAEscala(o);
   await abrirEscala(o);

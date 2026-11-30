@@ -111,7 +111,9 @@ describe('Escala gravada', () => {
   // A lista de espera (F1h, N14): a recusa do pedido com horário exato que espera guarda o minuto e o lugar
   it('a espera da recusa fica na escala gravada; malformada, ou fora de uma recusa, invalida a escala', () => {
     const base = saidas[0];
-    const { al } = runAllocationEngine(cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, { p2: -1, jan: 'h500', solicitacao: 1 }), aluno(1001, { p2: -1, jan: 'h500', solicitacao: 2 })] }));
+    // Os dois só podem começar às 08:20 (as limitações): sem elas, o 2º iria para outro horário (Pedro, 30/11)
+    const as0820 = { limitacoes: { horarios: [{ de: 500, ate: 510 }] } };
+    const { al } = runAllocationEngine(cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, { p2: -1, jan: 'h500', solicitacao: 1 }, as0820), aluno(1001, { p2: -1, jan: 'h500', solicitacao: 2 }, as0820)] }));
     const recusa = al.find(a => a.espera);
     assert.deepEqual(recusa.espera, { minuto: 500, lugar: 1 });
     assert.deepEqual(normalizarEscalaGravada({ ...base, al: [recusa] }).al, [recusa]);

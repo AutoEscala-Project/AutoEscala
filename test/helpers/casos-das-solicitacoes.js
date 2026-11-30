@@ -19,7 +19,7 @@
 //   fica;
 // - retirar a aprovação: só os operadores (42501, aprovar); o pedido sem aprovação ou cancelado não tem o que retirar
 //   (P0002); a de uma data que já passou fica (PT403, passada); a próxima aprovação apaga a retirada;
-// - cancelar: a secretaria e os operadores, o que aguarda e o aprovado; o aprovado de uma data que já passou, não (PT403,
+// - cancelar: a secretaria e os operadores, o que aguarda e o aprovado; nenhum de uma data que já passou (PT403,
 //   passada);
 // - contar: por data, os que aguardam e os aprovados, sem os cancelados e sem as datas sem pedidos; quem lê a agenda (o
 //   gestor e a secretaria também) recebe a contagem, a conta sem perfil recebe {}.
@@ -138,7 +138,8 @@ export const CASOS_DAS_SOLICITACOES = [
     nome: 'o pedido aprovado de uma data que já passou não é cancelado', existentes: [{ chave: 'p', data: 'passada', aprovada: true }],
     passos: [{ como: 'operador', cancelar: 'p', ...recusa('PT403', 'passada') }], fica: { p: 'aprovada' }
   },
-  { nome: 'o que aguarda numa data que já passou é cancelado', existentes: [{ chave: 'p', data: 'passada' }], passos: [{ como: 'operador', cancelar: 'p' }], fica: { p: 'cancelada' } },
+  // A migração dos pedidos editáveis (20261203100000): sem a aprovação no app, a recusa da data passada vale para todo pedido
+  { nome: 'o que aguarda numa data que já passou também não é cancelado', existentes: [{ chave: 'p', data: 'passada' }], passos: [{ como: 'operador', cancelar: 'p', ...recusa('PT403', 'passada') }], fica: { p: 'aguardando' } },
   // Contar
   {
     nome: 'os pedidos por dia: aguardando e aprovados, sem os cancelados',

@@ -135,8 +135,9 @@ describe('O motor com os requisitos e os atributos', () => {
   });
 
   it('com o avião homologado IFR ocupado e o "Só VFR" livre, a rejeição diz que o voo é IFR', () => {
-    const ifr = { mis: 'IFR', eq: 'C172', jan: 'h500' };
-    const { out, al } = escala(comFrota({ ins: [comHab(1, C172_IFR), comHab(2, C172_IFR)], stu: [aluno(1000, ifr), aluno(1001, ifr)] }));
+    // Os alunos só podem começar às 08:20 (as limitações): sem elas, o pedido iria para outro horário (Pedro, 30/11)
+    const ifr = { mis: 'IFR', eq: 'C172', jan: 'h500' }, as0820 = { limitacoes: { horarios: [{ de: 500, ate: 510 }] } };
+    const { out, al } = escala(comFrota({ ins: [comHab(1, C172_IFR), comHab(2, C172_IFR)], stu: [aluno(1000, ifr, as0820), aluno(1001, ifr, as0820)] }));
     assert.deepEqual(out.map(o => o.r), ['PR-HAR']);
     // Só às 08:20 e recusado por falta de avião nesse horário: espera por ele (F1h, N14)
     assert.deepEqual(al.map(a => [a.codigo, a.m, a.espera]), [['avioes-ocupados', 'Rejeitado: nenhum C172 homologado IFR livre nos horários possíveis (o voo é IFR; os “Só VFR” não servem a ele); 1º na lista de espera das 08:20.', { minuto: 500, lugar: 1 }]]);

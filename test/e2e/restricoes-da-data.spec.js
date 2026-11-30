@@ -321,7 +321,8 @@ test.describe('A confirmação confere tudo de novo', () => {
 
   test('"Automático" na escala aprovada não roda o motor: o pedido que esperava a vaga continua fora', async ({ page }) => {
     const exato = { p1: 390, p2: -1, jan: 'h390' };
-    await abrir(page, { estado: cenario({ ins: [instrutor(1, 9), instrutor(2, 9)], stu: [aluno(1000, exato), aluno(1001, { ...exato, insId: 2 }), aluno(1003, exato)] }) });
+    await abrir(page, { estado: cenario({ ins: [instrutor(1, 9), instrutor(2, 9)], stu: [aluno(1000, exato), aluno(1001, { ...exato, insId: 2 }),
+      aluno(1003, { ...exato, limitacoes: { horarios: [{ de: 390, ate: 400 }] } })] }) });
     await abrirEscala(page);
     expect((await linhas(page)).some(l => l.includes('Aluno 1003')), 'o controle: o 1003 espera').toBe(false);
     await aprovar(page);

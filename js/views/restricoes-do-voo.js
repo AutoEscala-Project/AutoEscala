@@ -9,7 +9,6 @@
 // Quem só consulta lê o mesmo como texto
 import { GROUND_EQ_TYPE, DURACAO_MAXIMA_H, GROUND_DURATION_H } from '../config.js';
 import { esc, hm, fmtDurLabel, hojeISO } from '../format.js';
-import { solicitacaoAprovada } from '../agenda.js';
 import { podeVoltarAEscala, MOTIVO_PARA_NAO_VOLTAR, vooDoPedidoDecolou, MOTIVO_DO_PEDIDO_QUE_DECOLOU } from '../processamento.js';
 import { solicitacoesDaData } from '../solicitacoes-da-data.js';
 import { isGroundMission, duracaoFixaDaMissao, prioridadeNaTela } from '../rules.js';
@@ -64,7 +63,7 @@ function situacaoDoPedido(stu, d, mid) {
 
 // O voo tirado da escala (G2): o app não lê as restrições; "Pôr de volta na escala" (quem edita), ou por que ele não volta
 function foraDaEscala(stu, mid) {
-  const pode = podeVoltarAEscala(S, solicitacoesDaData().lista, { stuId: stu.id, mid }, { aprovada: solicitacaoAprovada, data: DATA, hoje: hojeISO() });
+  const pode = podeVoltarAEscala(S, solicitacoesDaData().lista, { stuId: stu.id, mid }, { data: DATA, hoje: hojeISO() });
   const volta = isGestor() ? '' : pode.ok
     ? ` <button type="button" class="btn quiet" data-act="por-de-volta" data-id="${esc(stu.id)}" data-mid="${esc(mid)}" aria-label="Pôr de volta na escala: ${esc(stu.nm)}">Pôr de volta na escala</button>`
     : ` ${esc(MOTIVO_PARA_NAO_VOLTAR[pode.motivo])}`;

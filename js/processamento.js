@@ -14,7 +14,7 @@ import { inativo } from './inativos.js';
 import { intervaloEfetivo, STATUS_EM_ANDAMENTO, STATUS_JA_DECOLOU } from './status.js';
 import { minutoDaPreferencia, paraMinuto, horariosDaMissao } from './horarios.js';
 import { rejeicoesDosPedidos } from './rejeicoes.js';
-import { hm } from './format.js';
+import { hm, fmtH } from './format.js';
 import { FORA_DA_ESCALA, ONDE_RESOLVER } from './conflitos.js';
 import { nomeDoRecurso } from './categorias.js';
 
@@ -99,27 +99,27 @@ function registrosDosPedidos(estado) {
 // O minuto pedido na Agenda (o horário exato da linha), para a ordem de entrada; sem ele, depois
 const minutoDaLinha = s => (s.janela === 'horario' && paraMinuto(s.horario) !== null ? paraMinuto(s.horario) : Infinity);
 
-// A conciliação dos pedidos da data com o dia: o plano, sem mudar nada. aprovada(linha) diz se o pedido está aprovado
-// (obrigatório: o app passa solicitacaoAprovada, js/agenda.js). Para cada linha, com o
+// A conciliação dos pedidos da data com o dia: o plano, sem mudar nada. Todo pedido não cancelado vai para a escala (Pedro,
+// 30/11: "there should only be pedidos from now on": a aprovação de antes não é mais lida). Para cada linha, com o
 // registro do pedido no dia (o pedido do aluno com solicitacao: <id>), guardada (o id em estado.importadas):
-// - aprovado, sem registro: entram (o aluno fora do cadastro: semAluno; inativo, com semInativos: inativos; guardado:
+// - pedido, sem registro: entram (o aluno fora do cadastro: semAluno; inativo, com semInativos: inativos; guardado:
 //   dispensados, tirado desta data; numa data passada: naoEntrou; com a missão do curso e os programas não lidos, cursos
 //   null: esperamOsProgramas). Os que entram vão por aluno (a ordem do cadastro), pelo minuto pedido e pelo id: a missão
 //   do curso de cada um é ligada nessa ordem (missaoDaEntrada), os com a que escolheram na Agenda primeiro;
-// - aprovado, voando, não guardado: acertos.admitir (o id volta para importadas, sem linha no Histórico);
-// - aprovado, sem voar, não guardado: voltam (o registro volta a voar); guardado, o operador o tirou da escala: nada;
-// - cancelado ou com a aprovação retirada (aprovacao_retirada_em), voando: saem (motivo 'cancelado' ou 'sem-aprovacao'),
-//   ou ficam / conferir com o porquê de ficaNaEscala; cancelado sem voar e guardado: acertos.esquecer;
-// - esperando aprovação, voando: semAprovacao (nada muda); sem voar: nada.
+// - pedido editado depois de entrar no dia (editada_em diferente da edicao do registro), numa data que não passou e com
+//   o voo que não decolou: editados (o registro recebe o pedido de novo, js/processamento.js, aplicarConciliacao);
+// - pedido, voando, não guardado: acertos.admitir (o id volta para importadas, sem linha no Histórico);
+// - pedido, sem voar, não guardado: voltam (o registro volta a voar); guardado, o operador o tirou da escala: nada;
+// - cancelado, voando: saem (motivo 'cancelado'), ou ficam / conferir com o porquê de ficaNaEscala; cancelado sem voar e
+//   guardado: acertos.esquecer.
 // O registro de um pedido que não está nas linhas lidas nunca é tocado (faltar não é cancelar), nem o sem pedido.
 // so: só estes ids (a ação feita agora neste navegador: o guardado, tirado pelo operador ou desta data, fica como está; o
 // religar do D saiu no G2). data, hoje (AAAA-MM-DD) e agora (minutos do dia): os de ficaNaEscala; sem data, nenhuma regra
 // de data passada. programa e situacao (os de missaoDaEntrada): sem o so, as missões do curso que o programa passou
 // (missoes: missoesUltrapassadas). pendente: há o que aplicar (entram, voltam, saem ou missões para trocar)
-export function conciliarPedidos(estado, solicitacoes, { data = null, hoje = null, agora = null, aprovada, so = null, cursos = [], semInativos = false, programa = [], situacao = [] } = {}) {
-  if (typeof aprovada !== 'function') throw new Error('conciliarPedidos: falta aprovada, a regra do pedido aprovado');
+export function conciliarPedidos(estado, solicitacoes, { data = null, hoje = null, agora = null, so = null, cursos = [], semInativos = false, programa = [], situacao = [] } = {}) {
   const plano = {
-    entram: [], voltam: [], saem: [], ficam: [], conferir: [], semAprovacao: [], dispensados: [], semAluno: [], inativos: [], naoEntrou: [],
+    entram: [], voltam: [], editados: [], saem: [], ficam: [], conferir: [], dispensados: [], semAluno: [], inativos: [], naoEntrou: [],
     esperamOsProgramas: [], missoes: [], acertos: { admitir: [], esquecer: [] }, pendente: false
   };
   const passada = Boolean(data && hoje && data < hoje);
@@ -134,8 +134,9 @@ export function conciliarPedidos(estado, solicitacoes, { data = null, hoje = nul
     const voa = Boolean(achado && achado.registro.fly);
     const cancelada = Boolean(s.cancelada_em);
     const doRegistro = achado ? { id: s.id, stuId: achado.aluno.id, mid: achado.mid } : null;
-    if (!cancelada && aprovada(s)) {
+    if (!cancelada) {
       if (achado) {
+        if (!passada && editadoDepois(s, achado.registro) && !vooDoPedidoDecolou(estado, achado.aluno.id, achado.mid)) plano.editados.push({ ...doRegistro, solicitacao: s });
         if (voa) { if (!guardada) plano.acertos.admitir.push(s.id); } else if (!guardada && !passada) plano.voltam.push(doRegistro);
         continue;
       }
@@ -148,25 +149,23 @@ export function conciliarPedidos(estado, solicitacoes, { data = null, hoje = nul
       else plano.entram.push(s);
       continue;
     }
-    const retirada = !cancelada && Boolean(s.aprovacao_retirada_em);
-    if (cancelada || retirada) {
-      if (voa) {
-        const item = { ...doRegistro, motivo: cancelada ? 'cancelado' : 'sem-aprovacao' };
-        const porque = ficaNaEscala(estado, { data, hoje, agora }, achado.aluno.id, achado.mid);
-        if (PEDEM_CONFERIR.includes(porque)) plano.conferir.push({ ...item, porque });
-        else if (porque) plano.ficam.push({ ...item, porque });
-        else plano.saem.push(item);
-      } else if (cancelada && guardada) plano.acertos.esquecer.push(s.id);
-      continue;
-    }
-    if (voa) plano.semAprovacao.push(doRegistro);
+    if (voa) {
+      const item = { ...doRegistro, motivo: 'cancelado' };
+      const porque = ficaNaEscala(estado, { data, hoje, agora }, achado.aluno.id, achado.mid);
+      if (PEDEM_CONFERIR.includes(porque)) plano.conferir.push({ ...item, porque });
+      else if (porque) plano.ficam.push({ ...item, porque });
+      else plano.saem.push(item);
+    } else if (guardada) plano.acertos.esquecer.push(s.id);
   }
   const ordem = new Map((estado.stu || []).map((x, i) => [x.id, i]));
   plano.entram.sort((p, q) => (ordem.get(p.aluno) - ordem.get(q.aluno)) || (minutoDaLinha(p) - minutoDaLinha(q)) || (p.id - q.id));
   if (!so) plano.missoes = missoesUltrapassadas(estado, { programa, situacao, data, hoje });
-  plano.pendente = plano.entram.length + plano.voltam.length + plano.saem.length + plano.missoes.length > 0;
+  plano.pendente = plano.entram.length + plano.voltam.length + plano.editados.length + plano.saem.length + plano.missoes.length > 0;
   return plano;
 }
+
+// O pedido editado depois de o registro dele o receber (editada_em, do servidor; edicao, a do registro: formato 32)
+const editadoDepois = (s, registro) => Boolean(s.editada_em) && s.editada_em !== registro.edicao;
 
 // As missões do curso que o programa passou (G2): o voo de um pedido que entrou com a missão do programa (etapaDoPrograma,
 // formato 30) e cuja missão já foi aprovada depois troca para a que o programa dá agora (missaoDaEntrada, no mesmo tipo e
@@ -324,6 +323,8 @@ function entrar(estado, s, { programa, situacao, cursos }, alvo = null) {
   // A missão do curso dada pelo programa leva a marca (etapaDoPrograma, formato 30): a do pedido e a do operador, não
   if (entrada.missao) Object.assign(pedido, { etapa: entrada.missao.codigo }, entrada.curso ? { cursoDaEtapa: entrada.curso } : {}, entrada.de === 'programa' ? { etapaDoPrograma: true } : {});
   pedido.solicitacao = s.id;
+  // A edição do pedido que o registro já tem (editada_em): a conciliação seguinte não o recebe de novo
+  if (s.editada_em) pedido.edicao = s.editada_em;
   let registro;
   if (copiada) {
     // O voo continua com o instrutor escolhido e a prioridade que o operador deu (com a prioridade desligada, o motor da
@@ -452,7 +453,7 @@ function textoDaSaida(estado, { nome, mis, motivo, linha, deixouDeSerFixo, entro
 // antes (Pedro, 2026-11-28): o 1º dela que cabe entra, fixo no lugar (vezDaListaDeEspera; o padrão do R5 cede aqui).
 // programa, situacao, cursos: os de missaoDaEntrada
 export function aplicarConciliacao(estado, plano, { programa = [], situacao = [], cursos = [], antes = null, escalar = null } = {}) {
-  const feito = { entraram: [], voltaram: [], sairam: [], conferir: [], ficam: [], missoes: [], admitidas: [], esquecidas: [], historico: [] };
+  const feito = { entraram: [], voltaram: [], editados: [], sairam: [], conferir: [], ficam: [], missoes: [], admitidas: [], esquecidas: [], historico: [] };
   if (!Array.isArray(estado.importadas)) estado.importadas = [];
   const guardar = id => { if (!estado.importadas.includes(id)) estado.importadas.push(id); };
   const tirar = id => { estado.importadas = estado.importadas.filter(x => x !== id); };
@@ -474,6 +475,25 @@ export function aplicarConciliacao(estado, plano, { programa = [], situacao = []
     registro.fly = true;
     guardar(v.id);
     feito.voltaram.push(v);
+  }
+  // Os pedidos editados depois de entrar no dia (Pedro, 30/11: "Make pedidos editable"): o registro recebe o pedido de
+  // novo (a missão, o recurso, o horário, a duração, a confirmação do 7º local e a missão do curso), com o instrutor
+  // escolhido e a prioridade que o operador deu. O voo fixo que muda de missão, de recurso, de horário pedido ou de
+  // duração deixa o pino: o motor o põe de novo, com o horário editado como a 1ª preferência
+  for (const x of plano.editados || []) {
+    const { aluno, registro } = doRegistro(x);
+    if (!registro || registro.solicitacao !== x.id) continue;
+    const antesDaEdicao = { mis: registro.mis, eq: registro.eq, jan: registro.jan, nb: registro.nb };
+    const { pr, fly } = registro;
+    for (const campo of ['jan', 'etapa', 'cursoDaEtapa', 'etapaDoPrograma', 'limiteConfirmado']) delete registro[campo];
+    entrar(estado, x.solicitacao, { programa, situacao, cursos }, registro);
+    Object.assign(registro, pr === undefined ? {} : { pr }, { fly });
+    const fKey = chaveDoVoo(x.stuId, x.mid);
+    const mudouOVoo = Object.entries(antesDaEdicao).some(([campo, valor]) => registro[campo] !== valor);
+    if (mudouOVoo && estado.fixos && Object.hasOwn(estado.fixos, fKey)) delete estado.fixos[fKey];
+    feito.editados.push({ id: x.id, stuId: x.stuId, mid: x.mid, nome: aluno.nm });
+    const editado = x.solicitacao;
+    feito.historico.push(['mod', `Pedidos: pedido de ${aluno.nm} editado${editado.editada_por ? ` por ${editado.editada_por}` : ''} (${editado.missao} · às ${editado.horario}${editado.horas ? ` · ${fmtH(+editado.horas)}` : ''})`]);
   }
   // As missões do curso que o programa passou: a de agora no voo, se ele ainda tem a de antes e nenhum outro voo do aluno
   // a tem. Antes das entradas, para que o pedido novo do mesmo aluno não receba a mesma missão (a regra 12); a linha do
@@ -566,7 +586,7 @@ export function aplicarConciliacao(estado, plano, { programa = [], situacao = []
 // (conferir: o aluno e o porquê, 'atrasado' ou 'ja-decolou') e os que ficam (ficam: o aluno e o porquê de ficaNaEscala)
 export function resumoDaConciliacao(plano, feito) {
   return {
-    novos: feito.entraram.filter(x => x.novo).length, atualizados: feito.entraram.filter(x => !x.novo).length + feito.voltaram.length,
+    novos: feito.entraram.filter(x => x.novo).length, atualizados: feito.entraram.filter(x => !x.novo).length + feito.voltaram.length + feito.editados.length,
     semAluno: plano.semAluno.length, deInativo: plano.inativos.length,
     foraDoPrograma: feito.entraram.filter(x => x.foraDoPrograma).map(x => x.foraDoPrograma),
     semMissaoDoCurso: feito.entraram.filter(x => x.semMissao).map(x => x.semMissao), esperamOsProgramas: plano.esperamOsProgramas.length,
@@ -581,21 +601,19 @@ export function resumoDaConciliacao(plano, feito) {
 // ——— O quadro do Processamento (G2) ———
 
 // Os textos dos que saem, ficam ou pedem a conferência, pelo motivo da saída
-const QUEM_SAIU = { cancelado: 'Pedido cancelado', 'sem-aprovacao': 'Aprovação retirada' };
+const QUEM_SAIU = { cancelado: 'Pedido cancelado' };
 const porQuem = (linha, motivo) => {
-  const quem = motivo === 'cancelado' ? linha && linha.cancelada_por : linha && linha.aprovacao_retirada_por;
+  const quem = linha && linha.cancelada_por;
   return `${QUEM_SAIU[motivo]}${quem ? ` por ${quem}` : ''}`;
 };
 
 // O que cada situação diz na terceira linha (o motivo, a espera e o voo, à parte)
 const TEXTO_DA_SITUACAO = {
-  'para-entrar': 'Aprovado: entra com Atualizar a escala',
-  'espera-os-programas': 'Aprovado: entra com Atualizar a escala depois de lidos os programas dos cursos',
-  'sem-aprovacao': 'Na escala sem aprovação: aprove em Pedidos ou tire da escala',
+  'para-entrar': 'Entra com Atualizar a escala',
+  'espera-os-programas': 'Entra com Atualizar a escala depois de lidos os programas dos cursos',
   'fora-pelo-operador': 'Tirado da escala nesta data',
-  dispensado: 'Aprovado, tirado desta data antes: Trazer de volta',
-  'nao-entrou': 'Aprovado, não entrou nesta data',
-  aguardando: 'Aguardando aprovação',
+  dispensado: 'Tirado desta data antes: Trazer de volta',
+  'nao-entrou': 'Não entrou nesta data',
   'sem-aluno': 'O aluno não está no cadastro: entra depois de cadastrado',
   inativo: 'Aluno inativo: o pedido entra quando ele voltar a ativo'
 };
@@ -612,7 +630,7 @@ function esperasDaEscala(estadoDoMotor, resultado) {
 // O quadro do Processamento: { plano, linhas, contagens }. Uma linha por registro do dia que voa (ou que o operador tirou
 // da escala: o pedido guardado sem voar, o voo sem pedido com pino) e por pedido da data sem registro, nessa ordem (os
 // registros na ordem do cadastro; os pedidos, na da lista). solicitacoes null: os pedidos não foram lidos (só os voos, sem
-// o plano). resultado: a escala da tela; ambiente: os de conciliarPedidos (data, hoje, agora, aprovada, cursos,
+// o plano). resultado: a escala da tela; ambiente: os de conciliarPedidos (data, hoje, agora, cursos,
 // semInativos, programa, situacao) e estadoDoMotor (o estado que o motor leu, para as recusas e a lista de espera).
 // Cada linha: { chave (o fKey do registro, ou 'p:<id>'), origem ('pedido', 'agendado', 'sem-pedido'), situacao, stuId,
 // mid, fKey, nome, missao, recurso, pedido (a linha lida, ou null), voo ({ a, b, r, insId, ins } ou null), espera,
@@ -650,13 +668,12 @@ export function quadroDoProcessamento(estado, solicitacoes, resultado, ambiente 
           const passou = confere.porque === 'atrasado' ? 'o voo está Atrasado' : 'o horário do voo já passou';
           linha = { situacao: 'conferir', porque: confere.porque, texto: `${QUEM_SAIU[confere.motivo]} e ${passou}: marque Pousou ou Cancelado na Escala` };
         } else if (fica) linha = { situacao: 'fica', porque: fica.porque, texto: `${porQuem(s, fica.motivo)}; o voo fica na escala: ${POR_QUE_FICA[fica.porque]}` };
+        else if (doPlano('editados', id)) linha = { situacao: 'para-entrar', texto: `Pedido editado${s && s.editada_por ? ` por ${s.editada_por}` : ''}: muda com Atualizar a escala` };
         else if (doPlano('voltam', id)) linha = { situacao: 'para-entrar' };
-        else if (doPlano('semAprovacao', id)) linha = { situacao: 'sem-aprovacao' };
         else if (r.fly) linha = pelaEscala(fKey);
-        else if (guardadas.has(id) && (!s || (!s.cancelada_em && opcoes.aprovada && opcoes.aprovada(s)))) linha = { situacao: 'fora-pelo-operador' };
-        // O registro sem voar de um pedido cancelado, ou que aguarda a aprovação (a linha do pedido, com o registro dele)
+        else if (guardadas.has(id) && (!s || !s.cancelada_em)) linha = { situacao: 'fora-pelo-operador' };
+        // O registro sem voar de um pedido cancelado (a linha do pedido, com o registro dele)
         else if (s && s.cancelada_em) linha = { situacao: 'cancelado', texto: `Cancelado${s.cancelada_por ? ` por ${s.cancelada_por}` : ''}` };
-        else if (s && !(opcoes.aprovada && opcoes.aprovada(s))) linha = { situacao: 'aguardando' };
         if (linha) linhas.push({ ...base, origem: 'pedido', pedido: s, ...linha });
         continue;
       }
@@ -665,13 +682,14 @@ export function quadroDoProcessamento(estado, solicitacoes, resultado, ambiente 
       if (linha) linhas.push({ ...base, origem: pino && pino.agendado ? 'agendado' : 'sem-pedido', ...linha });
     }
   }
-  // Os pedidos da data sem registro: os do plano (entram, dispensados, sem aluno…), os que aguardam e os cancelados
+  // Os pedidos da data sem registro: os do plano (entram, dispensados, sem aluno…) e os cancelados
   const comRegistro = new Set(linhas.filter(l => l.origem === 'pedido').map(l => l.pedido && l.pedido.id).filter(Number.isInteger));
   const registros = registrosDosPedidos(estado);
   for (const s of porId.values()) {
     if (comRegistro.has(s.id) || registros.has(s.id)) continue;
     const situacao = doPlano('entram', s.id) ? 'para-entrar' : doPlano('esperamOsProgramas', s.id) ? 'espera-os-programas' : doPlano('dispensados', s.id) ? 'dispensado'
-      : doPlano('naoEntrou', s.id) ? 'nao-entrou' : doPlano('semAluno', s.id) ? 'sem-aluno' : doPlano('inativos', s.id) ? 'inativo' : s.cancelada_em ? 'cancelado' : 'aguardando';
+      : doPlano('naoEntrou', s.id) ? 'nao-entrou' : doPlano('semAluno', s.id) ? 'sem-aluno' : doPlano('inativos', s.id) ? 'inativo' : s.cancelada_em ? 'cancelado' : null;
+    if (!situacao) continue;
     const aluno = (estado.stu || []).find(x => x.id === s.aluno);
     linhas.push({
       chave: `p:${s.id}`, origem: 'pedido', situacao: situacao === 'espera-os-programas' ? 'para-entrar' : situacao, stuId: s.aluno, mid: null, fKey: null,
@@ -683,8 +701,7 @@ export function quadroDoProcessamento(estado, solicitacoes, resultado, ambiente 
   const conta = situacao => linhas.filter(l => l.situacao === situacao).length;
   const contagens = {
     naEscala: conta('na-escala'), emEspera: conta('em-espera'), naoCouberam: conta('nao-coube'), paraEntrar: conta('para-entrar'), paraSair: conta('para-sair'),
-    conferir: conta('conferir'), semAprovacao: conta('sem-aprovacao'), foraPeloOperador: conta('fora-pelo-operador'), dispensados: conta('dispensado'),
-    aguardando: conta('aguardando'), cancelados: conta('cancelado'), semPedido: linhas.filter(l => l.origem !== 'pedido').length,
+    conferir: conta('conferir'), foraPeloOperador: conta('fora-pelo-operador'), dispensados: conta('dispensado'), cancelados: conta('cancelado'), semPedido: linhas.filter(l => l.origem !== 'pedido').length,
     missoesParaTrocar: plano ? plano.missoes.length : 0
   };
   return { plano, linhas, contagens };
@@ -703,16 +720,15 @@ function textoDaLinha(l) {
 // Por que o voo não volta (o aviso de "Pôr de volta na escala" e o da gaveta das restrições)
 export const MOTIVO_PARA_NAO_VOLTAR = {
   'pedido-cancelado': 'O pedido deste voo foi cancelado.',
-  'sem-aprovacao': 'O pedido deste voo está sem aprovação: aprove em Pedidos.',
   'data-passada': 'Data passada: nada volta para a escala.',
   'pedidos-nao-lidos': 'Os pedidos desta data não foram lidos: tente de novo.',
   'sem-voo': 'Este voo não está mais nesta data.'
 };
 
 // O voo tirado da escala (o registro do aluno e da missão) pode voltar? { ok: true } ou { ok: false, motivo }: o voo do
-// pedido volta só com o pedido lido, aprovado e não cancelado; o sem pedido volta sempre; nada volta numa data passada.
-// ambiente: { aprovada, data, hoje }
-export function podeVoltarAEscala(estado, solicitacoes, { stuId, mid }, { aprovada, data = null, hoje = null } = {}) {
+// pedido volta só com o pedido lido e não cancelado; o sem pedido volta sempre; nada volta numa data passada.
+// ambiente: { data, hoje }
+export function podeVoltarAEscala(estado, solicitacoes, { stuId, mid }, { data = null, hoje = null } = {}) {
   const aluno = (estado.stu || []).find(x => x.id === stuId);
   const registro = aluno ? pedidoDoAluno(aluno, mid) : null;
   if (!registro) return { ok: false, motivo: 'sem-voo' };
@@ -721,7 +737,6 @@ export function podeVoltarAEscala(estado, solicitacoes, { stuId, mid }, { aprova
   const linha = Array.isArray(solicitacoes) ? solicitacoes.find(s => s && s.id === registro.solicitacao) : null;
   if (!linha) return { ok: false, motivo: 'pedidos-nao-lidos' };
   if (linha.cancelada_em) return { ok: false, motivo: 'pedido-cancelado' };
-  if (!aprovada(linha)) return { ok: false, motivo: 'sem-aprovacao' };
   return { ok: true };
 }
 
@@ -729,19 +744,18 @@ export function podeVoltarAEscala(estado, solicitacoes, { stuId, mid }, { aprova
 
 const quantosDe = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
-// A data recomeça pelos pedidos: o registro de cada pedido aprovado volta, no mesmo número, ao que o pedido dá (a missão do
+// A data recomeça pelos pedidos: o registro de cada pedido não cancelado volta, no mesmo número, ao que o pedido dá (a missão do
 // curso de novo, sem as restrições, com a chave limpa: o pino, o status e o detalhe); os voos sem pedido saem (a missão
-// extra some; o principal fica em branco, sem voar); os voos dos pedidos que aguardam ou foram cancelados saem (e de
-// importadas: o que aguarda volta quando for aprovado); fica o voo em andamento (Atrasado, Em Voo, Pousou) ou com resultado, e o registro de um pedido que não está
+// extra some; o principal fica em branco, sem voar); os voos dos pedidos cancelados saem (e de importadas); fica o voo em andamento (Atrasado, Em Voo, Pousou) ou com resultado, e o registro de um pedido que não está
 // nas linhas lidas; o tirado da escala pelo operador e o tirado desta data antes (dispensado) continuam fora; o pedido
-// aprovado que não tinha registro entra numa missão extra acima de todo número que o aluno tinha (nunca no 0); a escala
+// que não tinha registro entra numa missão extra acima de todo número que o aluno tinha (nunca no 0); a escala
 // aprovada é reaberta, e a reabertura fica registrada como a do "Reabrir" da Escala (formato 30, d33: { em, por }, o de
 // normalizarAprovacao; a data não aprovada, ou sem quando, guarda a de antes). Muda o estado. Recusa, sem mudar nada, numa data passada e com
-// os pedidos, os resultados ou os programas dos cursos não lidos ({ recusa }). ambiente: os de conciliarPedidos (data, hoje, agora, aprovada, cursos, semInativos), os
+// os pedidos, os resultados ou os programas dos cursos não lidos ({ recusa }). ambiente: os de conciliarPedidos (data, hoje, agora, cursos, semInativos), os
 // de missaoDaEntrada (programa, situacao) e reabertura ({ em, por }: quando e quem recomeça). { voltaramAoPedido,
 // sairamSemPedido, sairam, ficam, continuamFora, entraram, reaberta, texto }
 export function recomecarPelosPedidos(estado, solicitacoes, ambiente = {}) {
-  const { data = null, hoje = null, aprovada, programa = [], situacao = [], cursos = [] } = ambiente;
+  const { data = null, hoje = null, programa = [], situacao = [], cursos = [] } = ambiente;
   if (data && hoje && data < hoje) return { recusa: 'data-passada' };
   if (!Array.isArray(solicitacoes)) return { recusa: 'pedidos-nao-lidos' };
   const faltam = estado.indisponiveis || [];
@@ -778,14 +792,13 @@ export function recomecarPelosPedidos(estado, solicitacoes, ambiente = {}) {
         continue;
       }
       if (mid) extras.push(r);
-      if (!s.cancelada_em && aprovada(s)) {
+      if (!s.cancelada_em) {
         if (!r.fly && guardadas.has(s.id)) { feito.continuamFora++; limpar.delete(fKey); continue; }
         voltam.push({ aluno, r, s });
         continue;
       }
       if (r.fly) { feito.sairam++; nomes.sairam.add(aluno.nm); }
-      // Guardado e sem voar é o que o operador tirou: o que sai agora por falta de aprovação volta quando ela vier
-      if (s.cancelada_em || r.fly) tirar(s.id);
+      tirar(s.id);
       r.fly = false;
     }
     aluno.extra = extras;
@@ -797,7 +810,7 @@ export function recomecarPelosPedidos(estado, solicitacoes, ambiente = {}) {
   estado.aprovacao = null;
   const reabertura = normalizarAprovacao(ambiente.reabertura);
   if (feito.reaberta && reabertura) estado.reabertura = reabertura;
-  // Os registros dos pedidos aprovados voltam ao pedido, no mesmo número, na ordem da entrada (os com a missão do curso
+  // Os registros dos pedidos voltam ao pedido, no mesmo número, na ordem da entrada (os com a missão do curso
   // escolhida na Agenda primeiro)
   const ordem = new Map((estado.stu || []).map((x, i) => [x.id, i]));
   const naOrdem = (p, q) => (ordem.get(p.aluno) - ordem.get(q.aluno)) || (minutoDaLinha(p) - minutoDaLinha(q)) || (p.id - q.id);
@@ -814,7 +827,7 @@ export function recomecarPelosPedidos(estado, solicitacoes, ambiente = {}) {
     entrar(estado, s, { programa, situacao, cursos }, r);
     feito.voltaramAoPedido++;
   }
-  // Os aprovados sem registro e não guardados entram, acima de todo número de antes
+  // Os pedidos sem registro e não guardados entram, acima de todo número de antes
   const plano = conciliarPedidos(estado, solicitacoes, { ...ambiente, so: null });
   feito.continuamFora += plano.dispensados.length;
   const entram = plano.entram.filter(s => estado.stu.some(x => x.id === s.aluno));
@@ -829,7 +842,7 @@ export function recomecarPelosPedidos(estado, solicitacoes, ambiente = {}) {
   const partes = [
     feito.voltaramAoPedido && quantosDe(feito.voltaramAoPedido, 'voltou ao pedido', 'voltaram ao pedido'),
     feito.sairamSemPedido && quantosDe(feito.sairamSemPedido, 'sem pedido saiu', 'sem pedido saíram'),
-    feito.sairam && quantosDe(feito.sairam, 'sem aprovação ou cancelado saiu', 'sem aprovação ou cancelados saíram'),
+    feito.sairam && quantosDe(feito.sairam, 'cancelado saiu', 'cancelados saíram'),
     feito.ficam && quantosDe(feito.ficam, 'fica', 'ficam'),
     feito.continuamFora && quantosDe(feito.continuamFora, 'continua fora', 'continuam fora'),
     feito.entraram && quantosDe(feito.entraram, 'entrou', 'entraram')

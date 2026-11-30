@@ -22,6 +22,7 @@ import { CAMPOS_PESSOAIS, LIMITE_DO_NOME_COMPLETO } from '../../js/dados-pessoai
 import { CASOS_DOS_DADOS_PESSOAIS, QUEM_GRAVA_OS_DADOS_PESSOAIS } from '../helpers/casos-dos-dados-pessoais.js';
 import { TIPOS_DE_VALOR, TIPOS_GRAVADOS, ATIVIDADES, LIMITE_DE_CENTAVOS, VALE_DE_MINIMO, VALE_DE_MAXIMO, VALORES_POR_GRAVACAO, INVA_PADRAO, RECUSAS_DOS_VALORES } from '../../js/valor.js';
 import { CASOS_DOS_VALORES, QUEM_LE_E_GRAVA_OS_VALORES } from '../helpers/casos-dos-valores.js';
+import { CASOS_DA_EDICAO } from '../helpers/casos-da-edicao.js';
 
 const ler = caminho => readFileSync(new URL(`../../${caminho}`, import.meta.url), 'utf8');
 const MIGRACAO = ler('supabase/migrations/20261117200000_cursos_e_missoes.sql');
@@ -684,5 +685,112 @@ describe('O banco espelha o app: os valores por hora', () => {
     for (const caso of CASOS_DOS_VALORES.filter(c => c.erro)) {
       assert.ok(TESTE.includes(`'${caso.erro.code}', '${RECUSAS_DOS_VALORES[caso.erro.campo]}',\n  '${caso.nome}'`), caso.nome);
     }
+  });
+});
+
+// Os pedidos editáveis (a migração 20261203100000; Pedro, 30/11: "Make pedidos editable"): a migração vem depois da dos
+// valores por hora e só acrescenta; a função tem as regras do registro (o recurso, os horários fixos, a missão do curso,
+// a 2ª preferência e a lista de espera com o mesmo texto da função interna), na ordem da migração; os voos locais, o
+// limite, o fuso e a trava do horário são os do registro e do app; nenhum "case"; e cada caso de
+// test/helpers/casos-da-edicao.js é uma verificação de agenda-edicao.test.sql
+describe('O banco espelha o app: os pedidos editáveis', () => {
+  const ARQUIVO = '20261203100000_pedidos_editaveis.sql';
+  const SQL = ler(`supabase/migrations/${ARQUIVO}`).split('\n').map(l => l.replace(/--.*$/, '')).join('\n');
+  const COM_COMENTARIOS = ler(`supabase/migrations/${ARQUIVO}`);
+  const D1 = ler('supabase/migrations/20261129100000_aprovacao_dos_pedidos.sql');
+  const TESTE = ler('supabase/tests/database/agenda-edicao.test.sql');
+  const ASSINATURA = 'editar_solicitacao(bigint, text, text, numeric, text, text, boolean, text, uuid, boolean, text, boolean)';
+  const inicio = COM_COMENTARIOS.indexOf('create function public.editar_solicitacao(');
+  const funcao = COM_COMENTARIOS.slice(inicio, COM_COMENTARIOS.indexOf('\n$$;', inicio));
+  const interna = D1.slice(D1.indexOf('create function public.registrar_solicitacao_interna('), D1.indexOf('\n$$;', D1.indexOf('create function public.registrar_solicitacao_interna(')));
+  const trecho = (texto, de, ate) => {
+    const a = texto.indexOf(de), b = texto.indexOf(ate, a);
+    assert.ok(a >= 0 && b > a, `${de} … ${ate}`);
+    return texto.slice(a, b);
+  };
+
+  // Acrescenta a edição e troca só o cancelar_solicitacao: o pedido de uma data que já passou não é cancelado, aprovado ou não
+  it('a migração vem depois da dos valores por hora: acrescenta a edição e troca só o cancelar_solicitacao', () => {
+    const migracoes = readdirSync(new URL('../../supabase/migrations/', import.meta.url)).filter(n => n.endsWith('.sql')).sort();
+    assert.equal(migracoes.at(-1) >= ARQUIVO, true);
+    assert.ok(ARQUIVO > '20261202100000_valores_por_hora.sql');
+    assert.doesNotMatch(SQL, /\b(drop|alter function|delete from)\b/i);
+    assert.deepEqual([...SQL.matchAll(/create or replace function public\.(\w+)/g)].map(m => m[1]), ['cancelar_solicitacao']);
+    assert.match(SQL, /if v\.data < \(now\(\) at time zone 'America\/Sao_Paulo'\)::date then\s+raise exception 'o pedido de uma data que já passou não é cancelado' using errcode = 'PT403', hint = 'passada';/);
+    assert.equal([...SQL.matchAll(/create function/g)].length, 1);
+    assert.doesNotMatch(SQL, /\bcase\b/i, 'sem "case" (o Supabase CLI corta o corpo da função)');
+  });
+
+  it('as colunas: vazias nos pedidos de antes, quem editou com a regra de registrado_por, e a conta', () => {
+    assert.match(SQL, /add column editada_em timestamptz,/);
+    assert.match(SQL, /add column editada_por text check \(char_length\(editada_por\) between 1 and 80\),/);
+    assert.match(SQL, /add column editada_usuario uuid references auth\.users \(id\) on delete set null;/);
+    assert.doesNotMatch(trecho(SQL, 'alter table public.solicitacoes', ';'), /not null|default/i);
+    for (const c of ['editada_em', 'editada_por', 'editada_usuario']) assert.ok(SQL.includes(`comment on column public.solicitacoes.${c} is`), c);
+    assert.match(SQL, /comment on table public\.solicitacoes is '[^']*editar_solicitacao[^']*';/);
+  });
+
+  it('a função: 12 argumentos sem valor padrão, devolve a hora da edição, security definer, só para quem está conectado', () => {
+    const [, parametros] = /create function public\.editar_solicitacao\(([\s\S]*?)\)\s+returns/.exec(SQL);
+    assert.deepEqual(parametros.split(',').map(a => a.trim().split(' ')[0]), ['p_id', 'p_missao', 'p_horario', 'p_horas', 'p_editada_por', 'p_observacao',
+      'p_excecao', 'p_recurso', 'p_missao_do_curso', 'p_confirmar_limite', 'p_horario2', 'p_esperar']);
+    assert.equal(`editar_solicitacao(${parametros.split(',').map(a => a.trim().split(' ')[1]).join(', ')})`, ASSINATURA);
+    assert.doesNotMatch(parametros, /default|=/i);
+    assert.match(SQL, /returns timestamptz\s+language plpgsql\s+security definer\s+set search_path = ''/);
+    assert.ok(SQL.includes(`revoke execute on function public.${ASSINATURA} from public, anon;\ngrant execute on function public.${ASSINATURA} to authenticated;`));
+  });
+
+  it('as regras do recurso, dos horários fixos, da missão do curso, da 2ª preferência e da lista de espera são as do registro, com o mesmo texto', () => {
+    const doRegistro = trecho(interna, '    -- O recurso: obrigatório', '\n  end if;\n  -- A 2ª preferência').split('\n').map(l => l.replace(/^ {2}/, '')).join('\n');
+    assert.equal(trecho(funcao, '  -- O recurso: obrigatório', '\n  -- A 2ª preferência'), doRegistro);
+    assert.equal(trecho(funcao, '  -- A 2ª preferência', '  -- No máximo 6'), trecho(interna, '  -- A 2ª preferência', '  -- O domingo'));
+    assert.ok(funcao.includes("if p_missao like 'Ground%' then\n    v_horas := 1.5;\n  elsif v_horas is null or v_horas <= 0 or v_horas > 5 then"));
+    assert.ok(interna.includes("if p_missao like 'Ground%' then\n    v_horas := 1.5;\n  elsif v_horas is null or v_horas <= 0 or v_horas > 5 then"));
+    assert.equal(GROUND_DURATION_H, 1.5);
+    assert.equal(DURACAO_MAXIMA_H, 5);
+  });
+
+  it('a ordem: quem pode, o pedido travado, a data que passou, quem editou, o horário, a duração, o recurso, a 2ª preferência, o limite, o prazo e só então a gravação', () => {
+    const passos = ["not in ('secretaria', 'operador')", 'for update', "hint = 'passada'", "hint = 'editada_por'", "p_horario !~ '^[0-2][0-9]:[0-5][0-9]$'",
+      "hint = 'horas'", "hint = 'recurso'", "hint = 'missao'", "hint = 'horario2'", "hint = 'esperar'", 'pg_advisory_xact_lock(', "hint = 'locais'",
+      "hint = 'prazo'", "hint = 'excecao'", 'update public.solicitacoes'];
+    const lugares = passos.map(p => funcao.indexOf(p));
+    assert.ok(lugares.every(l => l >= 0), String(lugares));
+    assert.deepEqual([...lugares].sort((a, b) => a - b), lugares);
+  });
+
+  it('os voos locais, o limite, o fuso e a trava do horário são os do registro e do app; o limite não conta o próprio pedido', () => {
+    const listas = [...funcao.matchAll(/missao in \(((?:'[^']*'(?:, )?)+)\)/g)].map(r => [...r[1].matchAll(/'([^']+)'/g)].map(x => x[1]));
+    assert.deepEqual(listas, [Object.keys(HORARIOS_FIXOS), MISSOES_LOCAIS, MISSOES_LOCAIS]);
+    assert.match(funcao, new RegExp(`\\) >= ${LIMITE_DE_VOOS_LOCAIS} then`));
+    assert.deepEqual([...new Set([...SQL.matchAll(/at time zone '([^']+)'/g)].map(r => r[1]))], [FUSO_DO_AEROCLUBE]);
+    const trava = /pg_advisory_xact_lock\(hashtext\('agenda-locais:' \|\| \w+\.?data(?:::text)? \|\| ':' \|\| p_horario\)\)/;
+    assert.match(funcao, trava);
+    assert.match(interna, trava);
+    assert.ok(funcao.includes('s.cancelada_em is null and s.id <> v.id'));
+  });
+
+  it('a gravação muda só o que a edição muda (nem a data, nem o aluno, nem quem registrou, nem a aprovação)', () => {
+    const [, colunas] = /update public\.solicitacoes\s+set ([\s\S]*?)\s+where id = v\.id;/.exec(funcao);
+    const nomes = colunas.split(/,\s*(?=\w+ = )/).map(c => c.split('=')[0].trim());
+    assert.deepEqual(nomes, ['missao', 'missao_do_curso', 'recurso', 'janela', 'horario', 'horario2', 'horas', 'observacao', 'limite_confirmado_por', 'limite_confirmado_em',
+      'editada_em', 'editada_por', 'editada_usuario']);
+  });
+
+  it('cada caso da edição é uma verificação de agenda-edicao.test.sql', () => {
+    const nomes = CASOS_DA_EDICAO.map(c => c.nome);
+    assert.equal(new Set(nomes).size, nomes.length, 'sem nomes repetidos');
+    for (const nome of nomes) assert.ok(!nome.includes("'"), `${nome}: sem aspas simples (o texto igual no SQL)`);
+    assert.deepEqual(nomes.filter(nome => !TESTE.includes(`'${nome}');`)), []);
+  });
+
+  it('cada recusa da edição, com a dica, tem um caso, e nenhum caso espera uma recusa que ela não dá', () => {
+    const chave = (code, campo) => (campo ? `${code} ${campo}` : code);
+    const recusas = [...funcao.matchAll(/errcode = '(\w+)'(?:, hint = '(\w+)')?/g)];
+    assert.equal(recusas.length, (funcao.match(/\braise exception\b/g) || []).length, 'cada recusa com o código no formato conhecido');
+    const doBanco = new Set(recusas.map(([, code, campo]) => chave(code, campo)));
+    const dosCasos = new Set(CASOS_DA_EDICAO.filter(c => c.erro).map(c => chave(c.erro.code, c.erro.campo)));
+    assert.deepEqual([...doBanco].filter(k => !dosCasos.has(k)).sort(), [], 'recusas sem caso');
+    assert.deepEqual([...dosCasos].filter(k => !doBanco.has(k)).sort(), [], 'casos com uma recusa que a função não dá');
   });
 });

@@ -14,7 +14,7 @@ import { salaDisponivel } from './frota.js';
 import { impressaoDaEscala, situacaoDasExportacoes } from './exportacoes.js';
 import { inativo, inativoValeEm, voosComInativos, textoDoVooComInativo } from './inativos.js';
 import { ESTAGIOS, podeVer } from './telas.js';
-import { solicitacaoAprovada, resumoDasSolicitacoes } from './agenda.js';
+import { solicitacaoAtiva, resumoDasSolicitacoes } from './agenda.js';
 
 // Os estados, do pior ao melhor; "nenhum" não entra na conta do cartão
 const GRAVIDADE = ['falhou', 'atencao', 'andamento', 'pendente', 'feito'];
@@ -32,40 +32,36 @@ function estadoDoCartao(tarefas) {
 // O que vale na data: o inativo só de hoje em diante
 const inativoNaData = (item, { data, hoje }) => inativo(item) && inativoValeEm(data, hoje);
 
-// Os pedidos da data (D2): os não cancelados, os que aguardam aprovação, os aprovados e os aprovados fora da escala
-// (nunca entraram: "Atualizar a escala", no Processamento, os põe). Só pede atenção o pedido de um aluno do cadastro, ativo na data: o do inativo entra quando ele voltar
-// a ativo (F3: fora dos pendentes) e o de quem não está no cadastro, depois de cadastrado; Pedidos não aprova nenhum dos dois.
-// Numa data que já passou, o que aguarda e o que ficou fora não pedem mais nada
+// Os pedidos da data (D2): os não cancelados e os que estão fora da escala (nunca entraram: "Atualizar a escala", no
+// Processamento, os põe). Só pede atenção o pedido de um aluno do cadastro, ativo na data: o do inativo entra quando ele
+// voltar a ativo (F3: fora dos pendentes) e o de quem não está no cadastro, depois de cadastrado. Numa data que já
+// passou, o que ficou fora não pede mais nada
 function contagemDosPedidos(ctx) {
   const importadas = (ctx.S && ctx.S.importadas) || [];
   const alunos = new Map(((ctx.S && ctx.S.stu) || []).map(s => [s.id, s]));
   const pedeAtencao = p => { const aluno = alunos.get(p.aluno); return Boolean(aluno) && !inativoNaData(aluno, ctx); };
-  const { registradas, aguardando, aprovadas } = resumoDasSolicitacoes(ctx.pedidos, pedeAtencao);
-  const fora = (ctx.pedidos || []).filter(p => solicitacaoAprovada(p) && !importadas.includes(p.id) && pedeAtencao(p));
-  return { p: registradas, aguardando, aprovados: aprovadas, fora: fora.length, passada: Boolean(ctx.hoje) && ctx.data < ctx.hoje };
+  const { registradas } = resumoDasSolicitacoes(ctx.pedidos);
+  const fora = (ctx.pedidos || []).filter(p => solicitacaoAtiva(p) && !importadas.includes(p.id) && pedeAtencao(p));
+  return { p: registradas, fora: fora.length, passada: Boolean(ctx.hoje) && ctx.data < ctx.hoje };
 }
 
-// O rótulo de cada tarefa vai depois do número (a frase do leitor de tela, "1 aprovado fora da escala"): concorda com ele
+// O rótulo de cada tarefa vai depois do número (a frase do leitor de tela, "1 pedido fora da escala"): concorda com ele
 const ROTULOS_DOS_PEDIDOS = {
   registrados: n => (n === 1 ? 'pedido da data' : 'pedidos da data'),
-  aguardando: () => 'aguardando aprovação',
-  aprovados: () => 'aprovados',
-  'fora-da-escala': n => (n === 1 ? 'aprovado fora da escala' : 'aprovados fora da escala')
+  'fora-da-escala': n => (n === 1 ? 'pedido fora da escala' : 'pedidos fora da escala')
 };
 function tarefasDosPedidos(ctx) {
   const leitura = ctx.leituraDosPedidos;
-  const ids = ['registrados', 'aguardando', 'aprovados', ...(ctx.opera ? ['fora-da-escala'] : [])];
+  const ids = ['registrados', ...(ctx.opera ? ['fora-da-escala'] : [])];
   if (leitura === 'erro') return ids.map(id => tarefa(id, ROTULOS_DOS_PEDIDOS[id](null), '—', 'falhou', 'age'));
-  const { p, aguardando, aprovados, fora, passada } = contagemDosPedidos(ctx);
+  const { p, fora, passada } = contagemDosPedidos(ctx);
   if (leitura !== 'lidos') return ids.map(id => tarefa(id, ROTULOS_DOS_PEDIDOS[id](null), '—', 'nenhum', 'age'));
   const valores = {
     registrados: [p, p ? 'feito' : 'pendente'],
-    aguardando: [aguardando, !p || (aguardando && passada) ? 'nenhum' : aguardando ? 'atencao' : 'feito'],
-    aprovados: [`${aprovados} de ${p}`, !p ? 'nenhum' : aprovados === p ? 'feito' : 'andamento'],
     'fora-da-escala': [fora, !p || (fora && passada) ? 'nenhum' : fora ? 'atencao' : 'feito']
   };
   const numero = { registrados: p, 'fora-da-escala': fora };
-  // Os aprovados fora da escala se resolvem no Processamento ("Atualizar a escala")
+  // Os pedidos fora da escala se resolvem no Processamento ("Atualizar a escala")
   return ids.map(id => tarefa(id, ROTULOS_DOS_PEDIDOS[id](numero[id] ?? null), ...valores[id], id === 'fora-da-escala' ? 'proc' : 'age'));
 }
 
@@ -299,11 +295,10 @@ function avisosDosPedidos(ctx) {
   const novidades = ctx.novidades ? [{ id: 'novidades-dos-pedidos', gravidade: 'info', minuto: null, titulo: `Novidades dos pedidos às ${ctx.novidades.hora}: ${ctx.novidades.texto}`, texto: '', destino: { tela: 'age' } }] : [];
   if (ctx.leituraDosPedidos === 'erro') return [aviso('pedidos-nao-lidos', 'Não foi possível ler os pedidos desta data.'), ...novidades];
   if (ctx.leituraDosPedidos !== 'lidos') return novidades;
-  const { aguardando, fora, passada } = contagemDosPedidos(ctx);
+  const { fora, passada } = contagemDosPedidos(ctx);
   if (passada) return novidades;
   return [...novidades,
-    ...(aguardando ? [aviso('pedidos-aguardando', `${plural(aguardando, 'pedido', 'pedidos')} aguardando aprovação`)] : []),
-    ...(ctx.opera && fora ? [{ ...aviso('fora-da-escala', `${plural(fora, 'pedido aprovado', 'pedidos aprovados')} fora da escala`), destino: { tela: 'proc' } }] : [])
+    ...(ctx.opera && fora ? [{ ...aviso('fora-da-escala', `${plural(fora, 'pedido', 'pedidos')} fora da escala`), destino: { tela: 'proc' } }] : [])
   ];
 }
 
@@ -334,6 +329,7 @@ function resumoDosAvisos(avisos) {
     [doCodigo('escolhido-saiu').length, 'voo com o instrutor escolhido fora do cadastro', 'voos com o instrutor escolhido fora do cadastro'],
     [quantos(doCodigo('repouso-do-noturno'), 'insId'), 'instrutor sem o repouso da lei antes da volta do noturno', 'instrutores sem o repouso da lei antes da volta do noturno'],
     [doCodigo('volta-do-noturno').length, 'volta do noturno com o avião ou o INVA indisponível', 'voltas do noturno com o avião ou o INVA indisponível'],
+    [doCodigo('outro-horario').length, 'pedido em outro horário (o pedido estava cheio)', 'pedidos em outro horário (os pedidos estavam cheios)'],
     [quantos(avisos.filter(a => CODIGOS_DO_AGENDADO.includes(a.codigo)), 'fKey'), 'agendamento fora da regra', 'agendamentos fora da regra'],
     [quantos(avisos.filter(ehAvisoDoAlmoco), 'insId'), 'INVA sem almoço', 'INVAs sem almoço', 'almoco'],
     [avisos.filter(a => !CODIGOS_DE_AVISO.includes(a.codigo) && !ehAvisoDoAlmoco(a)).length, 'outro', 'outros']

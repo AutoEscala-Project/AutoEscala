@@ -22,7 +22,7 @@ test.describe('Escala por data', () => {
     await mudarData(page, DEPOIS);
     await expect(page.locator('#out')).toContainText('Nenhum voo nesta data.');
     await irPara(page, 'proc');
-    await expect(page.locator('#proc-cnt')).toHaveText('0 na escala · 0 fora · 0 aguardando aprovação');
+    await expect(page.locator('#proc-cnt')).toHaveText('0 na escala · 0 fora');
 
     await voarPeloPedido(page, { aluno: 'Aluno 02', horario: '08:20' });
     await abrirEscala(page);

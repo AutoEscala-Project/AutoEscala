@@ -500,9 +500,9 @@ test.describe('Mover e encaixar o voo de hoje do aluno, as turmas de Ground e as
   });
 
   test('encaixar o pedido que ficou fora: entra na escala sem outra missão extra, e a prévia diz o voo que muda de lugar', async ({ page }) => {
-    // Um instrutor só: o Aluno 1000 voa às 06:30; a Maria Silva só pode às 06:30 e fica fora da escala
+    // Um instrutor só: o Aluno 1000 voa às 06:30; a Maria Silva só pode às 06:30 (as limitações dela) e fica fora da escala
     const estado = dia({ ins: [instrutor(1, 9)] });
-    Object.assign(estado.stu[1], { fly: true, p1: 390, p2: -1, jan: 'h390' });
+    Object.assign(estado.stu[1], { fly: true, p1: 390, p2: -1, jan: 'h390', limitacoes: { horarios: [{ de: 390, ate: 400 }] } });
     await abrirComCurso(page, estado);
     await expect(voo(page, 'Aluno 1000').locator('.c-hr')).toContainText('06:30–07:30');
     await expect(voo(page, 'Maria Silva')).toHaveCount(0);

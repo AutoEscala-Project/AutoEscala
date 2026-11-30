@@ -365,9 +365,9 @@ describe('O horário mais perto da preferência', () => {
 
 describe('Disponibilidade do aluno', () => {
   // J (N13): a disponibilidade é o horário exato do pedido (não há mais período do dia)
-  it('o voo só começa no horário do pedido (a preferência fora dele não vale)', () => {
+  it('o voo começa no horário do pedido, a 1ª preferência (as preferências antigas, p1 e p2, não valem)', () => {
     const { out } = alocar({ stu: [aluno(1000, { p1: 1, p2: 2, jan: 'h760' })] });
-    assert.deepEqual([hm(out[0].a), out[0].tag], ['12:40', 'Próximo livre']);
+    assert.deepEqual([hm(out[0].a), out[0].tag], ['12:40', 'Pref. 1']);
   });
 
   it('horário específico: o voo começa só naquele horário', () => {
@@ -375,9 +375,14 @@ describe('Disponibilidade do aluno', () => {
     assert.equal(hm(out[0].a), '14:30');
   });
 
-  it('sem o horário do pedido aberto, o pedido é rejeitado dizendo por quê', () => {
-    const { al } = alocar({ stu: [aluno(1000, { jan: 'h760' })], janelasOff: [4, 5, 6, 7] });
-    assert.deepEqual(al.map(a => a.m), ['Rejeitado: nenhum horário aberto na disponibilidade do aluno (às 12:40) comporta 1 h.']);
+  it('sem o horário do pedido aberto, o voo vai para outro horário, com o aviso; preso a ele pelas limitações, é rejeitado dizendo por quê', () => {
+    const { out, al } = alocar({ stu: [aluno(1000, { jan: 'h760' })], janelasOff: [4, 5, 6, 7] });
+    assert.equal(out.length, 1);
+    assert.ok(out[0].a < 760);
+    assert.deepEqual(al.map(a => a.codigo), ['outro-horario']);
+    const preso = alocar({ stu: [aluno(1000, { jan: 'h760' }, { limitacoes: { horarios: [{ de: 760, ate: 770 }] } })], janelasOff: [4, 5, 6, 7] });
+    assert.deepEqual(preso.out, []);
+    assert.deepEqual(preso.al.map(a => [a.t, a.codigo]), [['err', 'disponibilidade-do-aluno']]);
   });
 
   it('Ground também respeita a disponibilidade', () => {
@@ -630,11 +635,13 @@ describe('Voo agendado na Escala', () => {
 // Com a prioridade desligada (js/funcionalidades.js), todos os pedidos têm a mesma: o motivo do avião ocupado não fala de
 // "prioridade maior" (a tela tira o fim dele, js/state.js, comOsMotivosDaTela; o motor continua o mesmo)
 describe('O motivo sem a prioridade', () => {
+  // Os alunos só podem começar às 06:30 (as limitações): sem elas, o pedido do horário cheio iria para outro horário
+  const presoAs0630 = { limitacoes: { horarios: [{ de: 390, ate: 400 }] } };
   it('o avião ocupado deixa de dizer "ocupados por pedidos de prioridade maior"; os outros motivos e o resultado continuam', () => {
     // Dois instrutores e um avião: os dois alunos só podem às 06:30, e o segundo fica sem avião
     const estado = cenario({
       ins: [instrutor(1, 9), instrutor(2, 9)], semAeronaves: apenas('C152', 'PP-LJV'),
-      stu: [aluno(1000, { p1: 390, p2: -1, jan: 'h390' }), aluno(1001, { p1: 390, p2: -1, jan: 'h390' }), aluno(1002, { p1: 390, p2: -1, jan: 'h390', eq: 'C172' })]
+      stu: [aluno(1000, { p1: 390, p2: -1, jan: 'h390' }, presoAs0630), aluno(1001, { p1: 390, p2: -1, jan: 'h390' }, presoAs0630), aluno(1002, { p1: 390, p2: -1, jan: 'h390', eq: 'C172' }, presoAs0630)]
     });
     const resultado = runAllocationEngine(estado);
     const antes = structuredClone(resultado);
@@ -797,10 +804,14 @@ describe('O 7º voo local confirmado', () => {
     assert.deepEqual(saemAs1010(true), sem);
   });
 
-  it('sem a confirmação, o 7º não sai às 08:20; o 8º não confirmado também não', () => {
+  it('sem a confirmação, o 7º não sai às 08:20 (vai para outro horário); o 8º não confirmado também não', () => {
     const sem = alocar({ ins: instrutores, stu: [...seis(), confirmado({ limiteConfirmado: undefined })] });
     assert.equal(locaisAs(sem.out, 500).length, 6);
-    assert.deepEqual(sem.al.filter(a => a.t === 'err').map(a => [a.s, a.codigo]), [['Aluno 1006', 'limite-de-locais']]);
+    assert.deepEqual(sem.al.filter(a => a.t === 'err'), []);
+    assert.notEqual(sem.out.find(o => o.stuId === 1006).a, 500);
+    // Preso às 08:20 pelas limitações, ele espera
+    const preso = alocar({ ins: instrutores, stu: [...seis(), { ...confirmado({ limiteConfirmado: undefined }), limitacoes: { horarios: [{ de: 500, ate: 510 }] } }] });
+    assert.deepEqual(preso.al.filter(a => a.t === 'err').map(a => [a.s, a.codigo]), [['Aluno 1006', 'limite-de-locais']]);
     const oitavo = alocar({ ins: instrutores, stu: [...seis(), confirmado(), aluno(1007, { p1: 500, p2: -1 })] });
     assert.deepEqual(locaisAs(oitavo.out, 500), todos);
     assert.notEqual(oitavo.out.find(o => o.stuId === 1007).a, 500, 'o 8º, sem confirmação, sai em outro horário');
@@ -1125,9 +1136,14 @@ describe('O “Priorizar com” escolhe o instrutor, não o horário', () => {
 // form a waiting list”): o pedido com um horário exato (jan h<minuto>) recusado só por falta de lugar nele (os 6 voos
 // locais, os aviões, os instrutores) espera por ele, na ordem da fila (a ordem de registro, depois da prioridade e do
 // instrutor escolhido), com o lugar dele na lista do horário na recusa (espera: { minuto, lugar }) e no texto
+// A lista de espera é só de quem as limitações prendem ao horário cheio (Pedro, 30/11: "The waiting list is only supposed
+// to be used in case a time slot is completely occupied, and the last pedido comes from a student that restricts them to
+// that fully booked time"): os alunos daqui só podem começar nos horários do pedido
+const presoAos = (...minutos) => ({ limitacoes: { horarios: minutos.map(m => ({ de: m, ate: m + 10 })) } });
+
 describe('A lista de espera', () => {
   const nove = Array.from({ length: 9 }, (_, i) => instrutor(i + 1, 9));
-  const as0820 = (id, solicitacao, extra = {}) => aluno(id, { p1: 500, p2: -1, jan: 'h500', solicitacao, ...extra });
+  const as0820 = (id, solicitacao, extra = {}) => aluno(id, { p1: 500, p2: -1, jan: 'h500', solicitacao, ...extra }, presoAos(500));
   const espera = al => al.filter(a => a.t === 'err').map(a => [a.s, a.codigo, a.espera, a.m]);
   const texto = lugar => `Rejeitado: já há 6 voos locais (Voo Local, Voo Solo e TGL) em todos os horários possíveis, o máximo no mesmo horário; ${lugar}º na lista de espera das 08:20.`;
 
@@ -1157,7 +1173,7 @@ describe('A lista de espera', () => {
 
   it('por falta de avião ou de instrutor no horário, também; cada horário com a sua lista', () => {
     // Um C152 só: às 08:20 e às 10:10, um voa e o outro espera
-    const { al } = alocar({ ins: nove, semAeronaves: apenas('C152', 'PP-LJV'), stu: [as0820(1000, 1), as0820(1001, 2), aluno(1002, { p1: 610, p2: -1, jan: 'h610', solicitacao: 3 }), aluno(1003, { p1: 610, p2: -1, jan: 'h610', solicitacao: 4 })] });
+    const { al } = alocar({ ins: nove, semAeronaves: apenas('C152', 'PP-LJV'), stu: [as0820(1000, 1), as0820(1001, 2), aluno(1002, { p1: 610, p2: -1, jan: 'h610', solicitacao: 3 }, presoAos(610)), aluno(1003, { p1: 610, p2: -1, jan: 'h610', solicitacao: 4 }, presoAos(610))] });
     assert.deepEqual(espera(al).map(e => [e[0], e[1], e[2]]), [['Aluno 1001', 'avioes-ocupados', { minuto: 500, lugar: 1 }], ['Aluno 1003', 'avioes-ocupados', { minuto: 610, lugar: 1 }]]);
     // Um INVA só
     const um = alocar({ ins: [instrutor(1, 9)], stu: [as0820(1000, 1), as0820(1001, 2)] });
@@ -1167,8 +1183,8 @@ describe('A lista de espera', () => {
   // U1 (Pedro, 2026-11-26: "Second exact time"): o pedido de dois horários exatos (jan h<m1>|h<m2>) é tentado no 1º e
   // depois no 2º, no lugar dele na fila (a ordem de registro); sem lugar em nenhum, espera pelo 1º
   it('dois horários exatos (U1): o 2º quando o 1º está cheio; sem lugar em nenhum, espera pelo 1º', () => {
-    const dois = (id, solicitacao, jan = 'h500|h610') => aluno(id, { p1: 500, p2: 610, jan, solicitacao });
-    const as1010 = (id, solicitacao) => aluno(id, { p1: 610, p2: -1, jan: 'h610', solicitacao });
+    const dois = (id, solicitacao, jan = 'h500|h610') => aluno(id, { p1: 500, p2: 610, jan, solicitacao }, presoAos(500, 610));
+    const as1010 = (id, solicitacao) => aluno(id, { p1: 610, p2: -1, jan: 'h610', solicitacao }, presoAos(610));
     // Um C152 só: o 1 voa às 08:20; o 2 (08:20 ou 10:10) vai às 10:10, antes do 3 (só às 10:10), registrado depois, que espera
     const { out, al } = alocar({ ins: nove, semAeronaves: apenas('C152', 'PP-LJV'), stu: [as0820(1000, 1), dois(1001, 2), as1010(1002, 3)] });
     assert.deepEqual(out.map(o => [o.stuId, o.a]).sort((p, q) => p[0] - q[0]), [[1000, 500], [1001, 610]]);
@@ -1202,6 +1218,10 @@ describe('A lista de espera', () => {
     // A semente 292 com os pedidos da Agenda: sem a compactação, o Aluno 20 (só às 07:30) espera pelo INVA 12, que voa às
     // 06:30; a compactação leva esse voo para as 14:30, e o Aluno 20 voa às 07:30 com o INVA 12, sem a recusa
     const estado = comAgenda(gerarCenario(292), 292);
+    // O Aluno 20 só pode começar às 07:30 e o Aluno 16, às 06:30 e depois do Ground dele (sem as limitações, o motor os põe
+    // em outro horário: o Multimotor do Aluno 16, registrado antes, iria para as 15:00 com o INVA 12)
+    Object.assign(estado.stu.find(x => x.nm === 'Aluno 20'), presoAos(450));
+    Object.assign(estado.stu.find(x => x.nm === 'Aluno 16'), { limitacoes: { horarios: [{ de: 390, ate: 400 }, { de: 480, ate: 780 }] } });
     const semCompactar = runAllocationEngine(estado, { compactar: false });
     assert.deepEqual(espera(semCompactar.al).filter(e => e[0] === 'Aluno 20').map(e => [e[1], e[2]]), [['instrutores-ocupados', { minuto: 450, lugar: 1 }]]);
     const { out, al } = runAllocationEngine(estado);
@@ -1210,6 +1230,60 @@ describe('A lista de espera', () => {
     // O INVA 12 não voa dois ao mesmo tempo
     const doDoze = out.filter(o => o.insId === 12).sort((p, q) => p.a - q.a);
     assert.ok(doDoze.every((o, i) => i === 0 || doDoze[i - 1].b <= o.a), JSON.stringify(doDoze.map(o => [o.a, o.b])));
+  });
+});
+
+// O horário do pedido é a preferência (Pedro, 30/11: "If the student has no time restrictions, they should be rescheduled
+// into other timeslots"): na 1ª passada da fila cada pedido só tenta o horário dele; na 2ª, o que ficou fora por falta de
+// lugar vai para outro horário que as limitações dele deixam, com o aviso, depois de todos terem tido o horário pedido
+describe('O pedido do horário cheio vai para outro horário', () => {
+  const nove = Array.from({ length: 9 }, (_, i) => instrutor(i + 1, 9));
+  const as = (minuto, id, solicitacao, extra = {}) => aluno(id, { p1: minuto, p2: -1, jan: `h${minuto}`, solicitacao }, extra);
+  const recusas = al => al.filter(a => a.t === 'err');
+  const outroHorario = al => al.filter(a => a.codigo === 'outro-horario').map(a => [a.s, a.m]);
+
+  it('oito locais às 08:20 sem limitações: seis voam às 08:20 e o 7º e o 8º em outro horário, sem lista de espera', () => {
+    const stu = [1, 2, 3, 4, 5, 6, 7, 8].map((solicitacao, i) => as(500, 1000 + i, solicitacao));
+    const { out, al } = alocar({ ins: nove, stu });
+    assert.deepEqual(out.filter(o => o.a === 500).map(o => o.stuId).sort(), [1000, 1001, 1002, 1003, 1004, 1005]);
+    const fora = out.filter(o => o.stuId >= 1006);
+    assert.equal(fora.length, 2);
+    assert.ok(fora.every(o => o.a !== 500), JSON.stringify(fora.map(o => o.a)));
+    assert.deepEqual(recusas(al), []);
+    assert.deepEqual(outroHorario(al).map(([s]) => s).sort(), ['Aluno 1006', 'Aluno 1007']);
+    assert.match(outroHorario(al)[0][1], /^Pedido às 08:20, escalado às \d\d:\d\d: o horário pedido não serviu \(cheio, fechado ou fora das limitações do aluno\)\.$/);
+  });
+
+  it('quem pediu um horário fica com ele: o deslocado não toma o horário pedido por quem registrou depois', () => {
+    // Um C152 só: o 1 e o 2 às 08:20, o 3 às 10:10. O 2 (registrado antes do 3) sai das 08:20, mas não para as 10:10
+    const { out, al } = alocar({ ins: nove, semAeronaves: apenas('C152', 'PP-LJV'), stu: [as(500, 1000, 1), as(500, 1001, 2), as(610, 1002, 3)] });
+    const em = new Map(out.map(o => [o.stuId, o.a]));
+    assert.equal(em.get(1000), 500);
+    assert.equal(em.get(1002), 610);
+    assert.ok(em.has(1001) && ![500, 610].includes(em.get(1001)), JSON.stringify([...em]));
+    assert.deepEqual(recusas(al), []);
+    assert.deepEqual(outroHorario(al).map(([s]) => s), ['Aluno 1001']);
+  });
+
+  it('as limitações do aluno valem: vai para outro horário dentro delas; preso ao horário cheio, espera por ele', () => {
+    const base = [as(500, 1000, 1)];
+    // Pode começar das 08:00 às 11:00: o motor acha outro horário nesse intervalo (o das 10:10)
+    const larga = alocar({ ins: nove, semAeronaves: apenas('C152', 'PP-LJV'), stu: [...base, as(500, 1001, 2, { limitacoes: { horarios: [{ de: 480, ate: 660 }] } })] });
+    const dele = larga.out.find(o => o.stuId === 1001);
+    assert.ok(dele && dele.a === 610, JSON.stringify(dele));
+    // Só às 08:20: espera, 1º na lista de espera das 08:20
+    const presa = alocar({ ins: nove, semAeronaves: apenas('C152', 'PP-LJV'), stu: [...base, as(500, 1001, 2, { limitacoes: { horarios: [{ de: 500, ate: 510 }] } })] });
+    assert.deepEqual(recusas(presa.al).map(a => [a.s, a.codigo, a.espera]), [['Aluno 1001', 'avioes-ocupados', { minuto: 500, lugar: 1 }]]);
+    assert.deepEqual(outroHorario(presa.al), []);
+  });
+
+  it('o pedido no horário dele não tem aviso, nem o voo fixo em outro horário; o motor de antes do F1h não muda', () => {
+    const { al } = alocar({ ins: nove, stu: [as(500, 1000, 1)] });
+    assert.deepEqual(outroHorario(al), []);
+    const fixo = alocar({ ins: nove, stu: [as(500, 1000, 1)], fixos: { '1000_0': { a: 610, b: 670, r: 'PP-LJV', insId: 1 } } });
+    assert.deepEqual(outroHorario(fixo.al), []);
+    const antes = runAllocationEngine(cenario({ ins: [instrutor(1, 9)], stu: [as(500, 1000, 1), as(500, 1001, 2)] }), { compactar: false, antesDoF1h: true });
+    assert.equal(antes.out.length, 1);
   });
 });
 
@@ -1473,10 +1547,12 @@ describe('As limitações do aluno: duras para o motor', () => {
     assert.deepEqual(fim.out.map(o => hm(o.a)), ['12:40'], 'o fim do horário não entra: [de, ate)');
   });
 
-  it('o horário do pedido fora dos horários do aluno: recusado, o texto com os dois; nenhum horário na data, também', () => {
-    const { al } = alocar({ stu: [aluno(1000, { jan: 'h500' }, tarde)] });
-    assert.deepEqual(erros(al), [['disponibilidade-do-aluno', 'Rejeitado: nenhum horário aberto na disponibilidade do aluno (às 08:20; Limitações: 13:00–18:00) comporta 1 h.']]);
-    assert.equal(al[0].espera, undefined, 'não espera: a recusa não é por falta de lugar');
+  it('o horário do pedido fora dos horários do aluno: o voo vai para um horário dentro deles, com o aviso; nenhum horário na data: recusado', () => {
+    // O horário do pedido é a preferência (Pedro, 30/11); as limitações, duras
+    const { out, al } = alocar({ stu: [aluno(1000, { jan: 'h500' }, tarde)] });
+    assert.deepEqual(out.map(o => hm(o.a)), ['13:40']);
+    assert.deepEqual(erros(al), []);
+    assert.deepEqual(al.map(a => a.codigo), ['outro-horario']);
     const nenhum = alocar({ stu: [aluno(1000, {}, { limitacoes: { horarios: [] } })] });
     assert.deepEqual(erros(nenhum.al), [['disponibilidade-do-aluno', 'Rejeitado: nenhum horário aberto na disponibilidade do aluno (Limitações: nenhum horário nesta data) comporta 1 h.']]);
     // O horário com dias que chega ao motor sem ser lido para a data não vale (a limitação é dura)
@@ -1503,16 +1579,16 @@ describe('As limitações do aluno: duras para o motor', () => {
     const voo = missaoExtra(1, { mis: 'Voo Local', eq: 'C152', nb: 1 });
     assert.deepEqual(erros(alocar({ ins: [instrutor(1, 9), instrutor(2, 9)], stu: [aluno(1000, GROUND_C152, { extra: [voo], ...todoODia })], janelasOff: [0, 1, 2, 3, 4, 5, 6] }).al),
       [['depois-do-ground', 'Rejeitado: nenhum horário aberto depois do Ground (17:50) comporta 1 h até as 17:30.']]);
-    assert.deepEqual(erros(alocar({ stu: [aluno(1000, { jan: 'h760' }, todoODia)], janelasOff: [4, 5, 6, 7] }).al),
-      [['disponibilidade-do-aluno', 'Rejeitado: nenhum horário aberto na disponibilidade do aluno (às 12:40) comporta 1 h.']]);
+    // O horário do pedido fechado: o voo vai para outro horário aberto
+    assert.deepEqual(erros(alocar({ stu: [aluno(1000, { jan: 'h760' }, todoODia)], janelasOff: [4, 5, 6, 7] }).al), []);
     // A que tira o início que valeria continua a recusa da disponibilidade (só o 12:40 aberto, e o aluno à tarde)
     assert.deepEqual(erros(alocar({ stu: [aluno(1000, {}, tarde)], janelasOff: [0, 1, 2, 3, 5, 6, 7] }).al),
       [['disponibilidade-do-aluno', 'Rejeitado: nenhum horário aberto na disponibilidade do aluno (Limitações: 13:00–18:00) comporta 1 h.']]);
   });
 
-  it('sem limitação, os textos de sempre (o horário do pedido sozinho)', () => {
-    const { al } = alocar({ stu: [aluno(1000, { jan: 'h760' })], janelasOff: [4, 5, 6, 7] });
-    assert.deepEqual(al.map(a => a.m), ['Rejeitado: nenhum horário aberto na disponibilidade do aluno (às 12:40) comporta 1 h.']);
+  it('sem limitação e sem nenhum horário aberto, a recusa é a da 2ª passada, que olhou todos os horários', () => {
+    const { al } = alocar({ stu: [aluno(1000, { jan: 'h760' })], janelasOff: [0, 1, 2, 3, 4, 5, 6, 7] });
+    assert.deepEqual(al.map(a => a.m), ['Rejeitado: nenhum horário aberto comporta 1 h até as 17:30.']);
   });
 
   it('o voo fixo que vai contra a limitação fica onde está, em conflito (o tipo e o horário); a volta do Noturno não é conferida', () => {
