@@ -3,7 +3,7 @@
 // "Atualizar a escala"), a contagem do alto (#proc-cnt) e o que a linha de um pedido diz em Pedidos (a mesma situação: "em
 // espera às 08:20 · 1º", N14). Os modelos do componente de lista e detalhe (js/views/mestre-detalhe.js), sem eventos: eles
 // ficam em js/eventos/processamento.js
-import { quadroDoProcessamento, vooDoPedidoDecolou, MOTIVO_DO_PEDIDO_QUE_DECOLOU } from '../processamento.js';
+import { quadroDoProcessamento } from '../processamento.js';
 import { ambienteDaData } from '../conciliacao.js';
 import { minutosExatos } from '../rules.js';
 import { minutoDaPreferencia } from '../horarios.js';
@@ -14,8 +14,7 @@ import { redesenharPorNome } from '../redesenho.js';
 import { dadosLidos, diaJaGravado } from '../actions.js';
 import { S, RES, DATA, isGestor, estadoDaEscala, getMissionTarget } from '../state.js';
 import { solicitacoesDaData } from '../solicitacoes-da-data.js';
-import { quemAprovou } from '../agenda.js';
-import { missaoDoPedido, dataCurta, aprovaPedidos } from './agenda.js';
+import { missaoDoPedido, dataCurta } from './agenda.js';
 
 // O quadro da escala da tela, refeito só quando a escala, os pedidos lidos, a data ou o dia mudam (a lista e o detalhe o
 // leem no mesmo desenho)
@@ -36,15 +35,13 @@ const linhaDoQuadro = chave => quadroDaTela().linhas.find(l => l.chave === Strin
 const EM_PEDIDOS = {
   'na-escala': l => `Na escala ${hm(l.voo.a)}`, 'em-espera': l => `Em espera às ${hm(l.espera.minuto)} · ${l.espera.lugar}º`,
   'nao-coube': () => 'Fora da escala (não coube)', 'para-entrar': () => 'Entra com Atualizar a escala', 'para-sair': () => 'Sai com Atualizar a escala',
-  conferir: () => 'Na escala: conferir o status', fica: () => 'Fica na escala', 'sem-aprovacao': () => 'Na escala sem aprovação',
+  conferir: () => 'Na escala: conferir o status', fica: () => 'Fica na escala',
   'fora-pelo-operador': () => 'Tirado da escala', dispensado: () => 'Tirado desta data'
 };
 export function situacaoEmPedidos(id) {
   const l = dadosLidos ? linhaDoPedidoNoQuadro(id) : null;
   return l && EM_PEDIDOS[l.situacao] ? EM_PEDIDOS[l.situacao](l) : '';
 }
-// A chave da linha do pedido (id) no quadro, ou null (a resposta de "Aprovar pedido" no Processamento põe o foco nela)
-export const chaveDoPedidoNoProcessamento = id => (dadosLidos ? (linhaDoPedidoNoQuadro(id) || {}).chave ?? null : null);
 
 // O pedido da linha de uma chave (o id), ou null: a linha sem pedido, ou fora do quadro
 export const pedidoDaChave = chave => { const l = chave === null || chave === undefined ? null : linhaDoQuadro(chave); return l && l.pedido ? l.pedido.id : null; };
@@ -68,10 +65,9 @@ export function ondeOVooFicou(chave) {
 
 // Os grupos da lista, nesta ordem, e as situações de cada um
 const GRUPOS = [
-  { id: 'atualizar', titulo: 'Para atualizar a escala', de: ['para-entrar', 'para-sair', 'conferir', 'sem-aprovacao'] },
+  { id: 'atualizar', titulo: 'Para atualizar a escala', de: ['para-entrar', 'para-sair', 'conferir'] },
   { id: 'fora', titulo: 'Fora da escala', de: ['nao-coube', 'em-espera', 'fora-pelo-operador', 'dispensado', 'sem-aluno', 'inativo', 'nao-entrou'] },
   { id: 'escala', titulo: 'Na escala', de: ['na-escala', 'fica'] },
-  { id: 'aguardando', titulo: 'Aguardando aprovação', de: ['aguardando'] },
   { id: 'cancelados', titulo: 'Cancelados', de: ['cancelado'] }
 ];
 const grupoDa = situacao => GRUPOS.find(g => g.de.includes(situacao)).id;
@@ -79,16 +75,16 @@ const grupoDa = situacao => GRUPOS.find(g => g.de.includes(situacao)).id;
 const PONTO = {
   'nao-coube': ['erro', 'não coube na escala'], 'sem-aluno': ['erro', 'fora do cadastro'], inativo: ['erro', 'aluno inativo'],
   'em-espera': ['aviso', 'em espera'], 'para-entrar': ['aviso', 'para entrar'], 'para-sair': ['aviso', 'para sair'], conferir: ['aviso', 'conferir o status'],
-  'sem-aprovacao': ['aviso', 'sem aprovação'], 'fora-pelo-operador': ['info', 'tirado da escala'], dispensado: ['info', 'tirado desta data'],
+  'fora-pelo-operador': ['info', 'tirado da escala'], dispensado: ['info', 'tirado desta data'],
   'na-escala': ['ok', 'na escala']
 };
 // As situações do filtro (o valor de cada linha) e o rótulo de cada uma
 export const SITUACOES_DO_FILTRO = [
   ['na-escala', 'Na escala'], ['em-espera', 'Em espera'], ['nao-coube', 'Não coube'], ['atualizar', 'Para atualizar'],
-  ['fora-pelo-operador', 'Tirados da escala'], ['aguardando', 'Aguardando aprovação'], ['outros', 'Outros'], ['cancelado', 'Cancelados']
+  ['fora-pelo-operador', 'Tirados da escala'], ['outros', 'Outros'], ['cancelado', 'Cancelados']
 ];
-const valorDaSituacao = situacao => (['na-escala', 'em-espera', 'nao-coube', 'aguardando', 'cancelado'].includes(situacao) ? situacao
-  : ['para-entrar', 'para-sair', 'conferir', 'sem-aprovacao'].includes(situacao) ? 'atualizar' : ['fora-pelo-operador', 'dispensado'].includes(situacao) ? 'fora-pelo-operador' : 'outros');
+const valorDaSituacao = situacao => (['na-escala', 'em-espera', 'nao-coube', 'cancelado'].includes(situacao) ? situacao
+  : ['para-entrar', 'para-sair', 'conferir'].includes(situacao) ? 'atualizar' : ['fora-pelo-operador', 'dispensado'].includes(situacao) ? 'fora-pelo-operador' : 'outros');
 
 // O registro da linha no dia (o pedido do aluno ou a missão extra), ou null
 const registroDa = l => (l.mid === null ? null : getMissionTarget(l.stuId, l.mid));
@@ -179,7 +175,7 @@ export function detalheDoProcessamento(chave) {
     leitura('horario', '1ª preferência', p.horario), leitura('horario2', '2ª preferência', p.horario2),
     leitura('horas', 'Duração', fmtH(p.horas === null || p.horas === undefined ? 1 : +p.horas)),
     leitura('registrado', 'Registrado por', p.registrado_por),
-    ...(p.aprovada_em ? [leitura('aprovado', 'Aprovado por', quemAprovou(p))] : []),
+    ...(p.editada_em ? [leitura('editado', 'Editado por', p.editada_por || 'Operador')] : []),
     ...(p.observacao ? [leitura('observacao', 'Observação', p.observacao)] : [])
   ] : [
     leitura('missao', 'Missão', missaoDaLinha(l, r)), leitura('recurso', 'Tipo de recurso', l.recurso), leitura('horas', 'Duração', duracaoDa(l, r)),
@@ -191,14 +187,10 @@ export function detalheDoProcessamento(chave) {
     ...(l.motivo && l.motivo.onde && !l.motivo.onde.restricoes && l.motivo.onde.tela !== 'esc' ? [`<a class="btn quiet" href="#/${esc(l.motivo.onde.tela)}" data-proc-ir="${esc(l.motivo.onde.tela)}">${esc(l.motivo.onde.rotulo.split(':')[0])}</a>`] : [])
   ].join(' ');
   const ids = r ? `data-id="${l.stuId}" data-mid="${l.mid}"` : '';
-  // O voo que já decolou (B1): "Tirar da escala" fica, desligado, com o motivo (as Restrições abrem só para ler)
-  const desligado = r && vooDoPedidoDecolou(S, l.stuId, l.mid) ? { desligado: MOTIVO_DO_PEDIDO_QUE_DECOLOU } : {};
   const rodape = [
     ...(r ? [{ id: 'restricoes', texto: 'Restrições', rotulo: `Restrições do voo de ${l.nome}`, atributos: `data-act="restricoes" ${ids}` }] : []),
     ...(l.situacao === 'fora-pelo-operador' ? [{ id: 'por-de-volta', texto: 'Pôr de volta na escala', rotulo: `Pôr de volta na escala: ${l.nome}`, atributos: `data-act="por-de-volta" ${ids}`, soEdicao: true }] : []),
     ...(l.situacao === 'dispensado' ? [{ id: 'trazer', texto: 'Trazer de volta', rotulo: `Trazer de volta o pedido de ${l.nome}`, atributos: `data-act="trazer-pedido" data-pedido="${p.id}"`, soEdicao: true }] : []),
-    ...(['sem-aprovacao', 'aguardando'].includes(l.situacao) && p && aprovaPedidos() ? [{ id: 'aprovar', texto: 'Aprovar pedido', rotulo: `Aprovar o pedido de ${l.nome}`, atributos: `data-act="aprovar-pedido" data-id="${p.id}"`, soEdicao: true }] : []),
-    ...(l.situacao === 'sem-aprovacao' ? [{ id: 'tirar', texto: 'Tirar da escala', rotulo: `Tirar da escala: ${l.nome}`, atributos: `data-act="rm-fly" ${ids}`, soEdicao: true, ...desligado }] : [])
   ];
   return {
     id: l.chave,
@@ -212,16 +204,16 @@ export function detalheDoProcessamento(chave) {
   };
 }
 
-// A contagem do alto (#proc-cnt): na escala, fora (não coube, em espera, tirados), aguardando aprovação
+// A contagem do alto (#proc-cnt): na escala, fora (não coube, em espera, tirados)
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 function textoDaContagem({ contagens: c }) {
   const fora = c.naoCouberam + c.emEspera + c.foraPeloOperador + c.dispensados;
-  return [`${c.naEscala} na escala`, `${fora} fora`, ...(c.emEspera ? [`${c.emEspera} em espera`] : []), `${c.aguardando} aguardando aprovação`].join(' · ');
+  return [`${c.naEscala} na escala`, `${fora} fora`, ...(c.emEspera ? [`${c.emEspera} em espera`] : [])].join(' · ');
 }
 
 // O aviso do alto, nesta ordem: a leitura dos pedidos que falhou; a escala que mudou em outro computador ("Atualizar": nada
-// mais é dito até lá); o que "Atualizar a escala" faria (os aprovados fora da escala, os cancelados e os sem aprovação que
-// saem, as missões do curso que o programa passou), com o botão para quem opera a escala; os voos para conferir. Quem só
+// mais é dito até lá); o que "Atualizar a escala" faria (os pedidos fora da escala, os editados, os cancelados que saem,
+// as missões do curso que o programa passou), com o botão para quem opera a escala; os voos para conferir. Quem só
 // consulta lê o mesmo, sem o botão
 function avisoDoProcessamento() {
   const { lista, leitura: lido, diaMudou } = solicitacoesDaData();
@@ -232,9 +224,10 @@ function avisoDoProcessamento() {
   const { plano, linhas } = quadroDaTela();
   if (!plano) return '';
   const partes = [];
-  const entram = plano.entram.length + plano.voltam.length, saem = plano.saem.length, missoes = plano.missoes.length;
-  if (entram) partes.push(plural(entram, 'pedido aprovado fora da escala', 'pedidos aprovados fora da escala'));
-  if (saem) partes.push(plural(saem, 'cancelado ou sem aprovação ainda na escala', 'cancelados ou sem aprovação ainda na escala'));
+  const entram = plano.entram.length + plano.voltam.length, editados = plano.editados.length, saem = plano.saem.length, missoes = plano.missoes.length;
+  if (entram) partes.push(plural(entram, 'pedido fora da escala', 'pedidos fora da escala'));
+  if (editados) partes.push(plural(editados, 'pedido editado', 'pedidos editados'));
+  if (saem) partes.push(plural(saem, 'cancelado ainda na escala', 'cancelados ainda na escala'));
   if (missoes) partes.push(plural(missoes, 'missão do curso para trocar', 'missões do curso para trocar'));
   const html = [];
   if (partes.length) {

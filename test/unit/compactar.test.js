@@ -11,7 +11,8 @@ import { CRITERIOS_PADRAO, normalizarCriterios } from '../../js/criterios.js';
 import { AIRCRAFT_EQ_TYPES } from '../../js/config.js';
 import { categoriaDoRodizio } from '../../js/rodizio.js';
 import { LIMITES_DA_LEI, dentroDosLimites } from '../../js/limites.js';
-import { disponibilidadeDoAluno } from '../../js/rules.js';
+import { minutosExatos } from '../../js/rules.js';
+import { inicioPermitido } from '../../js/limitacoes.js';
 import { minutoDaPreferencia, HORARIO_DO_NOTURNO } from '../../js/horarios.js';
 import { metricasDaEscala } from '../../js/metricas.js';
 import { hm } from '../../js/format.js';
@@ -186,8 +187,11 @@ describe('Compactação: em dias gerados', async () => {
       const pedido = pedidoDe(estado, o);
       assert.notEqual(criterios.horarios, 'fixos', `${o.fKey} mudou de horário`);
       if (criterios.horarios === 'preferencias') assert.ok([minutoDaPreferencia(pedido.p1), minutoDaPreferencia(pedido.p2)].includes(o.a), `${o.fKey} às ${o.a}, fora das preferências`);
-      const permitidas = disponibilidadeDoAluno(pedido.jan);
-      assert.ok(!permitidas || permitidas(o.a), `${o.fKey} às ${o.a}, fora da disponibilidade ${pedido.jan}`);
+      // O horário exato do pedido é a preferência (Pedro, 30/11): o voo que estava nele fica nele (ou no outro dos dois); o que
+      // o motor pôs em outro horário muda como o voo sem horário exato. As limitações do aluno valem sempre
+      const exatos = minutosExatos(pedido.jan);
+      if (exatos.includes(anterior.a)) assert.ok(exatos.includes(o.a), `${o.fKey} às ${o.a}, saiu do horário do pedido ${pedido.jan}`);
+      assert.ok(inicioPermitido(estado.stu.find(x => x.id === o.stuId).limitacoes, o.a), `${o.fKey} às ${o.a}, fora das limitações do aluno`);
       assert.ok(!o.isGround && o.mis !== 'Noturno', `${o.fKey} (${o.mis}) mudou de horário`);
     }
   }));
@@ -203,8 +207,10 @@ describe('Compactação: em dias gerados', async () => {
   }));
 
   it('cada instrutor continua dentro dos limites da lei (também num dia em que fechar um buraco passaria da jornada)', () => {
+    // O voo cancelado não ocupa o instrutor (a divisão das horas o deixa de fora). Com o horário do pedido como preferência
+    // (Pedro, 30/11), o Noturno cancelado pedido às 13:40 entra às 17:30 (seed 4013), e o Ground da manhã vai para o INVA dele
     const dentroDaLei = out => {
-      for (const [id, deles] of Map.groupBy(unicos(out), o => o.insId)) {
+      for (const [id, deles] of Map.groupBy(unicos(out.filter(o => o.status !== 'Cancelado')), o => o.insId)) {
         const [novo, ...resto] = deles.map(o => ({ a: o.a, b: o.b, voo: AIRCRAFT_EQ_TYPES.includes(o.eqType) }));
         assert.ok(dentroDosLimites({ compromissos: resto, novo, historico: null, limites: LIMITES_DA_LEI }).ok, `instrutor ${id}`);
       }

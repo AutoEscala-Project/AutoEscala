@@ -1,10 +1,10 @@
-// Pedidos: a agenda de papel da secretaria, digitalizada. A lista dos pedidos da data aberta por estado (aguardando
-// aprovação, aprovados, cancelados; o componente de lista e detalhe: o modelo de cada linha e o detalhe só de leitura de
-// cada pedido) e o registro de pedidos, cada um para a data dele ("Data do pedido"), com o prazo das 13:00 do dia anterior.
+// Pedidos: a agenda de papel da secretaria, digitalizada. A lista dos pedidos da data aberta (os pedidos e os cancelados:
+// não há mais aprovação, Pedro, 30/11; o componente de lista e detalhe: o modelo de cada linha e o detalhe só de leitura de
+// cada pedido), o registro de pedidos e a edição de um pedido (o mesmo formulário, "Editar pedido"), cada um para a data dele ("Data do pedido"), com o prazo das 13:00 do dia anterior.
 // O formulário vai do aluno à missão (as do curso dele), da missão ao recurso, e dos dois às duas preferências, cada uma um
 // horário exato (docs/PLAN.md, as regras da Agenda; a 2ª, opcional, U1). O que o motor recusaria pelas limitações do aluno
 // (L: os tipos em que ele não voa, os horários fora dos dele na data do pedido) vem na lista, desligado, com o porquê. Os avisos da lista: a leitura que falhou, a escala
-// que mudou em outro computador, os aprovados fora da demanda (com "Importar") e os que ainda voam sem aprovação. O aviso
+// que mudou em outro computador. O aviso
 // das novidades que a vigia traz (D3): o que mudou em outro computador, e o 1º da lista de espera da vaga de um cancelado.
 import { MIS, GROUND_EQ_TYPE } from '../config.js';
 import { duracaoFixaDaMissao } from '../rules.js';
@@ -16,11 +16,11 @@ import { ApiClient } from '../storage.js';
 import { dadosLidos } from '../actions.js';
 import { $, trocarConteudo, showToast } from '../dom.js';
 import { redesenharPorNome } from '../redesenho.js';
-import { esc, opts, hm, fmtH, somarDias, chaveDeBusca } from '../format.js';
+import { esc, opts, hm, fmtH, somarDias } from '../format.js';
 import { registraNaAgenda, operaEscala } from '../perfis.js';
 import {
   recursosDaMissao, recursoValido, missoesDoAluno, FUSO_DO_AEROCLUBE, prazoDaAgendaPermite, prazoDaData, datasParaRegistrar, hojeEmSaoPaulo, situacaoDaSolicitacao,
-  opcoesDaSegundaPreferencia, pedidoVoaNoDia, textoDasNovidades, solicitacaoAprovada, agoraEmSaoPaulo, textoDaAprovacao, aguardandoNasOutrasDatas, contagemDaLista
+  opcoesDaSegundaPreferencia, pedidoVoaNoDia, textoDasNovidades, solicitacaoAtiva, agoraEmSaoPaulo
 } from '../agenda.js';
 import { porQueOVooFica, POR_QUE_FICA, PEDEM_CONFERIR, missaoDaEntrada, pedidoComVooQueDecolou, MOTIVO_DO_PEDIDO_QUE_DECOLOU } from '../processamento.js';
 import { programaParaInferir } from './etapas.js';
@@ -43,9 +43,9 @@ export function abrirAgenda() {
 // administradores e a secretaria. A exceção da coordenação é de quem opera a escala (o servidor confere de novo)
 export const podeEditarAgenda = () => (ApiClient.perfil ? registraNaAgenda(ApiClient.perfil) : !isGestor());
 const podeUsarExcecao = () => (ApiClient.perfil ? operaEscala(ApiClient.perfil) : !isGestor());
-// Quem aprova pedidos ("Aprovar", "Aprovar todos", "Retirar aprovação" e "Registrar e aprovar"): quem opera a escala. O da
-// secretaria aguarda (o servidor confere de novo)
-export const aprovaPedidos = podeUsarExcecao;
+// Quem opera a escala (a ação de Pedidos muda a escala da data aberta na hora: depoisDeMudarPedidos); a secretaria
+// registra, edita e cancela, e "Atualizar a escala" leva o que ela fez
+export const operaAEscalaNaAgenda = podeUsarExcecao;
 
 const ddmm = iso => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const dataPorExtenso = iso => {
@@ -94,25 +94,25 @@ function mudouADataDoPedido() {
   apagarErroDaAgenda();
 }
 // A confirmação armada (o aluno que já tem voo marcado, o 7º voo local no horário: js/eventos/agenda.js) fica em
-// data-confirmado, com o botão que ela arma no fim ("…|registrar", "…|sem-aprovar" ou "…|excecao"): o botão em uso diz
-// "Registrar mesmo assim". Com o 7º voo local entre as causas (data-espera), aparece também "Registrar na lista de
-// espera". Desarmada, cada botão volta ao nome dele
+// data-confirmado, com o botão que ela arma no fim ("…|registrar" ou "…|excecao"): o botão em uso diz "Registrar mesmo
+// assim" ("Salvar mesmo assim", na edição). Com o 7º voo local entre as causas (data-espera), aparece também "Sem
+// confirmar o 7º". Desarmada, cada botão volta ao nome dele
 export const botaoArmado = () => ($('#form-agenda').dataset.confirmado || '').split('|').at(-1);
 export function desarmarConfirmacaoDaAgenda() {
   delete $('#form-agenda').dataset.confirmado;
   delete $('#form-agenda').dataset.espera;
   nomearRegistrar();
 }
-// O botão principal: "Registrar e aprovar" para quem aprova, "Registrar pedido" para a secretaria
-const NOMES_DOS_BOTOES = { registrar: () => (aprovaPedidos() ? 'Registrar e aprovar' : 'Registrar pedido'), 'sem-aprovar': () => 'Registrar sem aprovar', excecao: () => 'Exceção da Coordenação' };
-const BOTOES = { registrar: '#form-agenda [type="submit"]', 'sem-aprovar': '#ag-registrar', excecao: '#ag-excecao' };
+// O botão principal: "Registrar pedido"; na edição, "Salvar alterações"
+const NOMES_DOS_BOTOES = { registrar: () => (editando ? 'Salvar alterações' : 'Registrar pedido'), excecao: () => 'Exceção da Coordenação' };
+const BOTOES = { registrar: '#form-agenda [type="submit"]', excecao: '#ag-excecao' };
 // Enquanto um pedido é registrado (a leitura dos pedidos da data dele, a gravação), o botão clicado diz "Registrando…"
 export function nomearRegistrar() {
   const form = $('#form-agenda');
   if (form.hasAttribute('aria-busy')) return;
   const armado = botaoArmado();
   for (const [botao, seletor] of Object.entries(BOTOES)) {
-    const texto = armado === botao ? 'Registrar mesmo assim' : NOMES_DOS_BOTOES[botao]();
+    const texto = armado === botao ? (editando ? 'Salvar mesmo assim' : 'Registrar mesmo assim') : NOMES_DOS_BOTOES[botao]();
     if ($(seletor).textContent !== texto) $(seletor).textContent = texto;
   }
   $('#ag-esperar').hidden = !form.dataset.confirmado || !form.dataset.espera;
@@ -172,14 +172,13 @@ export async function lerPedidosDaAgenda(data, deste = []) {
 
 // O aviso das novidades da data aberta (a vigia, js/solicitacoes-da-data.js), para todos que veem os pedidos: o que mudou
 // em outro computador e, para cada pedido cancelado cujo voo ainda está na escala (ele vai deixar a vaga), o 1º da lista de
-// espera do horário dele, como a escala diz (F1h), sem os que esperam com o pedido já cancelado ou sem aprovação na lista
-// lida agora (a escala ainda não foi refeita). Nada é posto na escala: quem dá a vaga é a escala refeita (N14). O aviso
+// espera do horário dele, como a escala diz (F1h), sem os que esperam com o pedido já cancelado na lista lida agora (a escala ainda não foi refeita). Nada é posto na escala: quem dá a vaga é a escala refeita (N14). O aviso
 // vem sem ninguém pedir: fica o tempo de ler (60 ms por letra, de 2,8 s a 20 s)
 const duracaoDasNovidades = texto => Math.min(20000, Math.max(2800, texto.length * 60));
 export function avisarDasNovidades(novidades, data) {
   const daEscala = data === DATA && dadosLidos;
   const lista = solicitacoesDaData().lista || [];
-  const naoEspera = id => { const s = lista.find(x => x.id === id); return Boolean(s) && !solicitacaoAprovada(s); };
+  const naoEspera = id => { const s = lista.find(x => x.id === id); return Boolean(s) && !solicitacaoAtiva(s); };
   const vagas = daEscala ? novidades.canceladas.flatMap(s => {
     const primeiro = primeiroDaListaDeEspera(s, estadoDaEscala(), RES, { naoEspera });
     return primeiro ? [{ aluno: s.aluno_nome, minuto: primeiro.minuto, primeiro: primeiro.aluno }] : [];
@@ -232,7 +231,7 @@ function textoDoPrazo() {
 
 // ——— A lista e o detalhe (o componente: js/views/mestre-detalhe.js, criado em js/eventos/agenda.js) ———
 
-// A data aberta já passou: nenhum pedido dela é aprovado, retirado nem pede atenção
+// A data aberta já passou: nenhum pedido dela muda nem pede atenção
 const dataPassada = () => DATA < hojeEmSaoPaulo();
 // "às 11:00" (hoje, em São Paulo); "em 09/11 11:00" (outro dia)
 const aHora = instante => {
@@ -241,19 +240,15 @@ const aHora = instante => {
 };
 // O aluno do pedido no cadastro: null (fora do cadastro), ou inativo de hoje em diante
 const alunoDoPedido = p => stuBy(p.aluno) || null;
-const alunoAtivo = p => { const s = alunoDoPedido(p); return Boolean(s) && !inativoNaDataAberta(s); };
-// O pedido que quem aprova pode aprovar agora: aguardando, numa data de hoje em diante, de um aluno ativo no cadastro
-const aprovavel = p => situacaoDaSolicitacao(p) === 'aguardando' && aprovaPedidos() && !dataPassada() && alunoAtivo(p);
 
 // Onde o pedido está na escala da data aberta (G2: a situação dele no Processamento, N14): só de hoje em diante, com os
 // dados lidos. "Na escala 10:10", "Em espera às 08:20 · 1º", "Fora da escala (não coube)", "Entra com Atualizar a escala",
-// "Tirado da escala"…; o pedido sem registro que aguarda ou foi cancelado: nada
+// "Tirado da escala"…; o pedido cancelado sem registro: nada
 const naEscala = p => (dataPassada() || !dadosLidos ? '' : situacaoEmPedidos(p.id));
 const voaNoDia = id => pedidoVoaNoDia(S, id);
-// O pedido da data aberta cujo voo já decolou (B1): não é cancelado, não tem a aprovação retirada e não muda
+// O pedido da data aberta cujo voo já decolou (B1): não é cancelado nem editado
 export const pedidoJaDecolou = p => Boolean(p) && dadosLidos && p.data === DATA && pedidoComVooQueDecolou(S, p.id);
-// O que a conciliação (as ações de Pedidos, "Atualizar a escala") faria agora com o voo do pedido cancelado ou sem a
-// aprovação que ainda voa (js/processamento.js, porQueOVooFica, com a data aberta e o agora de São Paulo): null, ele sai; senão, por que fica
+// O que a conciliação (as ações de Pedidos, "Atualizar a escala") faria agora com o voo do pedido cancelado que ainda voa (js/processamento.js, porQueOVooFica, com a data aberta e o agora de São Paulo): null, ele sai; senão, por que fica
 export function porQueOVooDoPedidoFica(p) {
   const { data: hoje, minuto: agora } = agoraEmSaoPaulo();
   return porQueOVooFica(S, p.id, { data: DATA, hoje, agora });
@@ -264,18 +259,14 @@ export const comoOVooFica = porque => (PEDEM_CONFERIR.includes(porque) ? `fica a
 // O estado do pedido, com quem e quando (a lista: a hora; o detalhe: o dia e a hora)
 function textoDaSituacao(p, comDia = false) {
   const em = instante => (comDia ? `em ${quando(instante)}` : aHora(instante));
-  const situacao = situacaoDaSolicitacao(p);
-  if (situacao === 'cancelada') return `Cancelado por ${p.cancelada_por} em ${quando(p.cancelada_em)}`;
-  if (situacao === 'aprovada') return textoDaAprovacao(p, em);
-  if (dataPassada()) return 'Sem aprovação';
-  return comDia ? 'Aguardando aprovação' : p.aprovacao_retirada_em
-    ? `Aprovação retirada por ${p.aprovacao_retirada_por || 'Operador'} ${aHora(p.aprovacao_retirada_em)}` : `Registrado por ${p.registrado_por} ${aHora(p.registrado_em)}`;
+  if (situacaoDaSolicitacao(p) === 'cancelada') return `Cancelado por ${p.cancelada_por} em ${quando(p.cancelada_em)}`;
+  if (p.editada_em) return `Editado por ${p.editada_por || 'Operador'} ${em(p.editada_em)}`;
+  return `Registrado por ${p.registrado_por} ${em(p.registrado_em)}`;
 }
 
 const duracaoDoPedido = p => fmtH(p.horas === null || p.horas === undefined ? 1 : +p.horas);
 const GRUPOS = [
-  { id: 'aguardando', titulo: 'Aguardando aprovação', de: 'aguardando' },
-  { id: 'aprovados', titulo: 'Aprovados', de: 'aprovada' },
+  { id: 'pedidos', titulo: 'Pedidos', de: 'registrada' },
   { id: 'cancelados', titulo: 'Cancelados', de: 'cancelada' }
 ];
 // O pedido que acabou de ser registrado (a linha fica marcada e à vista)
@@ -283,22 +274,21 @@ let recente = null;
 export function marcarRecente(id) { recente = id; }
 
 // A linha de um pedido: o aluno; a missão (o código da missão do curso), o recurso, a duração e a 2ª preferência; a 1ª, à
-// direita; quem registrou, aprovou ou cancelou, e onde ele está na escala (a situação do Processamento). O que aguarda tem o ponto e, para quem aprova,
-// "Aprovar"; o cancelado fica esmaecido
+// direita; quem registrou, editou ou cancelou, e onde ele está na escala (a situação do Processamento). O cancelado fica
+// esmaecido; o que está sendo editado no formulário tem o ponto
 function itemDoPedido(p) {
   const situacao = situacaoDaSolicitacao(p), aluno = alunoDoPedido(p);
   const extras = [p.excecao ? 'Exceção da Coordenação' : '', naEscala(p), !aluno ? 'Aluno fora do cadastro' : inativoNaDataAberta(aluno) ? 'Aluno inativo' : ''];
-  const espera = situacao === 'aguardando' && !dataPassada();
+  const emEdicao = editando === p.id;
   return {
     id: p.id,
     titulo: p.aluno_nome,
     linha2: [missaoDoPedido(p), duracaoDoPedido(p), p.horario2 ? `2ª ${p.horario2}` : ''].filter(Boolean).join(' · '),
     meta: p.horario || '—',
     linha3: [textoDaSituacao(p), ...extras].filter(Boolean).join(' · '),
-    ponto: espera ? 'aviso' : '', pontoRotulo: espera ? 'aguardando aprovação' : '',
+    ponto: emEdicao ? 'aviso' : '', pontoRotulo: emEdicao ? 'em edição' : '',
     apagado: situacao === 'cancelada',
     grupo: GRUPOS.find(g => g.de === situacao).id,
-    ...(aprovavel(p) ? { acao: { texto: 'Aprovar', rotulo: `Aprovar o pedido de ${p.aluno_nome} (${descreverPedido(p)})`, atributos: `data-act="aprovar-pedido" data-id="${p.id}"` } } : {}),
     atributos: `data-pedido="${p.id}"${recente === p.id ? ' data-recente' : ''}`,
     busca: [p.aluno_nome, p.missao, codigoDaMissaoDoCurso(p)].filter(Boolean)
   };
@@ -322,8 +312,7 @@ export function modeloDosPedidos() {
 }
 
 // O detalhe de um pedido (null: não está na lista da data aberta), só de leitura: o pedido (a missão e a missão do curso, o
-// recurso, as preferências, a duração e a observação), a situação (quem registrou, aprovou, retirou a aprovação ou
-// cancelou, e quando) e, nesta data, onde ele está na escala e os outros pedidos do aluno. As ações, embaixo
+// recurso, as preferências, a duração e a observação), a situação (quem registrou, editou ou cancelou, e quando) e, nesta data, onde ele está na escala e os outros pedidos do aluno. As ações, embaixo
 export function detalheDoPedido(id) {
   const p = pedidoDaLista(id);
   if (!p) return null;
@@ -344,8 +333,8 @@ export function detalheDoPedido(id) {
     leitura('situacao', 'Situação', textoDaSituacao(p, true)),
     leitura('registrado', 'Registrado por', `${p.registrado_por} em ${quando(p.registrado_em)}${conta}`),
     ...(p.excecao ? [leitura('excecao', 'Fora do prazo', 'Exceção da Coordenação')] : []),
-    ...(p.limite_confirmado_por ? [leitura('limite', '7º voo local', `confirmado por ${p.limite_confirmado_por} em ${quando(p.limite_confirmado_em)}`)] : []),
-    ...(p.aprovacao_retirada_em ? [leitura('retirada', 'Aprovação retirada', `por ${p.aprovacao_retirada_por || 'Operador'} em ${quando(p.aprovacao_retirada_em)}`)] : [])
+    ...(p.editada_em ? [leitura('editado', 'Editado por', `${p.editada_por || 'Operador'} em ${quando(p.editada_em)}`)] : []),
+    ...(p.limite_confirmado_por ? [leitura('limite', '7º voo local', `confirmado por ${p.limite_confirmado_por} em ${quando(p.limite_confirmado_em)}`)] : [])
   ];
   const outros = (solicitacoesDaData().lista || []).filter(o => o.id !== p.id && o.aluno === p.aluno && !o.cancelada_em);
   const escala = naEscala(p);
@@ -354,14 +343,12 @@ export function detalheDoPedido(id) {
     leitura('outros', 'Outros pedidos', outros.map(descreverPedido).join('; ') || 'nenhum')
   ];
   const id_ = `data-id="${p.id}"`;
-  // O voo do pedido já decolou (B1): "Retirar aprovação" e "Cancelar pedido" ficam, desligados, com o motivo
+  // O voo do pedido já decolou (B1): "Editar pedido" e "Cancelar pedido" ficam, desligados, com o motivo
   const desligado = pedidoJaDecolou(p) ? { desligado: MOTIVO_DO_PEDIDO_QUE_DECOLOU } : {};
+  const muda = situacao !== 'cancelada' && podeEditarAgenda() && !dataPassada();
   const rodape = [
-    ...(aprovavel(p) ? [{ id: 'aprovar', texto: 'Aprovar pedido', rotulo: `Aprovar o pedido de ${p.aluno_nome}`, atributos: `data-act="aprovar-pedido" ${id_}`, soEdicao: true }] : []),
-    ...(situacao === 'aprovada' && aprovaPedidos() && !dataPassada()
-      ? [{ id: 'retirar', texto: 'Retirar aprovação', rotulo: `Retirar a aprovação do pedido de ${p.aluno_nome}`, atributos: `data-act="retirar-aprovacao" ${id_}`, soEdicao: true, ...desligado }] : []),
-    ...(situacao !== 'cancelada' && podeEditarAgenda() && !(situacao === 'aprovada' && dataPassada())
-      ? [{ id: 'cancelar', texto: 'Cancelar pedido', rotulo: `Cancelar o pedido de ${p.aluno_nome}`, atributos: `data-act="cancelar-pedido" ${id_} data-agenda-acao`, ...desligado }] : []),
+    ...(muda ? [{ id: 'editar', texto: 'Editar pedido', rotulo: `Editar o pedido de ${p.aluno_nome}`, atributos: `${id_} data-agenda-acao`, ...desligado }] : []),
+    ...(muda ? [{ id: 'cancelar', texto: 'Cancelar pedido', rotulo: `Cancelar o pedido de ${p.aluno_nome}`, atributos: `data-act="cancelar-pedido" ${id_} data-agenda-acao`, ...desligado }] : []),
     ...(podeEditarAgenda() ? [{ id: 'repetir', texto: 'Registrar de novo…', rotulo: `Registrar de novo o pedido de ${p.aluno_nome}`, atributos: `${id_} data-agenda-acao` }] : [])
   ];
   // O voo do pedido já na escala de hoje, ou na escala aprovada: cancelar o pedido não é o caminho para o aluno que desistiu
@@ -369,7 +356,7 @@ export function detalheDoPedido(id) {
   return {
     id: p.id,
     titulo: p.aluno_nome,
-    subtitulo: `${descreverPedido(p)} · ${{ aguardando: dataPassada() ? 'Sem aprovação' : 'Aguardando aprovação', aprovada: 'Aprovado', cancelada: 'Cancelado' }[situacao]}`,
+    subtitulo: `${descreverPedido(p)}${situacao === 'cancelada' ? ' · Cancelado' : ''}`,
     aviso: comVoo ? 'Este pedido tem voo na escala. Se o aluno desistiu ou o voo não vai sair, marque o voo como Cancelado na Escala: ele fica na escala, com o motivo. Cancelar o pedido é para um pedido registrado por engano.' : '',
     secoes: [
       { id: 'pedido', titulo: 'Pedido', icone: 'i-calendario', campos: pedido },
@@ -380,58 +367,9 @@ export function detalheDoPedido(id) {
   };
 }
 
-// "Aprovar todos (N)": os que aguardam e quem aprova pode aprovar, entre os que a busca mostra
-export function aprovaveisNaBusca() {
-  const busca = chaveDeBusca(($('[data-flt="age"]') || {}).value || '');
-  const lista = (solicitacoesDaData().lista || []).filter(aprovavel);
-  return { ids: lista.filter(p => !busca || itemDoPedido(p).busca.some(t => chaveDeBusca(t).includes(busca))).map(p => p.id), filtrando: Boolean(busca) };
-}
-function desenharAprovarTodos() {
-  const botao = $('#agenda-aprovar-todos');
-  const { ids, filtrando } = aprovaveisNaBusca();
-  botao.hidden = !ids.length || !aprovaPedidos() || dataPassada();
-  const texto = filtrando ? `Aprovar os filtrados (${ids.length})` : `Aprovar todos (${ids.length})`;
-  if (botao.textContent !== texto) botao.textContent = texto;
-}
-
-// Os pedidos aguardando aprovação nas outras datas, para quem aprova (linha-fix-pedido-sem-aprovar). Depois do prazo da data
-// aberta (o dia de semana depois das 13:00, o sábado depois das 10:00), a "Data do pedido" é a próxima que aceita pedidos, e o
-// pedido registrado sem aprovar ia para uma data que nem a lista, nem o cartão, nem os avisos do trilho mostravam: o Pedro, na
-// prévia, "I am making pedidos sem aprovar and they are not shown as requiring approval". A contagem do servidor
-// (contagemDaAgenda) de hoje até a última data do campo (datasParaRegistrar: hoje e os 14 dias seguintes), lida quando Pedidos
-// abre e depois de registrar ou cancelar; a da data aberta segue os pedidos dela já lidos (aprovar e retirar a aprovação
-// mudam só ela)
-const DIAS_DA_DATA_DO_PEDIDO = 14;
-let contagemDasOutrasDatas = {};
-let leituraDasOutrasDatas = 0;
-export async function lerAguardandoNasOutrasDatas() {
-  const vez = ++leituraDasOutrasDatas;
-  if (!aprovaPedidos()) { contagemDasOutrasDatas = {}; desenharAvisos(); return; }
-  const hoje = hojeEmSaoPaulo();
-  let lida;
-  try {
-    lida = await ApiClient.contagemDaAgenda(hoje, somarDias(hoje, DIAS_DA_DATA_DO_PEDIDO));
-  } catch {
-    // Sem a leitura, o aviso fica como estava (a próxima abertura de Pedidos lê de novo)
-    return;
-  }
-  if (vez !== leituraDasOutrasDatas) return;
-  contagemDasOutrasDatas = lida || {};
-  desenharAvisos();
-}
-function avisoDasOutrasDatas() {
-  if (!aprovaPedidos() || !DATA) return '';
-  const { lista, leitura } = solicitacoesDaData();
-  if (leitura === 'lidos') contagemDasOutrasDatas[DATA] = contagemDaLista(lista);
-  const outras = aguardandoNasOutrasDatas(contagemDasOutrasDatas, { hoje: hojeEmSaoPaulo(), aberta: DATA });
-  if (!outras.length) return '';
-  const botoes = outras.map(o => `<button type="button" class="btn quiet" data-abrir-data="${o.data}">${esc(dataCurta(o.data))} (${o.aguardando})</button>`).join(', ');
-  return `<p id="agenda-aguardando-outras">Pedidos aguardando aprovação em outras datas: ${botoes}. Abra a data para aprovar.</p>`;
-}
-
 // Os avisos da lista, nesta ordem: a leitura que falhou (com a lista da leitura de antes); a escala desta data que mudou em
-// outro computador ("Atualizar"); as outras datas com pedidos aguardando aprovação. "Atualizar a escala" é do Processamento
-// (G2): o cartão dele diz quantos aprovados estão fora da escala
+// outro computador ("Atualizar"). "Atualizar a escala" é do Processamento (G2): o cartão dele diz quantos pedidos estão
+// fora da escala
 function desenharAvisos() {
   if (!agendaAberta) return;
   const { lista, leitura, lidaEm, diaMudou } = solicitacoesDaData();
@@ -442,7 +380,6 @@ function desenharAvisos() {
   if (diaMudou) {
     partes.push('<p>A escala desta data mudou em outro computador. <button type="button" class="btn quiet" id="agenda-atualizar-data">Atualizar</button></p>');
   }
-  partes.push(avisoDasOutrasDatas());
   const html = partes.join('');
   const lugar = $('#agenda-aviso');
   lugar.hidden = !html;
@@ -722,25 +659,49 @@ function desenharFormulario() {
   const hoje = hojeEmSaoPaulo();
   const { opcoes, padrao } = datasParaRegistrar(hoje, DATA, { excecao: podeUsarExcecao() });
   const antes = dataDoPedido;
-  if (abertaDoCampo !== DATA || !opcoes.some(o => o.data === dataDoPedido)) dataDoPedido = padrao;
+  // Na edição, a data é a do pedido, também quando ela não está entre as que recebem pedido novo (o campo a mostra)
+  if (editando === null && (abertaDoCampo !== DATA || !opcoes.some(o => o.data === dataDoPedido))) dataDoPedido = padrao;
   abertaDoCampo = DATA;
   if (dataDoPedido !== antes) mudouADataDoPedido();
   lerPedidosDoFormulario();
   const campo = $('#ag-data');
-  const html = opts(opcoes.map(o => [o.data, rotuloDaOpcao(o, hoje)]), dataDoPedido);
+  const daEdicao = editando !== null && !opcoes.some(o => o.data === dataDoPedido) ? [[dataDoPedido, dataCurta(dataDoPedido)]] : [];
+  const html = opts([...daEdicao, ...opcoes.map(o => [o.data, rotuloDaOpcao(o, hoje)])], dataDoPedido);
   // Iguais, as opções ficam (a lista pode estar aberta)
   if (opcoesDesenhadas !== html) { campo.innerHTML = html; opcoesDesenhadas = html; }
   campo.value = dataDoPedido;
   $('#agenda-prazo').textContent = textoDoPrazo();
-  mudarTexto($('#agenda-titulo'), `Novo pedido para ${dataCurta(dataDoPedido)}`);
-  // Até o prazo: "Registrar e aprovar" e "Registrar sem aprovar" (quem aprova) ou "Registrar pedido" (a secretaria); depois
-  // dele, só a Exceção da Coordenação, de quem opera a escala (o pedido nasce aprovado)
+  const emEdicao = editando !== null ? pedidoDaLista(editando) : null;
+  mudarTexto($('#agenda-titulo'), emEdicao ? `Editar o pedido de ${emEdicao.aluno_nome} (${dataCurta(dataDoPedido)})` : `Novo pedido para ${dataCurta(dataDoPedido)}`);
+  // Na edição, a data e o aluno são os do pedido (outra data ou outro aluno é outro pedido: "Registrar de novo…")
+  campo.disabled = editando !== null;
+  $('#ag-aluno').disabled = editando !== null;
+  $('#ag-cancelar-edicao').hidden = editando === null;
+  // Até o prazo: "Registrar pedido" ("Salvar alterações", na edição); depois dele, só a Exceção da Coordenação, de quem
+  // opera a escala
   const aberto = prazoDaAgendaPermite(dataDoPedido);
   $('#form-agenda [type="submit"]').disabled = !aberto;
-  $('#ag-registrar').hidden = !aprovaPedidos();
-  $('#ag-registrar').disabled = !aberto;
   $('#ag-excecao').hidden = aberto || !podeUsarExcecao();
   nomearRegistrar();
+}
+
+// A edição de um pedido (Pedro, 30/11: "Make pedidos editable"): o formulário do pedido novo com os campos do pedido, a
+// data e o aluno dele fixos, e "Salvar alterações" no lugar de "Registrar pedido" (js/eventos/agenda.js). O pedido continua
+// o mesmo (o id, o lugar na fila de quem pediu primeiro); a escala da data recebe o pedido editado na conciliação
+let editando = null;
+export const pedidoEmEdicao = () => editando;
+export function comecarEdicao(p) {
+  editando = p.id;
+  dataDoPedido = p.data;
+  preencherComOPedido(p, { editar: true });
+  desenharFormulario();
+}
+export function terminarEdicao() {
+  if (editando === null) return;
+  editando = null;
+  $('#ag-aluno').disabled = false;
+  $('#ag-data').disabled = false;
+  desenharFormulario();
 }
 
 // A data aberta da lista: outra data aberta, nada fica escolhido (o pedido escolhido é da data de antes)
@@ -755,7 +716,8 @@ export function mudouADataDaLista() {
 export function rAgenda() {
   if (!agendaAberta || !DATA) return;
   mudarTexto($('#agenda-data'), dataPorExtenso(DATA));
-  desenharAprovarTodos();
+  // O pedido em edição que saiu da lista (cancelado em outro computador, outra data aberta) deixa a edição
+  if (editando !== null && !solicitacaoAtiva(pedidoDaLista(editando) || { cancelada_em: true })) terminarEdicao();
   desenharAvisos();
 
   // Formulário: a data, os alunos do cadastro, as missões, as preferências e quem anotou (lembrado neste computador)
@@ -773,10 +735,11 @@ export function rAgenda() {
 // "Registrar de novo…": o formulário com os campos do pedido (o aluno, a missão do curso ou o tipo, o recurso, as
 // preferências, a duração e a observação) e com a data dele, quando ela ainda aceita pedidos; o pedido novo é outro pedido
 // (outro id, sem o que o operador pôs no de antes). O que a lista de agora não tem fica de fora, como numa escolha da pessoa;
-// as duas preferências que ela não tem saem com o aviso de cada campo, como quando a missão ou o recurso mudam
-export function preencherComOPedido(p) {
+// as duas preferências que ela não tem saem com o aviso de cada campo, como quando a missão ou o recurso mudam. editar: a
+// edição do pedido (comecarEdicao), com a data dele já escolhida
+export function preencherComOPedido(p, { editar = false } = {}) {
   const { opcoes } = datasParaRegistrar(hojeEmSaoPaulo(), DATA, { excecao: podeUsarExcecao() });
-  if (opcoes.some(o => o.data === p.data && !o.fechada) && p.data !== dataDoPedido) escolherDataDoPedido(p.data);
+  if (!editar && opcoes.some(o => o.data === p.data && !o.fechada) && p.data !== dataDoPedido) escolherDataDoPedido(p.data);
   const escolher = (id, valor) => { const campo = $(id); campo.value = valor ?? ''; delete campo.dataset.sozinho; escolherNaAgenda(); };
   escolher('#ag-aluno', String(p.aluno));
   const doCurso = p.missao_do_curso && [...$('#ag-missao').options].some(o => o.value === p.missao_do_curso);

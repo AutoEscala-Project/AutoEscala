@@ -14,8 +14,8 @@ import { faixasDoAw, disponivelPara } from '../../js/disponibilidade.js';
 describe('Migrações do formato dos dados', () => {
   // O único lugar que fixa o número: cada passo que muda o formato muda este número, o PASSOS de js/migracoes.js e o
   // README ("Formato dos dados"); os outros testes usam ESQUEMA
-  it('o formato dos dados gravados é o 31', () => {
-    assert.equal(ESQUEMA, 31);
+  it('o formato dos dados gravados é o 32', () => {
+    assert.equal(ESQUEMA, 32);
   });
 
   it('dia: renomeia os simuladores na disponibilidade e na escala, sem perder nada', () => {
@@ -515,15 +515,15 @@ describe('versão 30 (E)', () => {
   });
 
   // A junção do E com o D3 (o previa com o C): o dia do 28 passa pela conversão do C (29: aw → faixas e pausas) e depois
-  // pela 30, que não converte nada; o que o E grava no dia fica. Desde a junção do L com o previa, também pela 31 (L), que
-  // não converte nada
-  test('um dia do 28 passa pelo 29 do C (as faixas e as pausas do aw), pelo 30 e pelo 31, com o que o E grava', () => {
+  // pela 30, que não converte nada; o que o E grava no dia fica. Desde a junção do L com o previa, também pela 31 (L), e
+  // desde os pedidos editáveis pela 32 (a edicao do registro), que não convertem nada
+  test('um dia do 28 passa pelo 29 do C (as faixas e as pausas do aw), pelo 30, pelo 31 e pelo 32, com o que o E grava', () => {
     const aw = aberto();
     aw[4] = false;
     const pedidos = { 1000: { fly: true, jan: 'h500|h610', p1: 500, p2: 610, etapa: 'PP-07', etapaDoPrograma: true } };
     const dia = { ins: { 7: { on: true, aw } }, pedidos, importadas: [1000], exportacoes: {}, reabertura: null, esquema: 28 };
     const novo = migrarDia(structuredClone(dia));
-    assert.equal(novo.esquema, 31);
+    assert.equal(novo.esquema, 32);
     assert.deepEqual(novo.ins['7'], { on: true, aw, faixas: [{ de: T[0], ate: T[4] }, { de: T[5], ate: 1440 }], pausas: [{ de: T[4], ate: T[5] }] });
     assert.deepEqual(novo.ins['7'], { on: true, aw, ...faixasDoAw(aw) });
     assert.deepEqual(novo.pedidos, pedidos);
@@ -531,7 +531,7 @@ describe('versão 30 (E)', () => {
     assert.equal(disponivelPara(novo.ins['7'], T[4], T[4] + 30), false);
     // O dia do 29 (já com as faixas) só passa pelo 30 e pelo 31: as faixas ficam como estão, mesmo diferentes do aw
     const de29 = { ...dia, ins: { 7: { on: true, aw, faixas: [{ de: 500, ate: 900 }], pausas: [] } }, esquema: 29 };
-    assert.deepEqual(migrarDia(structuredClone(de29)), { ...de29, esquema: 31 });
+    assert.deepEqual(migrarDia(structuredClone(de29)), { ...de29, esquema: ESQUEMA });
     assert.equal(precisaMigrar({ esquema: 28 }), true);
   });
 });
@@ -545,10 +545,22 @@ describe('versão 31 (L)', () => {
       nid: 1001, ins: [], outro: 1,
       stu: [{ id: 1000, nm: 'Aluno 1000', kg: 80, bl: [2], voaCom: [1], limitacoes: { recursos: ['C172'], horarios: [{ de: 780, ate: 1080, dias: [1, 3] }] } }]
     };
-    assert.deepEqual(migrarCadastro(structuredClone({ ...cadastro, esquema: 30 })), { ...cadastro, esquema: 31 });
+    assert.deepEqual(migrarCadastro(structuredClone({ ...cadastro, esquema: 30 })), { ...cadastro, esquema: ESQUEMA });
     const dia = { pedidos: { 1000: { fly: true, mis: 'Voo Local', eq: 'C172', jan: 'h800' } }, outro: { qualquer: 1 } };
-    assert.deepEqual(migrarDia(structuredClone({ ...dia, esquema: 30 })), { ...dia, esquema: 31 });
+    assert.deepEqual(migrarDia(structuredClone({ ...dia, esquema: 30 })), { ...dia, esquema: ESQUEMA });
     assert.equal(precisaMigrar({ esquema: 30 }), true);
-    assert.equal(precisaMigrar({ esquema: 31 }), false);
+  });
+});
+
+// Versão 32 (os pedidos editáveis): nada é convertido. O número protege a edição que o registro do pedido já recebeu
+// (edicao, o editada_em do pedido da agenda), que a aba do formato 31 tiraria do dia ao gravar
+describe('versão 32 (os pedidos editáveis)', () => {
+  test('o cadastro e o dia passam como estão, com a edição do registro e o que o passo não conhece', () => {
+    const cadastro = { nid: 1001, ins: [], stu: [{ id: 1000, nm: 'Aluno 1000', kg: 80, bl: [] }], outro: 1 };
+    assert.deepEqual(migrarCadastro(structuredClone({ ...cadastro, esquema: 31 })), { ...cadastro, esquema: 32 });
+    const dia = { pedidos: { 1000: { fly: true, mis: 'Voo Local', eq: 'C152', jan: 'h500', solicitacao: 7, edicao: '2026-11-30T12:00:00.000Z' } }, outro: { qualquer: 1 } };
+    assert.deepEqual(migrarDia(structuredClone({ ...dia, esquema: 31 })), { ...dia, esquema: 32 });
+    assert.equal(precisaMigrar({ esquema: 31 }), true);
+    assert.equal(precisaMigrar({ esquema: 32 }), false);
   });
 });

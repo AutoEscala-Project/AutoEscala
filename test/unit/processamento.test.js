@@ -8,6 +8,8 @@ import {
   recomecarPelosPedidos, pedidoComVooQueDecolou, MOTIVO_DO_PEDIDO_QUE_DECOLOU
 } from '../../js/processamento.js';
 import { ONDE_RESOLVER } from '../../js/conflitos.js';
+import { STATUS_JA_DECOLOU } from '../../js/status.js';
+import { paraMinuto } from '../../js/horarios.js';
 import { importar as importarPedidos } from '../helpers/importar.js';
 import { fixosAoAprovar } from '../../js/fixos.js';
 import { normalizarCursos } from '../../js/cursos.js';
@@ -734,11 +736,7 @@ describe('conciliarPedidos: o plano', () => {
     fixos: {}, fStatus: {}, fObs: {}, resultados: { situacao: [], doDia: [] }
   });
 
-  it('sem a regra do pedido aprovado, recusa (a importação e o app passam a sua)', () => {
-    assert.throws(() => conciliarPedidos(estado(), []), /aprovada/);
-  });
-
-  it('cada pedido aprovado: entra, é admitido, volta, ou fica como está; nada muda no estado', () => {
+  it('cada pedido: entra, é admitido, volta, ou fica como está; nada muda no estado', () => {
     const e = estado(), copia = structuredClone(e);
     const plano = conciliarPedidos(e, [linha(1, 1000, { aprovada: true }), linha(2, 1001, { aprovada: true }), linha(3, 1002, { aprovada: true }),
       linha(4, 1003, { aprovada: true }), linha(6, 1004, { aprovada: true }), linha(5, 1004, { aprovada: true }), linha(7, 9999, { aprovada: true }),
@@ -749,11 +747,11 @@ describe('conciliarPedidos: o plano', () => {
     assert.deepEqual(plano.voltam, [{ id: 4, stuId: 1003, mid: 0 }]);
     assert.deepEqual(plano.dispensados, [5], 'guardado sem registro: tirado desta data, não volta sozinho');
     assert.deepEqual([plano.semAluno, plano.inativos], [[7], [8]]);
-    assert.deepEqual([plano.saem, plano.ficam, plano.conferir, plano.semAprovacao], [[], [], [], []]);
+    assert.deepEqual([plano.saem, plano.ficam, plano.conferir], [[], [], []]);
     assert.equal(plano.pendente, true);
   });
 
-  it('cancelado ou sem a aprovação, voando: sai, fica ou pede conferência; cancelado sem voar e guardado: o id é esquecido', () => {
+  it('cancelado, voando: sai, fica ou pede conferência; cancelado sem voar e guardado: o id é esquecido; a aprovação retirada de antes não tira', () => {
     const e = estado();
     e.fStatus = { '1001_0_1': 'Pousou' };
     e.stu[6].solicitacao = 9;
@@ -762,17 +760,18 @@ describe('conciliarPedidos: o plano', () => {
     const plano = conciliarPedidos(e, [linha(1, 1000, { cancelada_em: '2026-11-10T12:00:00Z', aprovada: true }), linha(2, 1001, { cancelada_em: '2026-11-10T12:00:00Z' }),
       linha(3, 1002, { cancelada_em: '2026-11-10T12:00:00Z' }), linha(9, 1006, { aprovacao_retirada_em: '2026-11-10T12:00:00Z' }),
       linha(10, 1007, { cancelada_em: '2026-11-10T12:00:00Z' })], amb);
-    assert.deepEqual(plano.saem, [{ id: 1, stuId: 1000, mid: 0, motivo: 'cancelado' }, { id: 9, stuId: 1006, mid: 0, motivo: 'sem-aprovacao' }]);
+    assert.deepEqual(plano.saem, [{ id: 1, stuId: 1000, mid: 0, motivo: 'cancelado' }]);
+    assert.deepEqual(plano.acertos.admitir, [9], 'a aprovação retirada antes (Pedro, 30/11: só há pedidos) não tira o voo');
     assert.deepEqual(plano.ficam, [{ id: 2, stuId: 1001, mid: 0, motivo: 'cancelado', porque: 'em-voo-ou-pousou' }]);
     assert.deepEqual(plano.conferir, [{ id: 10, stuId: 1007, mid: 0, motivo: 'cancelado', porque: 'atrasado' }]);
     assert.deepEqual(plano.acertos.esquecer, [3]);
     assert.equal(plano.pendente, true);
   });
 
-  it('esperando a aprovação: o voo que está na escala fica, listado; o registro de um pedido fora das linhas lidas não é tocado', () => {
+  // A aprovação saiu (Pedro, 30/11: "there should only be pedidos from now on"): o pedido sem ela é um pedido como outro
+  it('o pedido sem a aprovação de antes conta como pedido; o registro de um pedido fora das linhas lidas não é tocado', () => {
     const plano = conciliarPedidos(estado(), [linha(1, 1000), linha(4, 1003)], amb);
-    assert.deepEqual(plano.semAprovacao, [{ id: 1, stuId: 1000, mid: 0 }]);
-    assert.deepEqual([plano.entram, plano.voltam, plano.saem, plano.pendente], [[], [], [], false]);
+    assert.deepEqual([plano.entram, plano.voltam, plano.saem, plano.pendente], [[], [{ id: 4, stuId: 1003, mid: 0 }], [], true]);
     // O pedido 2 (o voo do 1001) não está nas linhas: faltar não é cancelar
     assert.equal(conciliarPedidos(estado(), [], amb).pendente, false);
   });
@@ -838,7 +837,7 @@ describe('aplicarConciliacao', () => {
     assert.deepEqual([r.importadas, r.stu[0].solicitacao, r.stu[0].fly], [[7], 7, true]);
   });
 
-  it('o cancelado sai com a chave limpa; o sem aprovação sai e o fixo dele dorme; cada um com a linha do Histórico', () => {
+  it('o cancelado sai com a chave limpa, com a linha do Histórico; o de aprovação retirada antes fica (só há pedidos: Pedro, 30/11)', () => {
     const e = cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, { p1: 500, p2: -1, jan: 'h500', solicitacao: 1 }), aluno(1001, { p1: 610, p2: -1, jan: 'h610', solicitacao: 2 })] });
     e.importadas = [1, 2];
     const antes = { estado: e, resultado: runAllocationEngine(e) };
@@ -847,13 +846,12 @@ describe('aplicarConciliacao', () => {
     e.fObs = { '1000_0_1': { motivo: 'x' } };
     const plano = conciliarPedidos(e, [linha(1, 1000, cancelada), linha(2, 1001, { aprovada: false, aprovacao_retirada_em: '2026-11-10T12:00:00Z' })], amb);
     const feito = aplicarConciliacao(e, plano, { antes, escalar: x => ({ estado: x, resultado: runAllocationEngine(x) }) });
-    assert.deepEqual([e.stu[0].fly, e.stu[1].fly, e.importadas], [false, false, []]);
+    assert.deepEqual([e.stu[0].fly, e.stu[1].fly, e.importadas], [false, true, [2]]);
     assert.deepEqual([Object.keys(e.fixos), Object.keys(e.fStatus), Object.keys(e.fObs)], [['1001_0_1'], [], []]);
     assert.equal(e.stu[0].solicitacao, 1, 'o registro fica, com o pedido: o número não volta a ser dado');
-    const r0 = antes.resultado.out[0].r, r1 = antes.resultado.out[1].r;
+    const r0 = antes.resultado.out[0].r;
     assert.deepEqual(feito.historico, [
-      ['exc', `Pedidos: Aluno 1000 saiu da escala, pedido cancelado (Voo Local · estava às 08:20–09:20 no ${r0} com Instrutor 01 · deixa de ser fixo)`],
-      ['exc', `Pedidos: Aluno 1001 saiu da escala, aprovação retirada (Voo Local · estava às 10:10–11:10 no ${r1} com Instrutor 01)`]
+      ['exc', `Pedidos: Aluno 1000 saiu da escala, pedido cancelado (Voo Local · estava às 08:20–09:20 no ${r0} com Instrutor 01 · deixa de ser fixo)`]
     ]);
   });
 });
@@ -867,10 +865,13 @@ describe('A lista de espera: o lugar do pedido cancelado', () => {
   const amb = { data: '2026-11-11', hoje: '2026-11-10', agora: 600, aprovada: s => !s.cancelada_em };
   const cancelar = (linhas, id) => linhas.map(s => (s.id === id ? { ...s, cancelada_em: '2026-11-10T12:00:00Z' } : s));
   const motor = x => ({ estado: x, resultado: runAllocationEngine(x) });
+  // A lista de espera é só de quem as limitações prendem ao horário cheio (Pedro, 30/11): os alunos daqui só podem começar
+  // nos horários do pedido (sem as limitações, o motor os põe em outro horário)
+  const presoAos = (...minutos) => ({ limitacoes: { horarios: minutos.map(m => ({ de: m, ate: m + 10 })) } });
   // Dois C152 e dois INVAs às 08:20, quatro pedidos de horário exato registrados nesta ordem: o 1 (Aluno 1001, que não voa
   // com o Instrutor 02) e o 2 (Aluno 1002, que não voa com o 01) voam; o 3 (Aluno 1003, que não voa com o 01) e o 4 esperam
   const montar = ({ aprovada = false, prioridades = {}, comMotor = motor } = {}) => {
-    const p = (id, sol, bl) => aluno(id, { p1: 500, p2: -1, jan: 'h500', solicitacao: sol, pr: prioridades[sol] || 3 }, { bl });
+    const p = (id, sol, bl) => aluno(id, { p1: 500, p2: -1, jan: 'h500', solicitacao: sol, pr: prioridades[sol] || 3 }, { bl, ...presoAos(500) });
     const e = cenario({ ins: [instrutor(1, 9), instrutor(2, 9)], semAeronaves: apenas('C152', 'PP-LJV', 'PR-BTB'),
       stu: [p(1001, 1, [2]), p(1002, 2, [1]), p(1003, 3, [1]), p(1004, 4, [])] });
     e.importadas = [1, 2, 3, 4];
@@ -964,7 +965,7 @@ describe('A lista de espera: o lugar do pedido cancelado', () => {
     mudar(a.e.stu[2]);
     a.e.stu[3].bl = bl4;
     if (com5) {
-      a.e.stu.push(aluno(1005, { p1: 500, p2: -1, jan: 'h500', solicitacao: 5, pr: 3 }));
+      a.e.stu.push(aluno(1005, { p1: 500, p2: -1, jan: 'h500', solicitacao: 5, pr: 3 }, presoAos(500)));
       a.e.importadas.push(5);
       a.linhas.push(linha(5, 1005));
     }
@@ -972,7 +973,8 @@ describe('A lista de espera: o lugar do pedido cancelado', () => {
     a.antes = motor(a.e);
     return a;
   };
-  const MUDAM = [['dois horários exatos (U1)', x => Object.assign(x, { jan: 'h500|h390', p2: 390 })], ['horário flexível', x => { delete x.jan; }]];
+  // O de dois horários pode começar nos dois; o flexível, sem as limitações, em qualquer um
+  const MUDAM = [['dois horários exatos (U1)', x => Object.assign(x, { jan: 'h500|h390', p2: 390 }, presoAos(500, 390))], ['horário flexível', x => { delete x.jan; delete x.limitacoes; }]];
   for (const aprovada of [false, true]) {
     for (const [caso, mudar] of MUDAM) {
       const nome = aprovada ? 'na escala aprovada' : 'na escala não aprovada';
@@ -1016,7 +1018,7 @@ describe('A lista de espera: o lugar do pedido cancelado', () => {
   // esperava em outro horário. Os pedidos: [id, solicitação, janela, p1, p2, bl], de horário exato, registrados nesta ordem
   const comPedidos = (pedidos, { aprovada = false } = {}) => {
     const e = cenario({ ins: [instrutor(1, 9), instrutor(2, 9)], semAeronaves: apenas('C152', 'PP-LJV', 'PR-BTB'),
-      stu: pedidos.map(([id, sol, jan, p1, p2, bl]) => aluno(id, { p1, p2, jan, solicitacao: sol, pr: 3 }, { bl })) });
+      stu: pedidos.map(([id, sol, jan, p1, p2, bl]) => aluno(id, { p1, p2, jan, solicitacao: sol, pr: 3 }, { bl, ...presoAos(...jan.split('|').map(h => Number(h.slice(1)))) })) });
     e.importadas = pedidos.map(p => p[1]);
     e.fixos = {};
     e.fObs = {};
@@ -1078,6 +1080,7 @@ describe('A lista de espera: o lugar do pedido cancelado', () => {
     // vai ao 4, que espera por ele (Pedro, 2026-11-28: a lista vem antes do pedido de outro horário)
     const b = montar();
     delete b.e.stu[2].jan;
+    delete b.e.stu[2].limitacoes;
     const antes = motor(b.e);
     const feitoB = aplicarConciliacao(b.e, conciliarPedidos(b.e, cancelar(b.linhas, 2), amb), { antes, escalar: motor });
     assert.doesNotMatch(feitoB.historico[0][1], /Aluno 1003 \(\d+º da lista de espera/);
@@ -1134,7 +1137,7 @@ describe('A conciliação, por propriedade (300 sequências)', () => {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  const amb = { data: '2026-11-11', hoje: '2026-11-10', agora: 600, aprovada: s => s.aprovada === true };
+  const amb = { data: '2026-11-11', hoje: '2026-11-10', agora: 600 };
   const HORARIOS = ['06:30', '08:20', '10:10', '12:40', '14:30'];
   const MISSOES = ['Voo Local', 'Navegação', 'IFR'];
   const registros = e => e.stu.flatMap(s => [s, ...(s.extra || [])].map(r => ({ s, r, mid: r.mid || 0 })));
@@ -1147,17 +1150,20 @@ describe('A conciliação, por propriedade (300 sequências)', () => {
       const um = lista => lista[Math.floor(acaso() * lista.length)];
       const e = { importadas: [], stu: [1000, 1001, 1002, 1003].map(id => aluno(id, { fly: false })), fixos: {}, fStatus: {}, fObs: {}, resultados: { situacao: [], doDia: [] } };
       const linhas = [];
-      // Os pedidos que o teste tirou da escala (o operador): o aprovado pode não voar só por isso
+      // Os pedidos que o teste tirou da escala (o operador): o pedido pode não voar só por isso
       const tirados = new Set();
-      let proximo = 1;
+      let proximo = 1, edicoes = 0;
       for (let k = 0; k < 14; k++) {
-        const acao = um(['registrar', 'registrar', 'aprovar', 'cancelar', 'retirar', 'tirar', 'aMao', 'fixar', 'status', 'porDeVolta']);
+        // A aprovação saiu (Pedro, 30/11): no lugar de aprovar e retirar, a edição (editada_em, editar_solicitacao)
+        const acao = um(['registrar', 'registrar', 'editar', 'cancelar', 'editar', 'tirar', 'aMao', 'fixar', 'status', 'porDeVolta']);
         const linha = linhas.length ? um(linhas) : null;
+        let editado = null;
         if (acao === 'registrar') {
-          linhas.push({ id: proximo++, data: '2026-11-11', aluno: um([1000, 1001, 1002, 1003]), missao: um(MISSOES), janela: 'horario', horario: um(HORARIOS), recurso: null, horas: 1, cancelada_em: null, aprovada: acaso() < 0.6 });
-        } else if (acao === 'aprovar' && linha && !linha.cancelada_em) Object.assign(linha, { aprovada: true, aprovacao_retirada_em: null });
-        else if (acao === 'cancelar' && linha) linha.cancelada_em = '2026-11-10T12:00:00Z';
-        else if (acao === 'retirar' && linha && linha.aprovada) Object.assign(linha, { aprovada: false, aprovacao_retirada_em: '2026-11-10T12:00:00Z' });
+          linhas.push({ id: proximo++, data: '2026-11-11', aluno: um([1000, 1001, 1002, 1003]), missao: um(MISSOES), janela: 'horario', horario: um(HORARIOS), recurso: null, horas: 1, cancelada_em: null, editada_em: null });
+        } else if (acao === 'editar' && linha && !linha.cancelada_em) {
+          Object.assign(linha, { horario: um(HORARIOS), missao: um(MISSOES), horas: um([1, 1.5, 2]), editada_em: `2026-11-10T13:${String(edicoes++).padStart(2, '0')}:00Z` });
+          editado = linha.id;
+        } else if (acao === 'cancelar' && linha) linha.cancelada_em = '2026-11-10T12:00:00Z';
         else if (acao === 'tirar') {
           const x = um(registros(e));
           if (x.r.solicitacao !== undefined && x.r.fly) { x.r.fly = false; tirados.add(x.r.solicitacao); }
@@ -1206,24 +1212,28 @@ describe('A conciliação, por propriedade (300 sequências)', () => {
           assert.ok(mids.length >= quantosAntes.get(s.id), ctx);
         }
         assert.equal(new Set(e.importadas).size, e.importadas.length, ctx);
-        // O aprovado tem um registro, guardado, que voa, a menos que o teste o tenha tirado da escala; o cancelado e o
-        // retirado só voam quando ficam
+        // O pedido tem um registro, guardado, que voa, a menos que o teste o tenha tirado da escala, com a edição que ele
+        // tem (a missão e o horário); o cancelado só voa quando fica
         for (const l of linhas) {
           const x = todos.find(y => y.r.solicitacao === l.id);
           const guardada = e.importadas.includes(l.id);
-          if (!l.cancelada_em && l.aprovada) {
-            assert.ok(x && guardada, `${ctx}: aprovado ${l.id} tem o registro, guardado`);
-            assert.ok(x.r.fly || tirados.has(l.id), `${ctx}: aprovado ${l.id} voa, ou foi tirado da escala`);
+          if (!l.cancelada_em) {
+            assert.ok(x && guardada, `${ctx}: pedido ${l.id} tem o registro, guardado`);
+            assert.ok(x.r.fly || tirados.has(l.id), `${ctx}: pedido ${l.id} voa, ou foi tirado da escala`);
+            if (l.editada_em && !STATUS_JA_DECOLOU.includes(e.fStatus[`${x.s.id}_${x.mid}_1`])) {
+              assert.deepEqual([x.r.edicao, x.r.mis, x.r.jan], [l.editada_em, l.missao, `h${paraMinuto(l.horario)}`], `${ctx}: pedido ${l.id} editado`);
+            }
           }
-          if ((l.cancelada_em || l.aprovacao_retirada_em) && x && x.r.fly) {
+          if (l.cancelada_em && x && x.r.fly) {
             assert.ok(['Em Voo', 'Pousou', 'Cancelado', 'Atrasado'].includes(e.fStatus[`${x.s.id}_${x.mid}_1`]), `${ctx}: ${l.id} saiu`);
           }
         }
-        // O registro com o fixo posto à mão só muda o "voa"; o sem pedido fica, ou dá lugar a um pedido no mesmo número
+        // O registro com o fixo posto à mão só muda o "voa" (ou recebe o pedido editado agora); o sem pedido fica, ou dá
+        // lugar a um pedido no mesmo número
         for (const a of antes) {
           const pino = e.fixos[a.fKey];
           const agora = todos.find(x => x.s === a.s && x.mid === a.mid);
-          if (pino && (pino.agendado || pino.escolhido)) assert.equal(campos(agora.r), a.campos, `${ctx}: fixo à mão ${a.fKey}`);
+          if (pino && (pino.agendado || pino.escolhido) && a.solicitacao !== editado) assert.equal(campos(agora.r), a.campos, `${ctx}: fixo à mão ${a.fKey}`);
           if (a.solicitacao === undefined && agora.r.solicitacao === undefined) assert.equal(campos(agora.r), a.campos, `${ctx}: sem pedido ${a.fKey}`);
         }
       }
@@ -1239,10 +1249,13 @@ describe('quadroDoProcessamento: a situação de cada pedido da data', () => {
   const aprovada = s => s.aprovada === true && !s.cancelada_em;
   const amb = { data: '2026-11-11', hoje: '2026-11-10', agora: 600, aprovada };
   // Dois C152 e dois INVAs às 08:20, quatro pedidos aprovados de horário exato, nesta ordem: o 1 e o 2 voam; o 3 e o 4
-  // esperam (o 3 não voa com o Instrutor 01). Outros: o 5 aguarda aprovação, sem voo; o 6 foi cancelado, sem voo; o 7,
-  // aprovado, ainda não entrou; o 8 (Aluno 1008) está fora do cadastro
+  // esperam (o 3 não voa com o Instrutor 01). Outros: o 5, que antes aguardaria a aprovação (ela saiu: Pedro, 30/11), e o
+  // 7 ainda não entraram; o 6 foi cancelado, sem voo; o 8 (Aluno 1008) está fora do cadastro
+  // Os pedidos das 08:20 só podem começar às 08:20 (as limitações): a lista de espera é só de quem elas prendem ao horário
+  // cheio (Pedro, 30/11); sem elas, o motor os põe em outro horário
+  const as0820 = { limitacoes: { horarios: [{ de: 500, ate: 510 }] } };
   const montar = () => {
-    const p = (id, sol, bl) => aluno(id, { p1: 500, p2: -1, jan: 'h500', solicitacao: sol }, { bl });
+    const p = (id, sol, bl) => aluno(id, { p1: 500, p2: -1, jan: 'h500', solicitacao: sol }, { bl, ...as0820 });
     const e = cenario({ ins: [instrutor(1, 9), instrutor(2, 9)], semAeronaves: apenas('C152', 'PP-LJV', 'PR-BTB'),
       stu: [p(1001, 1, [2]), p(1002, 2, [1]), p(1003, 3, [1]), p(1004, 4, []), aluno(1005, { fly: false }), aluno(1006, { fly: false }), aluno(1007, { fly: false })] });
     e.importadas = [1, 2, 3, 4];
@@ -1256,24 +1269,24 @@ describe('quadroDoProcessamento: a situação de cada pedido da data', () => {
   const quadro = (e, linhas, extra = {}) => quadroDoProcessamento(e, linhas, runAllocationEngine(e), { ...amb, estadoDoMotor: e, ...extra });
   const porChave = q => Object.fromEntries(q.linhas.map(l => [l.chave, l]));
 
-  it('na escala, em espera às 08:20 (1º e 2º), aguardando, cancelado, para entrar e fora do cadastro; as contagens', () => {
+  it('na escala, em espera às 08:20 (1º e 2º), cancelado, para entrar (também o sem a aprovação de antes) e fora do cadastro; as contagens', () => {
     const { e, linhas } = montar();
     const q = quadro(e, linhas);
     const l = porChave(q);
     assert.deepEqual(q.linhas.map(x => [x.chave, x.situacao]), [
       ['1001_0_1', 'na-escala'], ['1002_0_1', 'na-escala'], ['1003_0_1', 'em-espera'], ['1004_0_1', 'em-espera'],
-      ['p:5', 'aguardando'], ['p:6', 'cancelado'], ['p:7', 'para-entrar'], ['p:8', 'sem-aluno']
+      ['p:5', 'para-entrar'], ['p:6', 'cancelado'], ['p:7', 'para-entrar'], ['p:8', 'sem-aluno']
     ]);
     assert.match(l['1001_0_1'].texto, /^Na escala 08:20–09:20 · (PP-LJV|PR-BTB) · Instrutor 01$/);
     assert.deepEqual([l['1003_0_1'].texto, l['1004_0_1'].texto], ['Em espera às 08:20 · 1º', 'Em espera às 08:20 · 2º']);
     assert.deepEqual(l['1003_0_1'].espera, { minuto: 500, lugar: 1, fila: [{ nome: 'Aluno 1003', lugar: 1 }, { nome: 'Aluno 1004', lugar: 2 }] });
     assert.equal(l['1003_0_1'].origem, 'pedido');
     assert.deepEqual([l['p:5'].texto, l['p:6'].texto, l['p:7'].texto, l['p:8'].texto], [
-      'Aguardando aprovação', 'Cancelado por Maria', 'Aprovado: entra com Atualizar a escala', 'O aluno não está no cadastro: entra depois de cadastrado'
+      'Entra com Atualizar a escala', 'Cancelado por Maria', 'Entra com Atualizar a escala', 'O aluno não está no cadastro: entra depois de cadastrado'
     ]);
     assert.deepEqual(q.contagens, {
-      naEscala: 2, emEspera: 2, naoCouberam: 0, paraEntrar: 1, paraSair: 0, conferir: 0, semAprovacao: 0, foraPeloOperador: 0, dispensados: 0,
-      aguardando: 1, cancelados: 1, semPedido: 0, missoesParaTrocar: 0
+      naEscala: 2, emEspera: 2, naoCouberam: 0, paraEntrar: 2, paraSair: 0, conferir: 0, foraPeloOperador: 0, dispensados: 0,
+      cancelados: 1, semPedido: 0, missoesParaTrocar: 0
     });
     assert.equal(q.plano.pendente, true);
   });
@@ -1298,14 +1311,14 @@ describe('quadroDoProcessamento: a situação de cada pedido da data', () => {
     assert.deepEqual(q['1004_0_1'].motivo.onde, ONDE_RESOLVER['sem-aviao']);
     // Seis locais às 08:20 e o 7º sem a confirmação (registrado na lista de espera): em espera às 08:20 · 1º
     const seis = cenario({ ins: [1, 2, 3, 4, 5, 6, 7].map(id => instrutor(id, 9)),
-      stu: [1, 2, 3, 4, 5, 6, 7].map(n => aluno(1000 + n, { p1: 500, p2: -1, jan: 'h500', solicitacao: n })) });
+      stu: [1, 2, 3, 4, 5, 6, 7].map(n => aluno(1000 + n, { p1: 500, p2: -1, jan: 'h500', solicitacao: n }, as0820)) });
     seis.importadas = [1, 2, 3, 4, 5, 6, 7];
     Object.assign(seis, { fixos: {}, fObs: {}, resultados: { situacao: [], doDia: [] } });
     const local = porChave(quadro(seis, [1, 2, 3, 4, 5, 6, 7].map(n => linha(n, 1000 + n))))['1007_0_1'];
     assert.deepEqual([local.situacao, local.texto], ['em-espera', 'Em espera às 08:20 · 1º']);
   });
 
-  it('para sair, fica, conferir, sem aprovação, tirado pelo operador e tirado desta data antes (dispensado)', () => {
+  it('para sair, fica, conferir, tirado pelo operador e tirado desta data antes (dispensado)', () => {
     const { e, linhas } = montar();
     e.stu[4] = aluno(1005, { solicitacao: 5, p1: 610, jan: 'h610' });
     e.stu[5] = aluno(1006, { solicitacao: 6, p1: 610, jan: 'h610' });
@@ -1315,12 +1328,11 @@ describe('quadroDoProcessamento: a situação de cada pedido da data', () => {
     const outras = [linha(9, 1009, { cancelada_em: '2026-11-10T12:00:00Z', cancelada_por: 'Maria' }), linha(10, 1010), linha(11, 1011),
       linha(12, 1012, { cancelada_em: '2026-11-10T12:00:00Z', cancelada_por: 'Maria' })];
     const q = porChave(quadro(e, [...linhas, ...outras]));
-    assert.deepEqual(['1005_0_1', '1006_0_1', '1009_0_1', '1010_0_1', 'p:11', '1012_0_1'].map(k => [k, q[k].situacao, q[k].texto]), [
-      ['1005_0_1', 'sem-aprovacao', 'Na escala sem aprovação: aprove em Pedidos ou tire da escala'],
+    assert.deepEqual(['1006_0_1', '1009_0_1', '1010_0_1', 'p:11', '1012_0_1'].map(k => [k, q[k].situacao, q[k].texto]), [
       ['1006_0_1', 'para-sair', 'Pedido cancelado por Maria: sai com Atualizar a escala'],
       ['1009_0_1', 'fica', 'Pedido cancelado por Maria; o voo fica na escala: em voo ou pousado'],
       ['1010_0_1', 'fora-pelo-operador', 'Tirado da escala nesta data'],
-      ['p:11', 'dispensado', 'Aprovado, tirado desta data antes: Trazer de volta'],
+      ['p:11', 'dispensado', 'Tirado desta data antes: Trazer de volta'],
       ['1012_0_1', 'conferir', 'Pedido cancelado e o voo está Atrasado: marque Pousou ou Cancelado na Escala']
     ]);
   });
@@ -1336,23 +1348,23 @@ describe('quadroDoProcessamento: a situação de cada pedido da data', () => {
     assert.deepEqual([q['1007_2_1'].situacao, q['1007_1_1']], ['fora-pelo-operador', undefined]);
   });
 
-  // O registro sem voar de um pedido que aguarda (tirado da escala pela linha sem aprovação) ou foi cancelado continua na
-  // lista, pela linha do pedido, com a chave do voo
-  it('o registro sem voar do pedido que aguarda ou foi cancelado: a linha do pedido, aguardando ou cancelado', () => {
+  // O registro sem voar de um pedido que não foi guardado (volta com Atualizar a escala) ou foi cancelado continua na lista,
+  // pela linha do pedido, com a chave do voo
+  it('o registro sem voar do pedido não guardado ou cancelado: a linha do pedido, para entrar ou cancelado', () => {
     const { e, linhas } = montar();
     e.stu[4] = aluno(1005, { fly: false, solicitacao: 5 });
     e.stu[5] = aluno(1006, { fly: false, solicitacao: 6 });
     const q = porChave(quadro(e, linhas));
-    assert.deepEqual([q['1005_0_1'].situacao, q['1006_0_1'].situacao, q['1006_0_1'].texto, q['p:5'], q['p:6']], ['aguardando', 'cancelado', 'Cancelado por Maria', undefined, undefined]);
+    assert.deepEqual([q['1005_0_1'].situacao, q['1006_0_1'].situacao, q['1006_0_1'].texto, q['p:5'], q['p:6']], ['para-entrar', 'cancelado', 'Cancelado por Maria', undefined, undefined]);
   });
 
-  it('pedidos não lidos: só os voos do dia, sem plano; data passada: o aprovado que não entrou não entra mais', () => {
+  it('pedidos não lidos: só os voos do dia, sem plano; data passada: o pedido que não entrou não entra mais', () => {
     const { e, linhas } = montar();
     const semLer = quadro(e, null);
     assert.equal(semLer.plano, null);
     assert.deepEqual(semLer.linhas.map(x => x.chave), ['1001_0_1', '1002_0_1', '1003_0_1', '1004_0_1']);
     const passada = porChave(quadro(e, linhas, { hoje: '2026-11-12' }));
-    assert.deepEqual([passada['p:7'].situacao, passada['p:7'].texto], ['nao-entrou', 'Aprovado, não entrou nesta data']);
+    assert.deepEqual([passada['p:7'].situacao, passada['p:7'].texto], ['nao-entrou', 'Não entrou nesta data']);
   });
 });
 
@@ -1360,30 +1372,28 @@ describe('podeVoltarAEscala: o "Pôr de volta na escala"', () => {
   const linha = (id, extra = {}) => ({ id, data: '2026-11-11', aluno: 1000, cancelada_em: null, aprovada: true, ...extra });
   const amb = { data: '2026-11-11', hoje: '2026-11-10', aprovada: s => s.aprovada === true && !s.cancelada_em };
   const e = () => ({ importadas: [1], stu: [aluno(1000, { fly: false, solicitacao: 1 }, { extra: [missaoExtra(1, { fly: false })] })] });
-  it('o pedido aprovado e o voo sem pedido voltam; o cancelado, o sem aprovação, a data passada e os pedidos não lidos, não', () => {
+  it('o pedido e o voo sem pedido voltam (a aprovação de antes não conta); o cancelado, a data passada e os pedidos não lidos, não', () => {
     assert.deepEqual(podeVoltarAEscala(e(), [linha(1)], { stuId: 1000, mid: 0 }, amb), { ok: true });
     assert.deepEqual(podeVoltarAEscala(e(), null, { stuId: 1000, mid: 1 }, amb), { ok: true });
     assert.deepEqual(podeVoltarAEscala(e(), [linha(1, { cancelada_em: '2026-11-10T12:00:00Z' })], { stuId: 1000, mid: 0 }, amb), { ok: false, motivo: 'pedido-cancelado' });
-    assert.deepEqual(podeVoltarAEscala(e(), [linha(1, { aprovada: false })], { stuId: 1000, mid: 0 }, amb), { ok: false, motivo: 'sem-aprovacao' });
+    assert.deepEqual(podeVoltarAEscala(e(), [linha(1, { aprovada: false, aprovacao_retirada_em: '2026-11-10T12:00:00Z' })], { stuId: 1000, mid: 0 }, amb), { ok: true });
     assert.deepEqual(podeVoltarAEscala(e(), [linha(1)], { stuId: 1000, mid: 0 }, { ...amb, hoje: '2026-11-12' }), { ok: false, motivo: 'data-passada' });
     assert.deepEqual(podeVoltarAEscala(e(), null, { stuId: 1000, mid: 0 }, amb), { ok: false, motivo: 'pedidos-nao-lidos' });
     assert.deepEqual(podeVoltarAEscala(e(), [linha(1)], { stuId: 1000, mid: 7 }, amb), { ok: false, motivo: 'sem-voo' });
-    for (const motivo of ['pedido-cancelado', 'sem-aprovacao', 'data-passada', 'pedidos-nao-lidos', 'sem-voo']) assert.match(MOTIVO_PARA_NAO_VOLTAR[motivo], /\.$/);
+    for (const motivo of ['pedido-cancelado', 'data-passada', 'pedidos-nao-lidos', 'sem-voo']) assert.match(MOTIVO_PARA_NAO_VOLTAR[motivo], /\.$/);
   });
 });
 
-// "o religar" saiu (G2): a aprovação em Pedidos aplica a conciliação dos pedidos da ação (so), sem trazer de volta o que o
-// operador tirou. A retirada da aprovação tira o voo e o id de importadas (o lugar dorme); aprovar de novo o põe de volta
+// "o religar" saiu (G2): a ação em Pedidos aplica a conciliação dos pedidos da ação (so), sem trazer de volta o que o
+// operador tirou. A aprovação de antes (a retirada) não tira mais o voo: só há pedidos (Pedro, 30/11)
 describe('A conciliação sem o religar (G2)', () => {
   const linha = (id, alunoId, extra = {}) => ({ id, data: '2026-11-11', aluno: alunoId, aluno_nome: `Aluno ${alunoId}`, missao: 'Voo Local', janela: 'horario', horario: '08:20', recurso: 'C152', horas: 1, cancelada_em: null, aprovada: true, ...extra });
   const amb = { data: '2026-11-11', hoje: '2026-11-10', agora: 600, aprovada: s => s.aprovada === true };
-  it('retirar a aprovação e aprovar de novo: o voo volta com o que tinha; o tirado pelo operador fica tirado; o dispensado fica', () => {
+  it('a aprovação retirada antes não tira o voo; o tirado pelo operador fica tirado; o dispensado fica', () => {
     const e = { importadas: [1, 2, 3], stu: [aluno(1001, { solicitacao: 1, pr: 5 }), aluno(1002, { fly: false, solicitacao: 2 }), aluno(1003, { fly: false })], fixos: { '1001_0_1': { a: 500, b: 560, r: 'PP-LJV', insId: 7, escolhido: true } }, fStatus: {}, fObs: {} };
-    aplicarConciliacao(e, conciliarPedidos(e, [linha(1, 1001, { aprovada: false, aprovacao_retirada_em: '2026-11-10T12:00:00Z' })], { ...amb, so: [1] }));
-    assert.deepEqual([e.stu[0].fly, e.importadas, Object.keys(e.fixos)], [false, [2, 3], ['1001_0_1']], 'o lugar dorme');
-    const feito = aplicarConciliacao(e, conciliarPedidos(e, [linha(1, 1001), linha(2, 1002), linha(3, 1003)], { ...amb, so: [1, 2, 3], religar: true }));
-    assert.deepEqual(feito.voltaram, [{ id: 1, stuId: 1001, mid: 0 }]);
-    assert.deepEqual([e.stu[0].fly, e.stu[0].pr, e.fixos['1001_0_1'].insId, e.stu[1].fly, e.stu[2].fly], [true, 5, 7, false, false], 'religar não vale mais');
+    const feito = aplicarConciliacao(e, conciliarPedidos(e, [linha(1, 1001, { aprovada: false, aprovacao_retirada_em: '2026-11-10T12:00:00Z' }), linha(2, 1002), linha(3, 1003)], { ...amb, so: [1, 2, 3], religar: true }));
+    assert.deepEqual([feito.voltaram, feito.sairam, feito.entraram], [[], [], []]);
+    assert.deepEqual([e.stu[0].fly, e.stu[0].pr, e.fixos['1001_0_1'].insId, e.stu[1].fly, e.stu[2].fly, e.importadas], [true, 5, 7, false, false, [1, 2, 3]], 'religar não vale mais');
   });
 });
 
@@ -1476,7 +1486,7 @@ describe('recomecarPelosPedidos: "Recomeçar pelos pedidos"', () => {
   const linha = (id, alunoId, extra = {}) => ({ id, data: '2026-11-11', aluno: alunoId, aluno_nome: `Aluno ${alunoId}`, missao: 'Voo Local', janela: 'horario', horario: '08:20', recurso: 'C152', horas: 1, cancelada_em: null, aprovada: true, ...extra });
   const amb = { data: '2026-11-11', hoje: '2026-11-10', agora: 600, aprovada: s => s.aprovada === true && !s.cancelada_em };
   // 1000: o pedido 1, com o instrutor escolhido, a prioridade e o pino; 1001: o 2, tirado pelo operador; 1002: voo posto à
-  // mão (sem pedido) e o 3, que aguarda, voando; 1003: o 4, em voo; 1004: o 5 aprovado, que nunca entrou (mid 0 usado antes
+  // mão (sem pedido) e o 3, cancelado, voando; 1003: o 4, em voo; 1004: o 5 aprovado, que nunca entrou (mid 0 usado antes
   // por um voo sem pedido); 1005: o 6, dispensado (guardado sem registro); 1006: o 7, cancelado, voando
   const montar = () => {
     const e = {
@@ -1487,12 +1497,12 @@ describe('recomecarPelosPedidos: "Recomeçar pelos pedidos"', () => {
       fixos: { '1000_0_1': { a: 610, b: 670, r: 'PP-LJV', insId: 7, escolhido: true }, '1003_0_1': { a: 500, b: 560, r: 'PR-BTB', insId: 1 } },
       fStatus: { '1000_0_1': 'Confirmado', '1003_0_1': 'Em Voo' }, fObs: {}, resultados: { situacao: [], doDia: [] }
     };
-    const linhas = [linha(1, 1000), linha(2, 1001), linha(3, 1002, { aprovada: false }), linha(4, 1003), linha(5, 1004), linha(6, 1005),
+    const linhas = [linha(1, 1000), linha(2, 1001), linha(3, 1002, { cancelada_em: '2026-11-10T12:00:00Z' }), linha(4, 1003), linha(5, 1004), linha(6, 1005),
       linha(7, 1006, { cancelada_em: '2026-11-10T12:00:00Z' })];
     return { e, linhas };
   };
 
-  it('cada pedido aprovado volta ao que ele dá, no mesmo número; os sem pedido e os sem aprovação saem; o tirado e o dispensado ficam; a escala é reaberta', () => {
+  it('cada pedido volta ao que ele dá, no mesmo número; os sem pedido e os cancelados saem; o tirado e o dispensado ficam; a escala é reaberta', () => {
     const { e, linhas } = montar();
     const r = recomecarPelosPedidos(e, linhas, amb);
     assert.deepEqual([r.voltaramAoPedido, r.sairamSemPedido, r.sairam, r.ficam, r.continuamFora, r.entraram, r.reaberta], [1, 2, 2, 1, 2, 1, true]);
@@ -1500,13 +1510,13 @@ describe('recomecarPelosPedidos: "Recomeçar pelos pedidos"', () => {
     assert.deepEqual([p0.fly, p0.solicitacao, p0.insId, p0.pr, p0.jan, p0.mid || 0], [true, 1, undefined, 3, 'h500', 0], 'o pedido 1 como entrou, no mesmo número');
     assert.deepEqual([Object.hasOwn(e.fixos, '1000_0_1'), Object.hasOwn(e.fStatus, '1000_0_1')], [false, false], 'a chave limpa');
     assert.deepEqual([p1.fly, p1.solicitacao], [false, 2], 'o tirado pelo operador continua fora');
-    assert.deepEqual([p2.fly, p2.extra.map(x => [x.mid, x.fly, x.solicitacao])], [false, [[1, false, 3]]], 'o sem pedido sai; o que aguarda sai e fica com o pedido');
+    assert.deepEqual([p2.fly, p2.extra.map(x => [x.mid, x.fly, x.solicitacao])], [false, [[1, false, 3]]], 'o sem pedido sai; o cancelado sai e fica com o pedido');
     assert.deepEqual([p3.fly, e.fStatus['1003_0_1']], [true, 'Em Voo'], 'o voo em voo fica');
     assert.deepEqual([p4.fly, p4.mis, p4.extra.map(x => [x.mid, x.solicitacao, x.fly])], [false, 'Voo Local', [[1, 5, true]]], 'o sem pedido fica em branco; o que nunca entrou entra acima de todo número, nunca no 0');
     assert.deepEqual([p6.fly, e.importadas.includes(7)], [false, false], 'o cancelado sai');
     assert.deepEqual([e.importadas.includes(6), e.stu[5].fly], [true, false], 'o dispensado continua dispensado');
     assert.deepEqual([e.aprovacao, Object.keys(e.fixos)], [null, ['1003_0_1']]);
-    assert.equal(r.texto, 'Pedidos: escala recomeçada (1 voltou ao pedido, 2 sem pedido saíram, 2 sem aprovação ou cancelados saíram, 1 fica, 2 continuam fora, 1 entrou) e escala reaberta');
+    assert.equal(r.texto, 'Pedidos: escala recomeçada (1 voltou ao pedido, 2 sem pedido saíram, 2 cancelados saíram, 1 fica, 2 continuam fora, 1 entrou) e escala reaberta');
   });
 
   // A resposta do N6 diz o aluno (a revisão do G2, achado 7): os nomes de quem voltou ao pedido, saiu e entrou, cada um
@@ -1576,16 +1586,14 @@ describe('recomecarPelosPedidos: "Recomeçar pelos pedidos"', () => {
 
   // Achado 4: como na conciliação, o voo que sai por falta de aprovação não fica guardado (guardado e sem voar é o que o
   // operador tirou, e não voltaria); o que o operador já tinha tirado continua guardado
-  it('o pedido sem aprovação que sai volta ao ser aprovado; o tirado pelo operador continua fora', () => {
+  it('a aprovação de antes não conta: o pedido sem ela, ou com ela retirada, volta ao pedido; o tirado pelo operador continua fora', () => {
     for (const extra of [{ aprovada: false, aprovacao_retirada_em: '2026-11-10T14:00:00Z' }, { aprovada: false }]) {
       const e = {
         importadas: [1, 2], stu: [aluno(1000, { solicitacao: 1 }), aluno(1001, { fly: false, solicitacao: 2 })],
         fixos: {}, fStatus: {}, fObs: {}, resultados: { situacao: [], doDia: [] }
       };
-      recomecarPelosPedidos(e, [linha(1, 1000, extra), linha(2, 1001, extra)], amb);
-      assert.deepEqual([e.stu[0].fly, e.importadas], [false, [2]]);
-      const plano = conciliarPedidos(e, [linha(1, 1000), linha(2, 1001)], amb);
-      assert.deepEqual(plano.voltam.map(x => x.id), [1]);
+      const r = recomecarPelosPedidos(e, [linha(1, 1000, extra), linha(2, 1001, extra)], amb);
+      assert.deepEqual([e.stu[0].fly, e.stu[1].fly, e.importadas, r.voltaramAoPedido, r.continuamFora], [true, false, [1, 2], 1, 1]);
     }
   });
 

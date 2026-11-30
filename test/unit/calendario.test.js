@@ -85,10 +85,11 @@ describe('O que cada dia diz', () => {
     assert.equal(descricaoDoDia('2026-11-11', { ...base, qtd: 3 }), 'quarta-feira, 11 de novembro de 2026, amanhã, data aberta: 3 pedidos');
     assert.equal(descricaoDoDia('2026-11-13', { ...base, qtd: 1 }), 'sexta-feira, 13 de novembro de 2026: 1 pedido');
   });
-  it('os que aguardam a aprovação, quando há', () => {
-    assert.equal(descricaoDoDia('2026-11-12', { ...base, qtd: 3, aguardando: 1 }), 'quinta-feira, 12 de novembro de 2026: 3 pedidos, 1 aguardando aprovação');
-    assert.equal(descricaoDoDia('2026-11-11', { ...base, qtd: 2, aguardando: 2 }), 'quarta-feira, 11 de novembro de 2026, amanhã, data aberta: 2 pedidos, 2 aguardando aprovação');
-    assert.equal(descricaoDoDia('2026-11-13', { ...base, qtd: 1, aguardando: 0 }), 'sexta-feira, 13 de novembro de 2026: 1 pedido');
+  it('sem a aprovação, só quantos pedidos', () => {
+    // A aprovação saiu (Pedro, 30/11): o dia diz só quantos pedidos tem
+    assert.equal(descricaoDoDia('2026-11-12', { ...base, qtd: 3 }), 'quinta-feira, 12 de novembro de 2026: 3 pedidos');
+    assert.equal(descricaoDoDia('2026-11-11', { ...base, qtd: 2 }), 'quarta-feira, 11 de novembro de 2026, amanhã, data aberta: 2 pedidos');
+    assert.equal(descricaoDoDia('2026-11-13', { ...base, qtd: 1 }), 'sexta-feira, 13 de novembro de 2026: 1 pedido');
   });
   it('o domingo e a data abrindo', () => {
     assert.equal(descricaoDoDia('2026-11-15', base), 'domingo, 15 de novembro de 2026, domingo: o aeroclube não opera');

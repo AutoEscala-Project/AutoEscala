@@ -213,7 +213,9 @@ describe('O almoço no motor', () => {
   // (a prioridade 4 ou 5), o motor guardava o “Priorizar com” e deixava o 01 sem almoço; o aviso do “Priorizar com” diz
   // que foi pelo almoço do 01 (não "indisponível")
   it('nenhum almoço cede ao “Priorizar com” de outro INVA: o voo do “Priorizar com” muda de INVA, com o aviso pelo almoço', () => {
-    const exato = m => ({ p1: m, p2: -1, jan: `h${m}` });
+    // O aluno só pode começar no horário do pedido (as limitações): o horário exato é a preferência (Pedro, 30/11), e sem
+    // elas o motor poria o pedido em outro horário em vez de mudar as outras missões
+    const exato = m => ({ p1: m, p2: -1, jan: `h${m}`, limitacoes: { horarios: [{ de: m, ate: m + 10 }] } });
     for (const pr of [1, 2, 4, 5]) {
       const e = cenario({
         ins: [instrutor(1, 9, DIA_INTEIRO), instrutor(2, 9, DIA_INTEIRO), instrutor(3, 9, DIA_INTEIRO)],
@@ -253,7 +255,9 @@ describe('O almoço no motor', () => {
   // antes na fila ou reservar a hora do 01 não basta (o voo das 10:10 só voa com ele): o voo do 02 vai para o Instrutor 03
   // (outro INVA) ou, sem o 03, para outro horário (o aluno não pediu horário exato), e o pedido das 12:40 voa com o 02
   it('antes de desistir do almoço, o motor muda outra missão: o INVA ou o horário do voo que ocupa quem poderia voar', () => {
-    const exato = m => ({ p1: m, p2: -1, jan: `h${m}` });
+    // O aluno só pode começar no horário do pedido (as limitações): o horário exato é a preferência (Pedro, 30/11), e sem
+    // elas o motor poria o pedido em outro horário em vez de mudar as outras missões
+    const exato = m => ({ p1: m, p2: -1, jan: `h${m}`, limitacoes: { horarios: [{ de: m, ate: m + 10 }] } });
     const estado = (comO3, doO2) => cenario({
       ins: [instrutor(1, 9, DIA_INTEIRO), instrutor(2, 9, DIA_INTEIRO), ...(comO3 ? [instrutor(3, 9, DIA_INTEIRO)] : [])],
       stu: [aluno(1000, { ...exato(610), nb: 2 }, { bl: [2, 3] }), aluno(1001, doO2, { bl: [1] }), aluno(1002, exato(760), { bl: [3] })]
