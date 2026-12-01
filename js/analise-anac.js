@@ -15,7 +15,7 @@ const NOMES = { PPA: 'Piloto privado', PCA: 'Piloto comercial', PLA: 'Piloto de 
 // As licenças do filtro "Licença" (uma escolha por vez): a sigla e o nome; TODAS mostra um cartão por licença
 export const LICENCAS = Object.entries(NOMES);
 export const TODAS = 'todas';
-const ITENS = { experiencia: 'Experiência na CIV', idade: 'Idade', licencaPrevia: 'Licença anterior', exameTeorico: 'Exame teórico' };
+const ITENS = { experiencia: 'Experiência na CIV', idade: 'Idade', licencaPrevia: 'Licença anterior', exameTeorico: 'Exame teórico', cma: 'CMA' };
 const CLASSES = { Primeira: '1ª classe', Segunda: '2ª classe', Terceira: '3ª classe', Quarta: '4ª classe' };
 
 // O curso homologado de partida: o do curso do aluno (PP, PC), ou nenhum
@@ -88,6 +88,14 @@ function cartaoHtml(p, licencaDaCiv, alvo) {
     + barra + `<ul class="anac-itens">${comoLista(p.itens).map(item).join('')}</ul>${cheque}</article>`;
 }
 
+// A classe do CMA como a ANAC escreve, às vezes com a categoria junto ("Segunda - Piloto Privado com Habilitacao IFR"):
+// "2ª classe · Piloto Privado com Habilitacao IFR"
+function classeDoCma(classe) {
+  const [palavra, ...resto] = String(classe || '').split(/\s+-\s+/);
+  const nome = CLASSES[palavra.trim()];
+  return nome ? [nome, ...resto].join(' · ') : String(classe || '');
+}
+
 // O CMA: a classe, a validade e quantos dias faltam (vencido em vermelho; até 30 dias, em amarelo)
 function cmaHtml(s) {
   if (falhou(s)) return motivo(s);
@@ -95,7 +103,7 @@ function cmaHtml(s) {
   if (!c) return '<p class="h">Nenhum CMA na ANAC.</p>';
   const dias = Number(c.diasRestantes);
   const situacao = c.vencido ? tag('Vencido', 'er') : Number.isFinite(dias) && dias <= 30 ? tag(`Vence em ${dias} dia${dias === 1 ? '' : 's'}`, 'fb') : tag('Válido', 'grp');
-  return `<p class="anac-destaque"><strong>${esc(CLASSES[c.classe] || c.classe || 'CMA')}</strong> ${situacao}</p>`
+  return `<p class="anac-destaque"><strong>${esc(classeDoCma(c.classe) || 'CMA')}</strong> ${situacao}</p>`
     + `<p>Válido até <strong>${esc(dataBr(c.validade))}</strong>${Number.isFinite(dias) && !c.vencido ? ` · faltam ${dias} dias` : ''}</p>`
     + (c.observacoes ? `<p class="h">${esc(c.observacoes)}</p>` : '');
 }
