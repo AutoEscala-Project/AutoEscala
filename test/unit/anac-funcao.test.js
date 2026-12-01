@@ -163,6 +163,11 @@ describe('anac: o atendimento', () => {
 
     const local = await atendimento(rede())(pedido({ origem: 'http://localhost:8080' }));
     assert.equal(local.headers.get('access-control-allow-origin'), 'http://localhost:8080');
+    // O subdomínio novo do Cloudflare (autoescala) vale junto com o antigo; outro Worker do mesmo subdomínio, não
+    const nova = await atendimento(rede())(pedido({ origem: 'https://autoescala.autoescala.workers.dev' }));
+    assert.equal(nova.headers.get('access-control-allow-origin'), 'https://autoescala.autoescala.workers.dev');
+    const vizinha = await atendimento(rede())(pedido({ origem: 'https://evil.autoescala.workers.dev' }));
+    assert.equal(vizinha.headers.get('access-control-allow-origin'), null);
     const estranha = await atendimento(rede())(pedido({ origem: 'https://outro-site.com' }));
     assert.equal(estranha.headers.get('access-control-allow-origin'), null);
   });

@@ -3,6 +3,9 @@
 const ORIGENS = [
   'https://autoescala.autoescala-acpm.workers.dev',
   'https://autoescala-previa.autoescala-acpm.workers.dev',
+  // O subdomínio do Cloudflare vai de autoescala-acpm para autoescala: os dois valem durante a troca
+  'https://autoescala.autoescala.workers.dev',
+  'https://autoescala-previa.autoescala.workers.dev',
   'https://gdruumond.github.io',
   'https://thephfernandes.github.io'
 ];
