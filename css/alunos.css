@@ -99,6 +99,10 @@ input.falta::placeholder { color: var(--wa); }
 .anac-curso { display: grid; gap: 2px; min-width: 0; font-size: 13px; font-weight: 600; color: var(--mu); }
 .anac-curso > span { display: inline-flex; align-items: center; gap: 2px; }
 .anac-curso select { min-width: min(240px, 100%); color: var(--ink); }
+/* O curso homologado e a licença lado a lado; com uma licença só, o cartão dela ocupa a linha (até 720 px) */
+.anac-filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; min-width: 0; }
+.anac-licenca select { min-width: min(200px, 100%); }
+.anac-cartoes > .anac-cartao:only-child { grid-column: 1 / -1; max-width: 720px; }
 .anac-acoes .btn { min-width: 120px; justify-content: center; }
 .anac-acoes .btn[aria-disabled="true"] { opacity: .75; cursor: progress; }
 .anac-estado { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--mu); }
