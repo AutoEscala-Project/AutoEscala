@@ -103,11 +103,14 @@ test.describe('ANAC e CIV (modo compartilhado)', () => {
     // Uma licença por vez: só o cartão dela. Outra licença troca o cartão sem consultar de novo
     await expect(cartoes).toHaveCount(1);
     const licenca = page.locator('#det-alu-anac-licenca');
-    await expect(licenca.locator('option')).toHaveText(['PPA · Piloto privado', 'PCA · Piloto comercial']);
+    await expect(licenca.locator('option')).toHaveText(['Todas as licenças', 'PPA · Piloto privado', 'PCA · Piloto comercial']);
     await licenca.selectOption('PCA');
     await expect(cartoes).toHaveCount(1);
     await expect(cartoes.first()).toContainText('PCA Piloto comercial');
     await expect(licenca).toHaveValue('PCA');
+    await licenca.selectOption('todas');
+    await expect(cartoes).toHaveCount(2);
+    await expect(cartoes.first()).toHaveClass(/alvo/);
     expect(servidor.chamadasDaAnac).toHaveLength(1);
 
     expect(servidor.chamadasDaAnac).toEqual([{ perfil: 'operador', consulta: '?curso=PPA', tipo: 'aluno', id: 1000, arquivo: CIV.name, tamanho: CIV.buffer.length }]);

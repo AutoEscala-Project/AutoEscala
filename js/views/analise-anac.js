@@ -7,7 +7,7 @@
 // local não há servidor). Nada disso vai para o estado, o cadastro, o histórico, o CSV, o PDF ou o link: a CIV e a
 // resposta ficam só na memória desta página, por aluno, até ela ser fechada
 import { esc } from '../format.js';
-import { CURSOS_HOMOLOGADOS, LICENCAS, licencasDaResposta, licencaMostrada, cursoHomologadoDe, erroDoArquivo, textoDoErro, resultadoHtml, hora, tamanho, icone } from '../analise-anac.js';
+import { CURSOS_HOMOLOGADOS, LICENCAS, TODAS, licencasDaResposta, licencaMostrada, cursoHomologadoDe, erroDoArquivo, textoDoErro, resultadoHtml, hora, tamanho, icone } from '../analise-anac.js';
 import { ApiClient } from '../storage.js';
 import { dadosDe, podeVerDadosPessoais } from './dados-pessoais.js';
 import { dadosLidos } from './editor-de-dados-pessoais.js';
@@ -56,9 +56,9 @@ export function escolherCurso(tipo, id, curso) {
   avisar({ forcar: true });
 }
 
-// O filtro "Licença": uma só. Só muda o que a seção mostra (não consulta de novo)
+// O filtro "Licença": uma escolha (uma licença ou todas). Só muda o que a seção mostra (não consulta de novo)
 export function escolherLicenca(tipo, id, licenca) {
-  analise(tipo, id).licenca = LICENCAS.some(([v]) => v === licenca) ? licenca : null;
+  analise(tipo, id).licenca = licenca === TODAS || LICENCAS.some(([v]) => v === licenca) ? licenca : null;
   avisar({ forcar: true });
 }
 
@@ -134,7 +134,7 @@ export function secaoDaAnaliseAnac(lista, tipo, id, siglaDoCurso = '') {
   const daResposta = a.resultado ? licencasDaResposta(a.resultado) : [];
   const licencas = daResposta.length ? daResposta.map(v => LICENCAS.find(([id]) => id === v) || [v, v]) : LICENCAS;
   const licenca = licencaMostrada(a.licenca, curso, licencas.map(([v]) => v));
-  const opcoesDaLicenca = licencas.map(([v, nome]) => `<option value="${esc(v)}"${v === licenca ? ' selected' : ''}>${esc(v === nome ? v : `${v} · ${nome}`)}</option>`).join('');
+  const opcoesDaLicenca = `<option value="${TODAS}"${licenca === TODAS ? ' selected' : ''}>Todas as licenças</option>` + licencas.map(([v, nome]) => `<option value="${esc(v)}"${v === licenca ? ' selected' : ''}>${esc(v === nome ? v : `${v} · ${nome}`)}</option>`).join('');
   const estado = enviando ? `<span class="anac-girando" aria-hidden="true"></span>Consultando a ANAC${a.arquivo ? ' e lendo a CIV' : ''}… pode levar até meio minuto.`
     : a.estado === 'erro' ? esc(a.erro) : '';
   // O botão "Analisar" fica com o foco durante a consulta (aria-disabled, não disabled: o segundo clique não faz nada)

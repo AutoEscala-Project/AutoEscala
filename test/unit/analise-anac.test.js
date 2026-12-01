@@ -2,7 +2,7 @@
 // o texto das recusas e o HTML da resposta da civ-api (o POST /summary). Dados fictícios
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { TAMANHO_MAXIMO_DA_CIV, erroDoArquivo, cursoHomologadoDe, textoDoErro, resultadoHtml, LICENCAS, licencasDaResposta, licencaMostrada } from '../../js/analise-anac.js';
+import { TAMANHO_MAXIMO_DA_CIV, erroDoArquivo, cursoHomologadoDe, textoDoErro, resultadoHtml, LICENCAS, TODAS, licencasDaResposta, licencaMostrada } from '../../js/analise-anac.js';
 
 // Uma resposta do /summary no formato da civ-api, com dados inventados
 const RESPOSTA = {
@@ -145,6 +145,7 @@ describe('ANAC e CIV: o filtro "Licença" (uma só)', () => {
     // Antes da resposta, todas as licenças valem
     assert.equal(licencaMostrada('IFRA', 'PPA', []), 'IFRA');
     assert.equal(licencaMostrada(null, '', []), 'PPA');
+    assert.equal(licencaMostrada(TODAS, 'PPA', ['PPA', 'PCA']), TODAS);
   });
 
   it('com a licença, só o cartão dela; os painéis continuam', () => {
@@ -153,5 +154,7 @@ describe('ANAC e CIV: o filtro "Licença" (uma só)', () => {
     assert.deepEqual(cartoes, ['PCA']);
     assert.match(so, /Prontidão por licença/);
     assert.match(so, /Situação na ANAC e na CIV/);
+    const todas = resultadoHtml(RESPOSTA, { alvo: 'PPA', licenca: TODAS });
+    assert.deepEqual([...todas.matchAll(/<article class="anac-cartao[^"]*"[^>]*>.*?anac-sigla">([A-Z]+)</g)].map(m => m[1]), ['PPA', 'PCA', 'MLTE']);
   });
 });
