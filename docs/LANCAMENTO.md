@@ -470,8 +470,8 @@ select policyname, cmd from pg_policies where schemaname = 'storage' and tablena
 - [ ] **Pedro, 5 min.** O Publicar terminou verde no sha do merge, e o site serve os arquivos dele:
 
 ```sh
-diff <(curl -s https://autoescala.autoescala-acpm.workers.dev/js/migracoes.js) <(git show <sha do merge>:js/migracoes.js) && echo igual
-curl -s https://autoescala.autoescala-acpm.workers.dev/js/migracoes.js | grep "export const ESQUEMA"   # 31
+diff <(curl -s https://autoescala.altiv.workers.dev/js/migracoes.js) <(git show <sha do merge>:js/migracoes.js) && echo igual
+curl -s https://autoescala.altiv.workers.dev/js/migracoes.js | grep "export const ESQUEMA"   # 31
 ```
 
 O Worker manda `max-age=0, must-revalidate`, então um recarregar não mistura arquivos da v1 e da v2, e ninguém precisa
