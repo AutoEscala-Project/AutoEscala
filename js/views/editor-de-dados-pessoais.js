@@ -97,6 +97,9 @@ export function marcaDaPessoa(tipo, id) {
   return null;
 }
 
+// A pessoa já foi lida inteira (o CPF e o nascimento chegaram, mesmo vazios): a análise da ANAC diz quais faltam
+export const dadosLidos = (tipo, id) => Boolean((PESSOAS.get(chaveDa(tipo, id)) || {}).lida);
+
 // Há rascunho, gravação em andamento ou recusa não vista? (sair da página pergunta antes: js/main.js)
 export const dadosPessoaisPendentes = () => [...PESSOAS.values()].some(p => p.rascunho || p.enviando || p.recusa);
 

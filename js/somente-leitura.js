@@ -1,11 +1,11 @@
 // A tela só de consulta do perfil Gestor. Os campos ficam desligados (disabled), e não só sem cliques pelo CSS
 // (pointer-events: none), para o leitor de tela não os tratar como editáveis e a dica aparecer. Um lugar só desliga
 // todos, inclusive os que a tela desenha depois; voltando ao Operador, os que este módulo desligou voltam. Os campos
-// de filtro, de busca, da agenda, da conta e dos dados pessoais (a secretaria os altera: js/views/dados-pessoais.js decide
-// quem) continuam.
+// de filtro, de busca, da agenda, da conta, dos dados pessoais (a secretaria os altera: js/views/dados-pessoais.js decide
+// quem) e da análise da ANAC (a secretaria consulta: js/views/analise-anac.js) continuam.
 const CAMPOS = [
-  'main input:not(.flt-ctrl):not(.agenda-campo):not(.conta-campo):not(.dado-campo):not(#bi-dt)',
-  'main select:not(.flt-ctrl):not(.agenda-campo):not(.conta-campo)'
+  'main input:not(.flt-ctrl):not(.agenda-campo):not(.conta-campo):not(.dado-campo):not(.anac-campo):not(#bi-dt)',
+  'main select:not(.flt-ctrl):not(.agenda-campo):not(.conta-campo):not(.anac-campo)'
 ].join(', ');
 
 const consulta = () => document.body.dataset.role === 'gestor';

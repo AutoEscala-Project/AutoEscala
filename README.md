@@ -356,9 +356,18 @@ CPF, CANAC, nascimento e CIV, 503 sem os segredos (ou token recusado pela civ-ap
 civ-api (404 da ANAC, por exemplo) passam com o status dela. O atendimento (`atendimento.js`) é JavaScript puro, testado
 no Node (`test/unit/anac-funcao.test.js`).
 
+**No app: "ANAC e CIV"**, uma seção do detalhe do aluno em Alunos (só no modo compartilhado, para quem vê os dados
+pessoais). O operador arrasta a CIV do aluno para a seção (ou usa "Escolher arquivo"), escolhe o curso homologado (começa
+no curso do aluno: PP → `PPA`, PC → `PCA`) e clica em "Analisar"; a resposta aparece em cartões: um por licença, com o
+que está cumprido e o que falta (o do curso do aluno primeiro), e os painéis do CMA, das licenças e habilitações, dos
+exames teóricos e da CIV. A CIV e a resposta ficam só na memória da página. O desenho da resposta, sem DOM, está em
+`js/analise-anac.js` (`test/unit/analise-anac.test.js`); a seção, em `js/views/analise-anac.js`; os eventos (arrastar,
+escolher, "Analisar"), em `js/eventos/analise-anac.js`; o E2E, em `test/e2e/analise-anac.spec.js`, com a função falsa de
+`test/e2e/falso/anac.js`.
+
 ```js
-// No app (conta de operador, administrador ou secretaria)
-const { data, error } = await cliente.functions.invoke('anac?curso=PPA', { body: { tipo: 'aluno', id: 7 } });
+// O que a seção chama (js/backends/supabase.js, consultarAnac): multipart com o tipo, o id e a CIV
+const { data, error } = await cliente.functions.invoke('anac?curso=PPA', { body: formData /* tipo, id, arquivo */ });
 ```
 
 ### Publicar

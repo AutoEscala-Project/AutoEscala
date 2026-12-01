@@ -34,6 +34,7 @@ import './eventos/cursos.js';
 // Os dados pessoais no detalhe de uma pessoa (Alunos; INVAs depois) e o "Ativo" dos três cadastros: um módulo só cada um,
 // para as telas de lista e detalhe
 import './eventos/editor-de-dados-pessoais.js';
+import './eventos/analise-anac.js';
 import './eventos/inativos.js';
 // O diálogo "Agendar voo" (js/eventos/agendamento.js) vem com a Escala, que o importa; Instrutores traz os limites da lei e
 // o painel dos dados pessoais, e o Processamento, as restrições do voo (test/unit/eventos-ligados.test.js)

@@ -101,7 +101,7 @@ describe('Glossário', () => {
 
   it('os termos da tela Alunos, na ordem do bloco dela', () => {
     const daTela = Object.entries(INTEIRO).filter(([, t]) => t.tela === 'Alunos').map(([id]) => id);
-    assert.deepEqual(daTela, ['limitacoes', 'voa-com', 'nao-escalar-com', 'progresso', 'missao-anterior', 'missao-atual', 'resultado-sem-voo', 'colocar-no-curso', 'inativo', 'filtro-dos-cursos', 'nome-completo']);
+    assert.deepEqual(daTela, ['limitacoes', 'voa-com', 'nao-escalar-com', 'progresso', 'missao-anterior', 'missao-atual', 'resultado-sem-voo', 'colocar-no-curso', 'inativo', 'filtro-dos-cursos', 'nome-completo', 'curso-homologado']);
     assert.match(INTEIRO['nome-completo'].texto, /não vai para a escala/);
   });
 

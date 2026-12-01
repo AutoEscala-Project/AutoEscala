@@ -859,7 +859,7 @@
       Um clique escolhe o aluno, e as setas ↑ ↓ andam pela lista escolhendo; Enter vai ao detalhe, e o Esc volta à linha.
       O aluno escolhido fica no endereço da página (por exemplo, <i>#/alu/1000</i>): recarregar, trocar de data ou de tela e voltar mantém ele aberto.
       No celular, a lista e o aluno aparecem um de cada vez: <i>‹ Alunos</i> (ou o Voltar do aparelho) volta à lista.</p>
-      <p>O detalhe tem, de cima para baixo: <b>Nesta data</b> (os voos do aluno na escala da data aberta, com o horário, a missão, o recurso, o instrutor e o status<span data-funcionalidade="progresso">, e o resultado da missão do curso, como na Escala</span>; sem voo, <i>Sem voo nesta data.</i>), <b>Curso e missões</b>, <b>Cadastro</b> e <b>Dados pessoais</b>.
+      <p>O detalhe tem, de cima para baixo: <b>Nesta data</b> (os voos do aluno na escala da data aberta, com o horário, a missão, o recurso, o instrutor e o status<span data-funcionalidade="progresso">, e o resultado da missão do curso, como na Escala</span>; sem voo, <i>Sem voo nesta data.</i>), <b>Curso e missões</b>, <b>ANAC e CIV</b> (no app publicado, para quem vê os dados pessoais), <b>Cadastro</b> e <b>Dados pessoais</b>.
       Em <b>Curso e missões</b> fica o <i>Curso matriculado</i><span data-funcionalidade="progresso">, o progresso, a <i>Missão anterior</i> (o último resultado do aluno no curso, aprovado ou reprovado, com a data, quem registrou e <i>sem voo</i> quando não veio de um voo) e a <i>Missão atual</i> (a primeira liberada pelas regras do programa; as outras liberadas ao mesmo tempo vêm em <i>Também liberadas</i>)</span>.</p>
       <p data-funcionalidade="progresso"><b>Registrar resultado sem voo</b> (Operador e Administrador): escolha a missão (as liberadas, as fora da ordem, que pedem o segundo clique, e as já aprovadas), o resultado (<i>Pendente (desfaz)</i> desfaz um engano) e a data, que começa na data aberta, ou em hoje quando ela é depois de hoje, e vai até hoje.
       A missão que tem voo nesta data é registrada no voo, em <i>Nesta data</i>: o app diz o horário e o avião.
@@ -911,6 +911,11 @@
       Eles ficam fora da escala e não vão para o CSV, o PDF, o Excel, a Análise nem o Gestor, e o Histórico registra só quais campos mudaram, nunca os valores.
       Excluir um aluno ou instrutor apaga os dados pessoais dele; do aluno inativo, <i>Apagar os dados pessoais</i>, no rodapé (dois cliques), apaga só os dados pessoais e deixa o aluno no cadastro.
       Se outra pessoa alterou os dados enquanto você editava, o app avisa em vez de gravar por cima e mostra a versão atual: refaça a alteração.</p>
+      <p><b>ANAC e CIV</b> (no app publicado; operadores, administradores e a secretaria): arraste para a seção a CIV do aluno exportada do SACI (o arquivo <i>LANCAMENTO_CIV_ANAC…</i>, em Excel, até 5 MB), ou use <i>Escolher arquivo</i>, e clique em <i>Analisar</i>.
+      O servidor consulta a ANAC com o CPF, o CANAC e o nascimento dos <b>Dados pessoais</b> do aluno (o CMA, as licenças, as habilitações e os exames teóricos) e confere a experiência da CIV pelo RBAC 61; a resposta vem em até meio minuto.
+      Ela mostra quem a ANAC achou (o nome e a idade), os avisos (o nascimento que não confere, o CANAC não encontrado), um cartão por licença (PPA, PCA, PLA, IFRA, MLTE) com o que já está cumprido e o que falta, o do curso do aluno primeiro, e o CMA, as licenças e habilitações, os exames teóricos e os voos de cheque.
+      <i>Curso homologado</i> começa no curso do aluno (PP ou PC): com ele, as horas exigidas são as do curso do CIAC; escolha <i>Nenhum</i> para as horas feitas fora de curso.
+      Sem a CIV, só a situação na ANAC. A CIV e a resposta não são gravadas: ficam nesta página até ela ser fechada.</p>
 
       <h4>INVAs</h4>
       <p>A lista dos instrutores fica à esquerda e o instrutor escolhido à direita, como em Alunos (as setas, Enter, o Esc, <i>Anterior</i> e <i>Próximo</i>, o endereço da página, como <i>#/ins/7</i>, e, no celular, a lista e o instrutor um de cada vez, com <i>‹ INVAs</i>); sem nenhum escolhido, o detalhe diz <i>Escolha um instrutor na lista.</i> (e, para quem cadastra, <i>ou use + Novo instrutor</i>).
@@ -1359,6 +1364,8 @@
 
 <div id="toast-box" aria-live="polite"></div>
 <div id="anuncio" class="sr" role="status"></div>
+<!-- O campo do arquivo da CIV de "ANAC e CIV" (js/eventos/analise-anac.js): fora do detalhe, que se redesenha, para a escolha feita com a janela do sistema aberta não se perder; "Escolher arquivo" o abre -->
+<input type="file" id="anac-arquivo" class="sr" accept=".xls,.xlt,.htm,.html" tabindex="-1" aria-hidden="true">
 
 <script type="module" src="js/main.js"></script>
 </body>
