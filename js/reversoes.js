@@ -240,9 +240,9 @@ export const VOO_COM_RESULTADO = 'O voo já tem resultado registrado.';
 
 // O voo que um pedido da agenda tomou depois (o voo posto à mão que deu lugar a ele) é o voo do pedido: desfazer o tiraria
 export const DE_UM_PEDIDO = 'Este voo agora é de um pedido da agenda: desfazer o tiraria da escala.';
-// O pedido da agenda que a conciliação tirou da escala (cancelado ou com a aprovação retirada: o registro sem voar, o id
+// O pedido da agenda que a conciliação tirou da escala (cancelado: o registro sem voar, o id
 // fora de importadas) não volta a voar por uma reversão: ela o poria de volta na escala sem o pedido (o E)
-export const SAIU_DA_ESCALA = 'O pedido da agenda deste voo saiu da escala (cancelado ou sem a aprovação): desfazer o poria de volta nela.';
+export const SAIU_DA_ESCALA = 'O pedido da agenda deste voo saiu da escala (cancelado): desfazer o poria de volta nela.';
 const saiuDaEscala = (estado, solicitacao) => Number.isInteger(solicitacao) && !(Array.isArray(estado.importadas) ? estado.importadas : []).includes(solicitacao);
 // O "↶ Restaurar" do Voa (setFly com val true) dos registros dados (o pedido e as missões extras): '' ou o motivo
 export function motivoParaNaoVoltarAVoar(estado, registros) {

@@ -99,14 +99,12 @@ export function rRotuloDaData() {
 
 function botaoDoDia(dia, { mes, hoje, parada }) {
   const qtd = (contagem[dia] && contagem[dia].pedidos) || 0;
-  // Os que aguardam a aprovação, de hoje em diante (numa data que já passou, eles não pedem mais nada): o dia fica marcado
-  const aguardando = (dia >= hoje && contagem[dia] && contagem[dia].aguardando) || 0;
   const domingo = ehDomingo(dia);
-  const classes = ['cal-dia', dia === hoje && 'hoje', dia === DATA && 'aberta', dia.slice(0, 7) !== mes && 'fora', domingo && 'domingo', dia === abrindo && 'abrindo', aguardando && 'aguarda'].filter(Boolean);
+  const classes = ['cal-dia', dia === hoje && 'hoje', dia === DATA && 'aberta', dia.slice(0, 7) !== mes && 'fora', domingo && 'domingo', dia === abrindo && 'abrindo'].filter(Boolean);
   const mesCurto = dia.slice(8, 10) === '01' && dia.slice(0, 7) !== mes ? `<small class="cal-mes-curto" aria-hidden="true">${ABREVIADOS[+dia.slice(5, 7) - 1]}</small>` : '';
   const atributos = [
     `data-dia="${dia}"`, `tabindex="${dia === parada ? 0 : -1}"`,
-    `aria-label="${esc(descricaoDoDia(dia, { hoje, aberta: DATA, qtd, aguardando, abrindo }))}"`,
+    `aria-label="${esc(descricaoDoDia(dia, { hoje, aberta: DATA, qtd, abrindo }))}"`,
     dia === DATA ? 'aria-current="date"' : '', domingo ? 'aria-disabled="true"' : '', dia === abrindo ? 'aria-busy="true"' : ''
   ].filter(Boolean).join(' ');
   const numero = qtd ? `<span class="cal-qtd" aria-hidden="true">${qtd > 99 ? '99+' : qtd}</span>` : '';

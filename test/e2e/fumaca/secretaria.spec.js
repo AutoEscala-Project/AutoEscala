@@ -1,23 +1,23 @@
-// Fumaça (C5, C6, C7): a Secretaria e o Operador ao longo do dia, no modo compartilhado. A Secretaria cancela os próprios
-// pedidos: o que aguarda, o aprovado antes da aprovação da data, o aprovado depois do prazo com a data aprovada e o do voo
-// que já decolou; a página do Operador vê cada um em até um minuto (a vigia) e aplica com "Atualizar a escala" (a lista de
+// Fumaça (C5, C6, C7): a Secretaria e o Operador ao longo do dia, no modo compartilhado (sem aprovação de pedidos: Pedro,
+// 30/11). A Secretaria cancela os próprios pedidos: o que ainda não entrou na escala, o que voa antes da aprovação da data,
+// o que voa depois do prazo com a data aprovada e o do voo que já decolou; a página do Operador vê cada um em até um minuto (a vigia) e aplica com "Atualizar a escala" (a lista de
 // espera anda, nenhum outro voo muda). Depois do prazo, o formulário dela não oferece mais a data; o Operador registra pela
 // Exceção da Coordenação, e o pedido entra na data aprovada em volta dos voos fixos. Mudar um pedido de data: cancelar e
 // registrar de novo na quinta. As invariantes e os pedidos da data depois de cada passo
-// (C20, o pedido sem aprovar em outra data com o aviso de Pedidos e a marca do calendário na data aberta, vem depois do
-// PR #117)
 import {
   test, expect, irPara, registrarPedido, linhaDaLista, escolherPedido, campoDaAgenda, botaoDoFormulario, confirmar, atualizarAEscala, botaoAtualizarAEscala,
   situacaoNoProcessamento, abrirEscala, aprovar, contagemDoDia, diaSeguinte, dataAberta
 } from '../fixtures.js';
 import { avisosDoApp, lerVoos, mudarStatus, prazoDaAgenda, datasDoFormulario, registrarDeNovo } from '../telas/operacao.js';
-import { DIA, CONTAS, mundo, pedido, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, comHistorico, soNoPedido, conferirInvariantes } from './mundo.js';
+import { DIA, CONTAS, mundo, pedido, presosAs, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, comHistorico, soNoPedido, conferirInvariantes } from './mundo.js';
 
 test.describe.configure({ timeout: 60_000 });
 
 const QUINTA = '2026-11-12';
 const DEPOIS_DO_PRAZO = '2026-11-10T13:30:00-03:00';
-// 14 pedidos do dia e oito locais às 08:20 (Aluno 1020 a 1027): os dois últimos esperam
+// 14 pedidos do dia e oito locais às 08:20 (Aluno 1020 a 1027, que só podem nesse horário: as limitações deles): os dois
+// últimos esperam
+const PRESOS = presosAs('08:20', [1020, 1021, 1022, 1023, 1024, 1025, 1026, 1027]);
 const PEDIDOS = () => [...pedidosDoDia(14), ...Array.from({ length: 8 }, (_, i) => pedido(100 + i, 1020 + i, { horario: '08:20' }))];
 const foto = v => `${v.aluno} ${v.inicio} ${v.recurso} ${v.instrutor} ${v.status}`;
 const idDe = (servidor, aluno) => servidor.solicitacoes.find(p => p.aluno === aluno && !p.cancelada_em).id;
@@ -35,8 +35,8 @@ async function umMinutoDepois(o, texto) {
   await expect(avisosDoApp(o)).toContainText(texto);
 }
 
-test('(C5) a Secretaria cancela os próprios pedidos: o que aguarda, o aprovado antes e depois de a data ser aprovada (depois do prazo) e o do voo em voo; o Operador vê em um minuto, e a lista de espera anda', async ({ browser }) => {
-  const servidor = servidorDoMundo({ estado: mundo(), solicitacoes: PEDIDOS() });
+test('(C5) a Secretaria cancela os próprios pedidos: o que ainda não entrou na escala, o que voa antes e depois de a data ser aprovada (depois do prazo) e o do voo em voo; o Operador vê em um minuto, e a lista de espera anda', async ({ browser }) => {
+  const servidor = servidorDoMundo({ estado: mundo({ presos: PRESOS }), solicitacoes: PEDIDOS() });
   const fonte = fonteDoServidor(servidor);
   const secretaria = await abrirConta(browser, servidor, CONTAS.secretaria);
   const operador = await abrirConta(browser, servidor, CONTAS.operador);
@@ -45,10 +45,11 @@ test('(C5) a Secretaria cancela os próprios pedidos: o que aguarda, o aprovado 
   for (const [aluno, lugar] of [[1026, 1], [1027, 2]]) await expect(situacaoNoProcessamento(o, `Aluno ${aluno}`)).toHaveText(`Em espera às 08:20 · ${lugar}º`);
   await conferirInvariantes(o, fonte);
 
-  // 1. O que aguarda: ela registra e cancela; a página do Operador o mostra cancelado em um minuto, e a escala não muda
+  // 1. O que ainda não entrou na escala (ela registra; quem a atualiza é o Operador): ela cancela; a página do Operador o
+  // mostra cancelado em um minuto, e a escala não muda
   await irPara(s, 'age');
   await registrarPedido(s, { aluno: 'Aluno 1030', horario: '12:40' });
-  await expect(avisosDoApp(s)).toContainText('Pedido registrado: aguardando aprovação.');
+  await expect(avisosDoApp(s)).toContainText('Pedido registrado');
   const aguardava = idDe(servidor, 1030);
   await secretariaCancela(s, fonte, aguardava);
   await expect(avisosDoApp(s)).toContainText('Pedido cancelado.');
@@ -58,7 +59,7 @@ test('(C5) a Secretaria cancela os próprios pedidos: o que aguarda, o aprovado 
   await expect(linhaDaLista(o, aguardava)).toHaveClass(/\bapagado\b/);
   expect((await lerVoos(o)).map(foto)).toEqual(antes.map(foto));
 
-  // 2. O aprovado, com a data ainda não aprovada: em um minuto, "1 cancelado"; o voo sai com "Atualizar a escala", e o 1º
+  // 2. O que voa, com a data ainda não aprovada: em um minuto, "1 cancelado"; o voo sai com "Atualizar a escala", e o 1º
   // da lista de espera (Aluno 1026) entra às 08:20
   await secretariaCancela(s, fonte, idDe(servidor, 1020));
   await umMinutoDepois(o, /1 cancelado/);
@@ -71,7 +72,7 @@ test('(C5) a Secretaria cancela os próprios pedidos: o que aguarda, o aprovado 
   expect((await lerVoos(o)).some(v => v.aluno === 'Aluno 1020' && !v.cancelado)).toBe(false);
   await conferirInvariantes(o, fonte);
 
-  // 3. A data aprovada e o relógio depois do prazo (13:30): ela ainda cancela o aprovado; em um minuto, o Operador aplica,
+  // 3. A data aprovada e o relógio depois do prazo (13:30): ela ainda cancela o que voa; em um minuto, o Operador aplica,
   // o voo sai, Aluno 1027 entra às 08:20 e nenhum outro voo muda
   await abrirEscala(o);
   await comHistorico(fonte, () => aprovar(o));
@@ -101,7 +102,7 @@ test('(C5) a Secretaria cancela os próprios pedidos: o que aguarda, o aprovado 
   await fecharContas(secretaria, operador);
 });
 
-test('(C6) depois do prazo, o formulário da Secretaria não oferece a data; a Exceção da Coordenação do Operador registra aprovado, marcado, e o pedido entra na data aprovada em volta dos voos fixos', async ({ browser }) => {
+test('(C6) depois do prazo, o formulário da Secretaria não oferece a data; a Exceção da Coordenação do Operador registra marcado, e o pedido entra na data aprovada em volta dos voos fixos', async ({ browser }) => {
   const servidor = servidorDoMundo({ estado: mundo(), solicitacoes: pedidosDoDia(18), agora: DEPOIS_DO_PRAZO });
   const fonte = fonteDoServidor(servidor);
   const operador = await abrirConta(browser, servidor, CONTAS.operador, { agora: DEPOIS_DO_PRAZO });
@@ -120,14 +121,14 @@ test('(C6) depois do prazo, o formulário da Secretaria não oferece a data; a E
   expect(datas).not.toContain(DIA);
   expect(datas[0]).toBe(QUINTA);
 
-  // O Operador: a quarta com o prazo encerrado; a Exceção da Coordenação registra aprovado e marcado
+  // O Operador: a quarta com o prazo encerrado; a Exceção da Coordenação registra marcado
   await irPara(o, 'age');
   await campoDaAgenda(o, 'data').selectOption(DIA);
   await expect(prazoDaAgenda(o)).toContainText('Prazo encerrado');
   await comHistorico(fonte, () => registrarPedido(o, { aluno: 'Aluno 1030', horario: '11:30', por: 'Coordenação', botao: 'excecao' }));
-  await expect(avisosDoApp(o)).toContainText(/Pedido registrado e aprovado.* pela Exceção da Coordenação/);
+  await expect(avisosDoApp(o)).toContainText(/Pedido registrado.* pela Exceção da Coordenação/);
   const excecao = servidor.solicitacoes.find(p => p.aluno === 1030);
-  expect(excecao).toMatchObject({ data: DIA, excecao: true, aprovada_por: 'Operador de Teste' });
+  expect(excecao).toMatchObject({ data: DIA, excecao: true });
   await expect(linhaDaLista(o, excecao.id)).toContainText('Exceção da Coordenação');
   // Na data aprovada, ele entra em volta dos voos fixos: nenhum muda, e os pinos são os mesmos
   await irPara(o, 'proc');
@@ -142,7 +143,7 @@ test('(C6) depois do prazo, o formulário da Secretaria não oferece a data; a E
 });
 
 test('(C7) mudar o pedido de data: cancelado na quarta (o voo sai, a lista de espera anda) e registrado de novo na quinta, onde voa; o aluno nunca tem dois pedidos ao mesmo tempo', async ({ browser }) => {
-  const servidor = servidorDoMundo({ estado: mundo(), solicitacoes: PEDIDOS() });
+  const servidor = servidorDoMundo({ estado: mundo({ presos: PRESOS }), solicitacoes: PEDIDOS() });
   const fonte = fonteDoServidor(servidor);
   const operador = await abrirConta(browser, servidor, CONTAS.operador);
   const o = operador.page;
@@ -169,8 +170,8 @@ test('(C7) mudar o pedido de data: cancelado na quarta (o voo sai, a lista de es
   await irPara(o, 'age');
   // (a quinta ainda não tem escala gravada: só o pedido é gravado, sem o dia e sem o Histórico)
   await soNoPedido(fonte, () => registrarDeNovo(o, id, QUINTA), 'registrar_solicitacao', { paginas: [o] });
-  await expect(avisosDoApp(o)).toContainText('Pedido registrado e aprovado para qui 12/11');
-  expect(ativos().map(p => [p.data, p.horario, Boolean(p.aprovada_em)])).toEqual([[QUINTA, '08:20', true]]);
+  await expect(avisosDoApp(o)).toContainText('Pedido registrado para qui 12/11');
+  expect(ativos().map(p => [p.data, p.horario])).toEqual([[QUINTA, '08:20']]);
   await expect(contagemDoDia(o, QUINTA)).toHaveText(String(naQuinta + 1));
   expect((await lerVoos(o)).map(foto)).toEqual(quarta.map(foto));
 

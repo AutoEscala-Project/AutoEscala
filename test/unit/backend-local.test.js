@@ -12,6 +12,7 @@ import { CASOS_DA_AGENDA, CASOS_DA_CHAVE, CURSO_DOS_CASOS, pedidoDaChave, pedido
 import { CASOS_DAS_SOLICITACOES, AGORA_DOS_CASOS, DATAS_DOS_CASOS, ID_QUE_NAO_EXISTE, linhaDoCaso, pedidoDoPasso, situacaoDoCaso, paraOModoLocal } from '../helpers/casos-das-solicitacoes.js';
 import { cursosIniciais } from '../../js/programa.js';
 import { CASOS_DOS_IMPORTADOS } from '../helpers/casos-dos-importados.js';
+import { CASOS_DA_EDICAO, CAMPOS_QUE_FICAM, edicaoDoCaso, linhaDaEdicao, guardadoDaEdicao, EDICAO_DE_BASE, paraOModoLocal as edicaoParaOModoLocal } from '../helpers/casos-da-edicao.js';
 import { CASOS_DOS_DADOS_PESSOAIS, CADASTRO_DOS_CASOS, ALUNO_DOS_CASOS, VERSAO_DOS_CASOS, tabelaDoCaso, versaoLidaDoCaso } from '../helpers/casos-dos-dados-pessoais.js';
 
 beforeEach(() => simularNavegador());
@@ -488,6 +489,66 @@ describe('Backend local: agenda de solicitações', () => {
     const [s] = await backendLocal.listarSolicitacoes('2026-11-11', '2026-11-11');
     assert.deepEqual([s.cancelada_por, s.cancelada_em], ['Maria', antesDas13.toISOString()]);
     await assert.rejects(backendLocal.cancelarSolicitacao(id, 'Maria'), e => e.code === 'P0002');
+  });
+});
+
+// A edição dos pedidos (test/helpers/casos-da-edicao.js): os casos dos operadores (este navegador não tem contas), no
+// relógio dos casos, com o programa do curso ZZ1 e a conversão já feita
+describe('Backend local: a edição dos pedidos', () => {
+  const agora = new Date(AGORA_DOS_CASOS);
+  const preparar = caso => {
+    localStorage.setItem('acpm4_agenda_aprovacoes', '1');
+    localStorage.setItem('acpm4_agenda_aprovacoes_g', '1');
+    localStorage.setItem('acpm4_cursos', JSON.stringify({ cursos: [...cursosIniciais(), CURSO_DOS_CASOS], alteracoes: [] }));
+    const ids = {};
+    const existentes = caso.existentes.map((e, i) => { ids[e.chave] = 100 + i; return linhaDaEdicao(e, 100 + i); });
+    localStorage.setItem('acpm4_agenda', JSON.stringify(existentes));
+    return { ids, existentes };
+  };
+  const guardados = () => JSON.parse(localStorage.getItem('acpm4_agenda'));
+
+  for (const caso of CASOS_DA_EDICAO.filter(edicaoParaOModoLocal)) {
+    it(`caso da edição: ${caso.nome}`, async () => {
+      const { ids, existentes } = preparar(caso);
+      const id = ids[caso.editar || 'a'] ?? ID_QUE_NAO_EXISTE;
+      const edicao = backendLocal.editarSolicitacao({ id, ...edicaoDoCaso(caso) }, agora);
+      if (caso.erro) {
+        await assert.rejects(edicao, e => e.code === caso.erro.code && (e.campo ?? null) === caso.erro.campo);
+        assert.deepEqual(guardados(), existentes, 'nada muda');
+        return;
+      }
+      assert.equal(await edicao, agora.toISOString());
+      const lista = guardados();
+      const antes = existentes.find(s => s.id === id), depois = lista.find(s => s.id === id);
+      assert.deepEqual(guardadoDaEdicao(depois), caso.fica);
+      for (const campo of CAMPOS_QUE_FICAM) assert.deepEqual(depois[campo], antes[campo], campo);
+      assert.equal(depois.editada_em, agora.toISOString());
+      assert.deepEqual(lista.map(s => s.id), existentes.map(s => s.id), 'a ordem e os ids ficam');
+      assert.deepEqual(lista.filter(s => s.id !== id), existentes.filter(s => s.id !== id), 'os outros pedidos não mudam');
+    });
+  }
+
+  it('a confirmação nova guarda quem editou; a que fica guarda quem confirmou antes', async () => {
+    const LOCAL = { missao: 'Voo Local', horario: '08:20', recurso: 'C152' };
+    const locais = Array.from({ length: 6 }, (_, i) => ({ chave: `l${i}`, data: 'aberta', missao: 'Voo Local', aluno: 2000 + i }));
+    const { ids } = preparar({ existentes: [...locais, { chave: 'a', data: 'aberta' }, { chave: 'b', data: 'aberta', ...LOCAL, confirmado: true }] });
+    await backendLocal.editarSolicitacao({ id: ids.a, ...edicaoDoCaso({ edicao: { ...LOCAL, confirmarLimite: true, editadoPor: ' Joana ' } }) }, agora);
+    await backendLocal.editarSolicitacao({ id: ids.b, ...edicaoDoCaso({ edicao: { ...LOCAL, horas: 3 } }) }, agora);
+    const [a, b] = ['a', 'b'].map(k => guardados().find(s => s.id === ids[k]));
+    assert.deepEqual([a.limite_confirmado_por, a.limite_confirmado_em], ['Joana', agora.toISOString()]);
+    assert.deepEqual([b.limite_confirmado_por, b.limite_confirmado_em, b.horas], ['Secretaria de teste', agora.toISOString(), 3]);
+  });
+
+  it('pelo ApiClient com o backend local: resolve com a hora da edição', async () => {
+    const { ids } = preparar({ existentes: [{ chave: 'a', data: 'aberta' }] });
+    const antes = ApiClient.backend;
+    ApiClient.backend = { ...backendLocal, editarSolicitacao: dados => backendLocal.editarSolicitacao(dados, agora) };
+    try {
+      assert.equal(await ApiClient.editarSolicitacao({ id: ids.a, ...EDICAO_DE_BASE }), agora.toISOString());
+    } finally {
+      ApiClient.backend = antes;
+    }
+    assert.equal(guardados()[0].editada_por, 'Joana');
   });
 });
 

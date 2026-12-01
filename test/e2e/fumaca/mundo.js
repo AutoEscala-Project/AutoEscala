@@ -1,12 +1,12 @@
 // O mundo dos testes de fumaça: um dia de operação de tamanho real (dezenas de alunos, a frota inteira, 40 INVAs, o PP
 // com o programa), aberto no modo local (o localStorage deste navegador) ou no compartilhado (o servidor Supabase falso,
-// com duas contas: a Secretaria que registra e o Operador que aprova), e as invariantes que valem depois de cada passo:
+// com duas contas: a Secretaria que registra e edita os pedidos e o Operador que opera a escala), e as invariantes que valem depois de cada passo:
 // nenhum aluno em dois voos ao mesmo tempo, nenhum recurso ou INVA em dois voos ao mesmo tempo (no intervalo efetivo: o
 // atrasado no horário novo; o atraso que invade outro voo só com o aviso "Atraso: …"), nenhum voo fora das faixas do INVA ou tocando uma pausa, nenhum
 // voo num avião (ou na Sala Ground) indisponível na data nem além da revisão de 50 horas sem o conflito marcado (conferidos nos
 // dados gravados da data, sem a regra do app), os pinos no lugar, o mapa (Por recurso e Por instrutor) igual à Lista, cada
-// conflito uma vez nos avisos e nenhum num voo cancelado, cada pedido aprovado voando, esperando ou fora com o porquê (e
-// nenhum que aguarda ou foi cancelado voando), e cada gravação do dia com a entrada dela no Histórico (contadas uma a uma:
+// conflito uma vez nos avisos e nenhum num voo cancelado, cada pedido voando, esperando ou fora com o porquê (e nenhum
+// cancelado voando), e cada gravação do dia com a entrada dela no Histórico (contadas uma a uma:
 // as gravações que o servidor falso recebe, ou as do localStorage)
 // O relógio das páginas é o de test/e2e/fixtures.js: ter 10/11/2026 12:00; a data aberta é amanhã, qua 11/11
 import { expect } from '@playwright/test';
@@ -22,10 +22,17 @@ export { CONTAS };
 export const DIA = AMANHA;
 
 // Os alunos: Aluno 1000 a Aluno 10NN, sem voo marcado (a demanda vem dos pedidos); os seis primeiros no PP, com o
-// programa. Pesos variados (55 a 95 kg) para o envelope dos C152
-export function mundo({ alunos = 36, extra = () => {} } = {}) {
+// programa. Pesos variados (55 a 95 kg) para o envelope dos C152. presos: os alunos que só podem decolar num horário (as
+// limitações deles, { 1026: '08:20' }): sem lugar nele, esperam na lista de espera dele; o outro aluno vai para outro
+// horário (Pedro, 30/11: o horário do pedido é a 1ª preferência)
+export function mundo({ alunos = 36, presos = {}, extra = () => {} } = {}) {
   const estado = estadoSintetico();
-  estado.stu = Array.from({ length: alunos }, (_, i) => aluno(1000 + i, { fly: false }, { kg: 55 + ((i * 13) % 41), ...(i < 6 ? { curso: 'PP' } : {}) }));
+  const limitacoes = id => {
+    if (!Object.hasOwn(presos, id)) return {};
+    const [h, m] = presos[id].split(':').map(Number);
+    return { limitacoes: { horarios: [{ de: h * 60 + m, ate: h * 60 + m + 10 }] } };
+  };
+  estado.stu = Array.from({ length: alunos }, (_, i) => aluno(1000 + i, { fly: false }, { kg: 55 + ((i * 13) % 41), ...(i < 6 ? { curso: 'PP' } : {}), ...limitacoes(1000 + i) }));
   estado.nid = 1000 + alunos;
   extra(estado);
   return estado;
@@ -39,15 +46,15 @@ export function cursosDoMundo() {
   return cursosIniciais().map(c => (c.sigla === 'PP' ? pp : c));
 }
 
-// Um pedido como o servidor (e a agenda deste navegador) o guarda: um Voo Local no C152 às 08:20 de amanhã, aprovado, por
-// padrão. aprovado: false, aguardando a aprovação
-export function pedido(id, alunoId, { aprovado = true, data = DIA, ...extra } = {}) {
+// Um pedido como o servidor (e a agenda deste navegador) o guarda: um Voo Local no C152 às 08:20 de amanhã. Não há
+// aprovação (Pedro, 30/11): as colunas dela ficam no banco, vazias, e todo pedido não cancelado vai para a escala
+export function pedido(id, alunoId, { data = DIA, ...extra } = {}) {
   return {
     id, data, aluno: alunoId, aluno_nome: `Aluno ${alunoId}`, missao: 'Voo Local', janela: 'horario', horario: '08:20', horario2: null, horas: 1, recurso: 'C152',
     observacao: null, registrado_por: 'Maria', registrado_em: `2026-11-10T13:${String(id % 60).padStart(2, '0')}:00.000Z`, conta: 'Secretaria de Teste', excecao: false,
     cancelada_em: null, cancelada_por: null, missao_do_curso: null, usuario: null, limite_confirmado_por: null, limite_confirmado_em: null,
-    aprovada_em: aprovado ? '2026-11-10T14:30:00.000Z' : null, aprovada_por: aprovado ? 'Operador de Teste' : null, aprovada_usuario: null,
-    aprovacao_retirada_em: null, aprovacao_retirada_por: null, aprovacao_retirada_usuario: null,
+    aprovada_em: null, aprovada_por: null, aprovada_usuario: null, aprovacao_retirada_em: null, aprovacao_retirada_por: null, aprovacao_retirada_usuario: null,
+    editada_em: null, editada_por: null, editada_usuario: null,
     ...extra
   };
 }
@@ -68,11 +75,11 @@ const MISTURA = [
 // PA-34, os de 30 em 30 minutos
 const HORARIOS = ['06:30', '08:20', '10:10', '11:30', '12:40', '13:40', '14:30'];
 const DO_PA34 = ['07:00', '08:30', '10:00', '11:30', '13:00', '14:00', '15:00'];
-export function pedidosDoDia(n, { primeiroId = 1, primeiroAluno = 1000, aprovado = () => true } = {}) {
+export function pedidosDoDia(n, { primeiroId = 1, primeiroAluno = 1000 } = {}) {
   return Array.from({ length: n }, (_, i) => {
     const m = MISTURA[i % MISTURA.length];
     const horario = (m.recurso === 'PA-34' ? DO_PA34 : HORARIOS)[(i * 3) % HORARIOS.length];
-    return pedido(primeiroId + i, primeiroAluno + i, { ...m, horario, aprovado: aprovado(i) });
+    return pedido(primeiroId + i, primeiroAluno + i, { ...m, horario });
   });
 }
 
@@ -80,8 +87,8 @@ export function pedidosDoDia(n, { primeiroId = 1, primeiroAluno = 1000, aprovado
 // revisão cada um, e nove locais de 1 h, três em cada horário (06:30, 08:20 e 10:10; Aluno 1030 a 1038): um dos quatro voa
 // três vezes, e em cada horário um fica livre. O resto do dia nos outros tipos
 export const C152 = ['PP-LJV', 'PR-BTB', 'PR-IGU', 'PR-MLB'];
-export const frotaCurta = () => mundo({
-  alunos: 40, extra: e => {
+export const frotaCurta = ({ presos = {} } = {}) => mundo({
+  alunos: 40, presos, extra: e => {
     for (const r of FROTA_POR_TIPO.C152) e.av[r] = C152.includes(r);
     e.horas = Object.fromEntries(C152.map(r => [r, 45]));
   }
@@ -182,8 +189,8 @@ export const fonteLocal = page => ({
   emAndamento: async () => 0
 });
 // As funções do servidor que gravam alguma coisa (a vigia, as leituras, a contagem do calendário e o painel não)
-export const FUNCOES_QUE_GRAVAM = ['salvar_dia', 'salvar_documento', 'registrar_historico', 'importar_historico', 'registrar_solicitacao', 'cancelar_solicitacao',
-  'aprovar_solicitacoes', 'retirar_aprovacao_da_solicitacao', 'registrar_resultado', 'salvar_curso', 'importar_cursos', 'salvar_dados_pessoais', 'criar_conta', 'excluir_conta'];
+export const FUNCOES_QUE_GRAVAM = ['salvar_dia', 'salvar_documento', 'registrar_historico', 'importar_historico', 'registrar_solicitacao', 'editar_solicitacao',
+  'cancelar_solicitacao', 'registrar_resultado', 'salvar_curso', 'importar_cursos', 'salvar_dados_pessoais', 'criar_conta', 'excluir_conta'];
 const TIPO_NO_REGISTRO = { salvar_dia: 'dia', registrar_historico: 'historico', salvar_documento: 'cadastro' };
 // pagina: a do Operador (a que semGravacoes e soNoPedido deixam terminar o que começou), quando há uma
 export const fonteDoServidor = (servidor, pagina = null) => ({
@@ -239,9 +246,9 @@ export async function comHistorico(fonte, acao, { entradas = null } = {}) {
   if (entradas !== null) await expect.poll(() => fonte.historico(), { message: `${entradas} entradas a mais no Histórico` }).toBe(antes + entradas);
 }
 
-// Uma gravação só no pedido (registrar sem aprovar, cancelar o pedido que ainda não estava no dia, registrar de novo para
-// uma data sem escala gravada): o pedido é gravado (no servidor, uma chamada da função dada que deu certo; neste navegador,
-// a agenda), e o dia, não; nem o Histórico (o pedido guarda quem fez e quando: aprovada_por, cancelada_por). Conferido
+// Uma gravação só no pedido (registrar ou editar numa data sem escala gravada, cancelar o pedido que ainda não estava no
+// dia, registrar de novo para outra data): o pedido é gravado (no servidor, uma chamada da função dada que deu certo; neste
+// navegador, a agenda), e o dia, não; nem o Histórico (o pedido guarda quem fez e quando: editada_por, cancelada_por). Conferido
 // quando o pedido aparece e de novo depois de as páginas terem tido a chance de gravar o resto (deixarTerminar; paginas: as
 // que fazem o passo, sem elas a da fonte)
 export async function soNoPedido(fonte, acao, funcao, { paginas } = {}) {
@@ -424,11 +431,10 @@ async function violacoesDoMapa(page, voos, { aprovada }) {
   return erros;
 }
 
-// Os pedidos da data (os gravados) contra o que o operador vê: cada pedido aprovado e não cancelado voa (uma linha da Lista,
+// Os pedidos da data (os gravados) contra o que o operador vê: cada pedido não cancelado voa (uma linha da Lista,
 // também a cancelada pelo status, com o motivo), espera ("Em espera às 08:20 · 1º" no Processamento) ou ficou fora com o
 // porquê ("Não coube na escala: …", ou tirado pelo operador); o "Na escala" do Processamento é o horário da Lista; nenhum
-// pedido que aguarda a aprovação ou foi cancelado voa (fora o voo em andamento, que fica), a não ser que o aluno tenha
-// outro pedido aprovado. O que o Processamento já diz que espera "Atualizar a escala" vale (a mudança feita em outro
+// pedido cancelado voa (fora o voo em andamento, que fica), a não ser que o aluno tenha outro pedido. O que o Processamento já diz que espera "Atualizar a escala" vale (a mudança feita em outro
 // computador). Abre o Processamento e volta à Escala
 export async function violacoesDosPedidos(page, fonte, { data = DIA } = {}) {
   const pedidos = (await fonte.pedidos()).filter(p => p.data === data);
@@ -437,8 +443,8 @@ export async function violacoesDosPedidos(page, fonte, { data = DIA } = {}) {
   const linhas = await lerProcessamento(page);
   await abrirEscala(page);
   const erros = [];
-  const aprovado = p => Boolean(p.aprovada_em) && !p.cancelada_em;
-  const vale = new Set(pedidos.filter(aprovado).map(p => p.aluno_nome));
+  const ativo = p => !p.cancelada_em;
+  const vale = new Set(pedidos.filter(ativo).map(p => p.aluno_nome));
   for (const p of pedidos) {
     const doAluno = voos.filter(v => v.aluno === p.aluno_nome);
     const linha = linhas.find(l => l.nome === p.aluno_nome && !l.apagado) || linhas.find(l => l.nome === p.aluno_nome);
@@ -446,9 +452,9 @@ export async function violacoesDosPedidos(page, fonte, { data = DIA } = {}) {
     // O que o app já diz ao operador que falta fazer ("sai com Atualizar a escala", "Entra com Atualizar a escala") ou que
     // fica de propósito (o voo em andamento, "o voo fica na escala: …")
     const avisado = /sai com Atualizar a escala|^Entra com Atualizar a escala$|o voo fica na escala|marque Pousou ou Cancelado/.test(situacao);
-    if (!aprovado(p)) {
+    if (!ativo(p)) {
       const voa = doAluno.filter(v => !v.cancelado && !['Atrasado', 'Em Voo', 'Pousou'].includes(v.status));
-      if (voa.length && !vale.has(p.aluno_nome) && !avisado) erros.push(`${p.aluno_nome} (pedido ${p.id}, ${p.cancelada_em ? 'cancelado' : 'aguardando aprovação'}) voa às ${voa[0].inicio}`);
+      if (voa.length && !vale.has(p.aluno_nome) && !avisado) erros.push(`${p.aluno_nome} (pedido ${p.id}, cancelado) voa às ${voa[0].inicio}`);
       continue;
     }
     if (doAluno.length) {
@@ -457,8 +463,8 @@ export async function violacoesDosPedidos(page, fonte, { data = DIA } = {}) {
       if (doAluno.every(v => v.cancelado) && !doAluno.some(v => v.detalhe)) erros.push(`${p.aluno_nome}: o voo cancelado sem o motivo`);
       continue;
     }
-    if (!avisado && !/^(Em espera às \d\d:\d\d · \d+º|Não coube na escala: .+|Tirado da escala|Tirado desta data)$/.test(situacao)) {
-      erros.push(`${p.aluno_nome} (pedido ${p.id}, aprovado) não voa, não espera e não diz por quê: ${situacao}`);
+    if (!avisado && !/^(Em espera às \d\d:\d\d · \d+º|Não coube na escala: .+|Tirado da escala( nesta data)?|Tirado desta data antes: Trazer de volta)$/.test(situacao)) {
+      erros.push(`${p.aluno_nome} (pedido ${p.id}) não voa, não espera e não diz por quê: ${situacao}`);
     }
   }
   return erros;
@@ -501,3 +507,6 @@ export async function abrirOperador({ modo, browser, page, estado = mundo(), ped
 }
 // O id do pedido (não cancelado) do aluno
 export const idDoPedido = async (operador, alunoId) => (await operador.pedidos()).find(p => p.aluno === alunoId && !p.cancelada_em).id;
+
+// Os alunos (ids) presos ao mesmo horário ('08:20'): { 1026: '08:20', … }
+export const presosAs = (horario, ids) => Object.fromEntries(ids.map(id => [id, horario]));

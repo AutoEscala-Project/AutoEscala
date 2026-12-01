@@ -1,7 +1,7 @@
 // O inativo no cadastro (formato 26; a chave que inativa chega no F2): na data aberta de hoje em diante, o instrutor e o
 // recurso inativos não são escolhidos nem oferecidos; a escala gravada antes, com voos dele, avisa e se refaz com "Refazer a
 // escala"; o pedido do aluno inativo fica registrado, "Aluno inativo", fora dos pendentes
-import { test, expect, appPronto, irPara, abrirEscala, abrirAvisosDaEscala, abrirHistorico, entradasDoHistorico, campoDaAgenda, AMANHA, linhasDosPedidos, aprovarNaLinha, botaoDosPedidos } from './fixtures.js';
+import { test, expect, appPronto, irPara, abrirEscala, abrirAvisosDaEscala, abrirHistorico, entradasDoHistorico, campoDaAgenda, AMANHA, linhasDosPedidos, botaoDosPedidos } from './fixtures.js';
 import { documentosAtuais } from './supabase-falso.js';
 import { estadoSintetico } from '../helpers/estado.js';
 import { comExemplo } from '../helpers/exemplo.js';
@@ -71,10 +71,10 @@ test.describe('O inativo no cadastro', () => {
     await abrirComInativos(page);
     await irPara(page, 'age');
     await expect(linhasDosPedidos(page)).toContainText(['Aluno inativo']);
-    await expect(aprovarNaLinha(page, 'Aluno inativo')).toHaveCount(0);
+    await expect(linhasDosPedidos(page)).not.toContainText(['aguardando aprovação']);
     await expect(botaoDosPedidos(page, 'importar')).toHaveCount(0);
     await expect(campoDaAgenda(page, 'aluno').locator('option', { hasText: 'Aluno Fictício Inativo' })).toHaveCount(0);
     await irPara(page, 'proc');
-    await expect(page.locator('#proc > li.lista-linha', { hasText: 'Aluno Fictício Inativo' }).locator('.lista-l3')).toHaveText(/^(Aluno inativo: o pedido entra quando ele voltar a ativo|Aguardando aprovação)$/);
+    await expect(page.locator('#proc > li.lista-linha', { hasText: 'Aluno Fictício Inativo' }).locator('.lista-l3')).toHaveText('Aluno inativo: o pedido entra quando ele voltar a ativo');
   });
 });

@@ -36,6 +36,9 @@ const ambiente = ({ registros = [], ...resto } = {}) => ({
   programa: [PP], situacao: situacaoPorMissao(registros), inferir: true, data: DATA, hoje: HOJE, agora: 600, semHoras: false, ...resto
 });
 const codigos = lista => lista.map(i => i.codigo);
+// O aluno que só pode começar nesses horários (as limitações). O horário exato do pedido é a preferência (Pedro, 30/11):
+// sem as limitações, o pedido do horário cheio vai para outro horário, e o aluno não fica fora da escala
+const soAs = (...minutos) => ({ limitacoes: { horarios: minutos.map(m => ({ de: m, ate: m + 10 })) } });
 const opcoes = grupos => grupos.flatMap(g => g.opcoes);
 const semAlternativas = ({ alternativas, resumo, conflito, ...item }) => item;
 // O que parava o agendamento: os bloqueios e, desde a decisão 4 (F1g), os conflitos, que avisam e pedem "Agendar mesmo
@@ -53,9 +56,10 @@ function agendar(estado, { amb = ambiente(), contexto = 'dia', escolhas = {}, to
   return { base, formulario, sim, fKey, avaliacao: avaliarAgendamento({ estado, base, baseComPesos, sim, estadoDaSim, fKey, formulario, ambiente: amb }) };
 }
 
-// Dois instrutores; o Aluno 1000 voa às 06:30 (o app escolheu); o Aluno 1001, do PP, não voa hoje
-const doDia = ({ ins = [instrutor(1, 9), instrutor(2, 9)], s1000 = {}, s1001 = {}, extra = {} } = {}) => ({
-  ...cenario({ ins, stu: [aluno(1000, { p1: 390, p2: -1, ...s1000 }, { curso: 'PP' }), aluno(1001, { fly: false, ...s1001 }, { curso: 'PP' })] }),
+// Dois instrutores; o Aluno 1000 voa às 06:30 (o app escolheu); o Aluno 1001, do PP, não voa hoje. e1000: o que muda no
+// cadastro do Aluno 1000 (as limitações)
+const doDia = ({ ins = [instrutor(1, 9), instrutor(2, 9)], s1000 = {}, s1001 = {}, e1000 = {}, extra = {} } = {}) => ({
+  ...cenario({ ins, stu: [aluno(1000, { p1: 390, p2: -1, ...s1000 }, { curso: 'PP', ...e1000 }), aluno(1001, { fly: false, ...s1001 }, { curso: 'PP' })] }),
   ...extra
 });
 
@@ -731,7 +735,7 @@ describe('Agendamento: a conferência', () => {
 
   it('o voo que sai da escala e o conflito que só o peso digitado cria pedem confirmação', () => {
     // Um instrutor só: o Aluno 1000 só pode às 06:30 e sai da escala quando o 1001 fica com o instrutor às 06:30
-    const estado = doDia({ ins: [instrutor(1, 9)], s1000: { jan: 'h390' } });
+    const estado = doDia({ ins: [instrutor(1, 9)], s1000: { jan: 'h390' }, e1000: soAs(390) });
     const saem = conferir(estado, { escolhas: { aluno: 1001, horario: 390 }, tocados: ['horario'] }).avisos;
     assert.deepEqual(saem.map(a => [a.codigo, a.resumo]), [['saem', 'tira 1 voo da escala']]);
     assert.match(saem[0].texto, /^Agendar aqui tira da escala: Aluno 1000 \(.+\)\.$/);
@@ -777,8 +781,8 @@ describe('Agendamento: a conferência', () => {
     semPar.ins[0].on = false;
     assert.deepEqual(conferir(semPar, { escolhas: { aluno: 1001, missao: 'missao:PP:CT-01', horario: 500, horas: '1,5', instrutor: 2 }, tocados: ['missao', 'horario', 'horas', 'instrutor'] }).avisos
       .filter(a => a.codigo === 'fora-do-priorizar'), []);
-    const fora = doDia({ ins: [instrutor(1, 9)], s1000: { jan: 'h390' } });
-    fora.stu.push(aluno(1002, { p1: 390, p2: -1, jan: 'h390' }));
+    const fora = doDia({ ins: [instrutor(1, 9)], s1000: { jan: 'h390' }, e1000: soAs(390) });
+    fora.stu.push(aluno(1002, { p1: 390, p2: -1, jan: 'h390' }, soAs(390)));
     // Um voo novo (o padrão seria encaixar o pedido que ficou fora): o outro pedido continua fora, com a nota
     assert.ok(codigos(conferir(fora, { escolhas: { aluno: 1002, missao: 'tipo:Voo Local', horario: 500 }, tocados: ['missao', 'horario'] }).notas).includes('pedido-fora'));
   });
@@ -820,7 +824,7 @@ describe('Agendamento: os instrutores', () => {
 describe('Agendamento: os voos de hoje do aluno (mover e encaixar)', () => {
   const amb = ambiente({ registros: aprovadas(1001, ['IN-01']) });
   // Um instrutor só: o Aluno 1001 (prioridade 5) voa às 06:30; o Aluno 1000 só pode às 06:30 e fica fora da escala
-  const comFora = () => doDia({ ins: [instrutor(1, 9)], s1000: { jan: 'h390', etapa: 'IN-01', cursoDaEtapa: 'PP' }, s1001: { fly: true, p1: 390, p2: -1, pr: 5 } });
+  const comFora = () => doDia({ ins: [instrutor(1, 9)], s1000: { jan: 'h390', etapa: 'IN-01', cursoDaEtapa: 'PP' }, e1000: soAs(390), s1001: { fly: true, p1: 390, p2: -1, pr: 5 } });
   const deHoje = f => f.missoes.grupos.find(g => g.rotulo === 'Voos de amanhã do aluno');
 
   it('o padrão nunca é a missão seguinte por cima de um pedido que já existe: o que ficou fora entra; o que tem a próxima muda de lugar', () => {
@@ -1043,7 +1047,7 @@ describe('Agendamento: os voos de hoje do aluno (mover e encaixar)', () => {
     const aprovada = agendar(estado, { escolhas: { aluno: 1000, missao: 'pedido:0', horario: 760 }, tocados: ['missao', 'horario'] }).avaliacao;
     assert.deepEqual(aprovada.avisos.map(a => a.texto), [`O voo de Aluno 1000 está fixo (escala aprovada): ele sai das ${hm(de.a)} na sala de Ground e fica fixo no horário novo.`]);
     // O Ground que ficou fora (só às 06:30, com a janela fechada), pela linha do PR-VOB: o contexto diz que ele vai para a sala
-    const fora = cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, { ...GROUND_C152, p1: 390, p2: -1, jan: 'h390' })], janelasOff: [0] });
+    const fora = cenario({ ins: [instrutor(1, 9)], stu: [aluno(1000, { ...GROUND_C152, p1: 390, p2: -1, jan: 'h390' }, soAs(390))], janelasOff: [0] });
     const g = agendar(fora, { contexto: { r: 'PR-VOB', minuto: 600 }, escolhas: { aluno: 1000 } }).formulario;
     assert.deepEqual([g.missao, g.acao, g.recurso, g.horario], ['pedido:0', 'encaixar', 'SALA-GROUND', 610]);
     assert.equal(g.contextoTexto, 'Sala Ground · clique perto das 10:00 → 10:10 (horários das aulas de Ground). O PR-VOB não serve ao Ground C152: o voo vai na sala de Ground.');
@@ -1272,7 +1276,7 @@ describe('Agendamento: a prévia e o rodízio', () => {
 
   it('a prévia diz o voo que sai da escala com o motivo, e "Nenhum outro voo muda." sem mudança', () => {
     // Um instrutor só: o Aluno 1000 só pode às 06:30 e sai quando o 1001 fica com o instrutor às 06:30
-    const estado = doDia({ ins: [instrutor(1, 9)], s1000: { jan: 'h390' } });
+    const estado = doDia({ ins: [instrutor(1, 9)], s1000: { jan: 'h390' }, e1000: soAs(390) });
     const { avaliacao } = agendar(estado, { amb: ambiente({ registros: aprovadas(1001, ['IN-01']) }), escolhas: { aluno: 1001, horario: 390 }, tocados: ['horario'] });
     assert.match(avaliacao.previa.linhas[0], /^Entra: Aluno 1001 · Voo Local · 06:30–07:30 · /);
     assert.match(avaliacao.previa.linhas[1], /^Sai: Aluno 1000 \(.+\)$/);

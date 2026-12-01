@@ -128,16 +128,16 @@ describe('Glossário', () => {
   it('o glossário das telas é o das funcionalidades ligadas no app', () => assert.deepEqual(GLOSSARIO, montarGlossario(ligada)));
 });
 
-// Pedidos: a missão do pedido pelo curso do aluno e o 7º voo local, com o limite da configuração (F1c); a aprovação, a 2ª
-// preferência e a lista de espera do 7º (D2), num grupo "Pedidos"
+// Pedidos: a missão do pedido pelo curso do aluno e o 7º voo local, com o limite da configuração (F1c); a edição (a
+// aprovação saiu: Pedro, 30/11), a 2ª preferência e o 7º sem a confirmação, num grupo "Pedidos"
 describe('Glossário: Pedidos', () => {
-  it('os termos dos pedidos ficam no grupo "Pedidos": a aprovação, a 2ª preferência, o 7º voo local com os dois caminhos', () => {
+  it('os termos dos pedidos ficam no grupo "Pedidos": a edição, a 2ª preferência, o 7º voo local com os dois caminhos', () => {
     assert.ok(TELAS_DO_GLOSSARIO.includes('Pedidos') && !TELAS_DO_GLOSSARIO.includes('Agenda'));
-    for (const id of ['missao-do-pedido', 'recurso-do-pedido', 'setimo-voo-local', 'excecao', 'aprovar-pedido', 'segunda-preferencia-do-pedido']) assert.equal(GLOSSARIO[id].tela, 'Pedidos', id);
-    assert.match(GLOSSARIO['aprovar-pedido'].texto, /Aguardando aprovação/);
+    for (const id of ['missao-do-pedido', 'recurso-do-pedido', 'setimo-voo-local', 'excecao', 'editar-pedido', 'segunda-preferencia-do-pedido']) assert.equal(GLOSSARIO[id].tela, 'Pedidos', id);
+    assert.match(GLOSSARIO['editar-pedido'].texto, /lugar dele na fila/);
     assert.match(GLOSSARIO['segunda-preferencia-do-pedido'].texto, /outro horário exato/);
-    assert.match(GLOSSARIO['setimo-voo-local'].texto, /“Registrar na lista de espera”/);
-    assert.match(GLOSSARIO.excecao.texto, /nasce aprovado/);
+    assert.match(GLOSSARIO['setimo-voo-local'].texto, /“Sem confirmar o 7º”, e o motor o põe em outro horário/);
+    assert.match(GLOSSARIO.excecao.texto, /marcado como exceção/);
   });
 
   it('a missão do pedido vem do curso do aluno, e o 7º voo local pede a confirmação', () => {

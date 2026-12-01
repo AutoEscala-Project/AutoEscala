@@ -30,10 +30,10 @@ test('(11) reabrir a data aprovada, mudar e aprovar de novo', async ({ browser }
   await expect.poll(async () => (await fonte.dia()).aprovacao).toBeNull();
   await conferirInvariantes(o, fonte);
 
-  // Mudar: um pedido novo, aprovado na hora, e um voo para outro horário (a escala aberta refaz)
+  // Mudar: um pedido novo, na escala na hora, e um voo para outro horário (a escala aberta refaz)
   await irPara(o, 'age');
   await comHistorico(fonte, () => registrarPedido(o, { aluno: 'Aluno 1030', horario: '11:30', por: 'Coordenação' }));
-  await expect(avisosDoApp(o)).toContainText(/Pedido registrado e aprovado: Aluno 1030 na escala 11:30/);
+  await expect(avisosDoApp(o)).toContainText(/Pedido registrado: Aluno 1030 na escala 11:30/);
   await abrirEscala(o);
   await comHistorico(fonte, async () => {
     await editarPelaLista(o, '1001_0_1');

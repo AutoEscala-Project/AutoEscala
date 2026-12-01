@@ -17,7 +17,7 @@ import { aluno, cenario, instrutor, apenas, GROUND_C152 } from '../helpers/monta
 const dia = () => cenario({
   ins: [instrutor(1, 9), instrutor(2, 9), instrutor(3, 9)],
   semAeronaves: apenas('C152', 'PP-LJV'),
-  stu: [aluno(1000, { p1: 390, p2: -1 }), aluno(1001, { p1: 500, p2: -1 }), aluno(1003, { p1: 390, p2: -1, jan: 'h390' })]
+  stu: [aluno(1000, { p1: 390, p2: -1 }), aluno(1001, { p1: 500, p2: -1 }), aluno(1003, { p1: 390, p2: -1, jan: 'h390', limitacoes: { horarios: [{ de: 390, ate: 400 }] } })]
 });
 const diaGuardado = page => page.evaluate(d => localStorage.getItem(`acpm4_dia_${d}`), AMANHA);
 const pedidoGuardado = (page, id) => page.evaluate(([d, id]) => JSON.parse(localStorage.getItem(`acpm4_dia_${d}`)).pedidos[id], [AMANHA, id]);
