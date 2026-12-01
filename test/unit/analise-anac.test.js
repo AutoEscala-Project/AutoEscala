@@ -158,3 +158,17 @@ describe('ANAC e CIV: o filtro "Licença" (uma só)', () => {
     assert.deepEqual([...todas.matchAll(/<article class="anac-cartao[^"]*"[^>]*>.*?anac-sigla">([A-Z]+)</g)].map(m => m[1]), ['PPA', 'PCA', 'MLTE']);
   });
 });
+
+describe('ANAC e CIV: o item do CMA na prontidão (civ-api)', () => {
+  it('aparece como "CMA", com a base do RBAC 67', () => {
+    const r = { prontidao: [{ id: 'PCA', jaPossui: false, pronta: false, pendencias: [], vooDeCheque: null,
+      itens: [{ item: 'cma', base: 'RBAC 67.13', situacao: 'pendente', detalhe: 'Exige CMA de 1ª classe; a ANAC lista CMA de 2ª classe.' }] }] };
+    const html = resultadoHtml(r, { alvo: 'PCA' });
+    assert.match(html, /<strong>CMA<\/strong>[^]*anac-base">RBAC 67\.13<[^]*Exige CMA de 1ª classe; a ANAC lista CMA de 2ª classe\./);
+  });
+
+  it('a classe com a categoria junto, como no CMA de 2ª classe com IFR', () => {
+    const r = { cma: { ok: true, cma: { classe: 'Segunda - Piloto Privado com Habilitacao IFR', validade: '2030-01-10', vencido: false, diasRestantes: 400 } } };
+    assert.match(resultadoHtml(r), /<strong>2ª classe · Piloto Privado com Habilitacao IFR<\/strong>/);
+  });
+});
