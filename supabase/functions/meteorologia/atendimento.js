@@ -12,20 +12,15 @@
 //   que tem (até 3 horas: quem lê vê a hora da observação; o TAF, só o que ainda cobre agora) ou o erro 502, com a
 //   mensagem em português (e o detalhe com o texto nosso: nunca a chave nem o que a REDEMET mandou)
 import { enderecos, lerMensagens, montarResposta } from './mensagens.js';
+import { origemPermitida } from '../_shared/origens.js';
 
 const CACHE_MS = 5 * 60000;
 const VELHO_DEMAIS_MS = 3 * 3600000;
 const TEMPO_MAXIMO_MS = 12000;
 const SESSAO_MS = 5 * 60000;
 
-const ORIGENS = [
-  'https://autoescala.autoescala-acpm.workers.dev',
-  'https://autoescala-previa.autoescala-acpm.workers.dev',
-  'https://gdruumond.github.io',
-  'https://thephfernandes.github.io'
-];
-const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
-export const origemPermitida = origem => typeof origem === 'string' && (ORIGENS.includes(origem) || LOCAL.test(origem));
+// As origens do app ficam em _shared/origens.js (a função anac usa as mesmas)
+export { origemPermitida };
 
 function cabecalhosCors(req) {
   const origem = req.headers.get('origin');
