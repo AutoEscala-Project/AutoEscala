@@ -1,7 +1,7 @@
 # AutoEscala - ACPM
 
 Planejamento da escala diária de voo, simulador e Ground School do ACPM.
-Publicada no Cloudflare em https://autoescala.autoescala-acpm.workers.dev/ (branch `main`, sem etapa de build; veja
+Publicada no Cloudflare em https://autoescala.altiv.workers.dev/ (branch `main`, sem etapa de build; veja
 "Publicação"). Código em https://github.com/AutoEscala-Project/ACPM.
 
 A escala é automática: cada alteração refaz a escala da data na hora (o motor leva milissegundos) e grava os dados e
@@ -23,8 +23,8 @@ a escala juntos. O manual de uso está no botão "Manual", no topo do app.
 
 | Endereço | Projeto Supabase |
 |---|---|
-| https://autoescala.autoescala-acpm.workers.dev/ | `acpm-escala` (produção) |
-| https://autoescala-previa.autoescala-acpm.workers.dev/ (prévia, branch `previa`) | `acpm-escala-preview` |
+| https://autoescala.altiv.workers.dev/ | `acpm-escala` (produção) |
+| https://autoescala-previa.altiv.workers.dev/ (prévia, branch `previa`) | `acpm-escala-preview` |
 | https://thephfernandes.github.io/ACPM/ (um build antigo da prévia, de 26/11, parado no formato 27) | `acpm-escala-preview`; não grava mais (o banco recusa um formato mais antigo que o gravado) |
 
 O `gdruumond.github.io`, ainda ligado à produção em `js/config-supabase.js`, não existe mais (responde 404): o
@@ -85,7 +85,7 @@ npm run test:e2e       # aplicação no navegador (Playwright)
 - Na primeira vez, `npx playwright install chromium` baixa o navegador dos testes.
   Para usar o Google Chrome já instalado: `PW_CHANNEL=chrome npm run test:e2e`.
 - Para testar uma versão publicada em vez do servidor local:
-  `BASE_URL=https://autoescala.autoescala-acpm.workers.dev/ npm run test:e2e` (com a barra final).
+  `BASE_URL=https://autoescala.altiv.workers.dev/ npm run test:e2e` (com a barra final).
 - Os testes E2E comparam a escala gerada com snapshots em `test/e2e/__snapshots__/`. Se uma mudança
   de comportamento for intencional, atualize-os com `npx playwright test --update-snapshots` e revise o diff.
 - `test/fixtures/goldens-do-motor/` guarda a escala aprovada do motor para 40 cenários aleatórios e para o
@@ -181,7 +181,7 @@ Se, na prévia, o pé do painel disser "Meteorologia indisponível" com a conta 
 publique a função de novo com `--no-verify-jwt`: ela continua exigindo a sessão de uma conta, que confere no Auth
 do projeto.
 
-**A ordem:** a função e a migração na prévia, conferidas na prévia (https://autoescala-previa.autoescala-acpm.workers.dev/: o pé do
+**A ordem:** a função e a migração na prévia, conferidas na prévia (https://autoescala-previa.altiv.workers.dev/: o pé do
 painel com as duas caixas, e a TV com o quadro, as colunas e as listas do "Configurar painel"), depois as duas na produção, e só
 então o merge. As duas só acrescentam: o app no ar continua igual com elas (ele não chama a função e ignora o campo
 novo). E o app novo não depende delas:
@@ -375,7 +375,7 @@ const { data, error } = await cliente.functions.invoke('anac?curso=PPA', { body:
 ```sh
 # Os segredos da função (os mesmos na prévia e na produção): o endereço da civ-api e o token de API do AutoEscala nela
 # (criado na civ-api com `npm run token -- criar autoescala-anac`; um token por cliente, revogável sozinho)
-supabase secrets set CIV_API_URL=https://civ-api.autoescala-acpm.workers.dev CIV_API_TOKEN=<o token> --project-ref <ref da prévia>
+supabase secrets set CIV_API_URL=https://civ-api.altiv.workers.dev CIV_API_TOKEN=<o token> --project-ref <ref da prévia>
 supabase functions deploy anac --project-ref <ref da prévia>
 # conferida a prévia, o mesmo com o ref de produção
 ```

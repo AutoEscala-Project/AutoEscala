@@ -1,8 +1,8 @@
 name: Publicar
 
 # Publica o app no Cloudflare (wrangler.jsonc) depois que os testes de um push passam:
-#   main   → Worker "autoescala"        https://autoescala.autoescala-acpm.workers.dev        (banco acpm-escala)
-#   previa → Worker "autoescala-previa" https://autoescala-previa.autoescala-acpm.workers.dev (banco acpm-escala-preview)
+#   main   → Worker "autoescala"        https://autoescala.altiv.workers.dev        (banco acpm-escala)
+#   previa → Worker "autoescala-previa" https://autoescala-previa.altiv.workers.dev (banco acpm-escala-preview)
 # O endereço escolhe o banco (js/config-supabase.js). Só a pasta de scripts/pasta-publicada.mjs vai para o ar.
 # Segredos do repositório: CLOUDFLARE_API_TOKEN (modelo "Edit Cloudflare Workers") e CLOUDFLARE_ACCOUNT_ID.
 
