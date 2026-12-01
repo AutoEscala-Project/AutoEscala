@@ -30,6 +30,8 @@ const esperaPadrao = tentativa => new Promise(resolve => {
 
 // A função meteorologia espera a REDEMET até 12 s: a chamada desiste depois de 25 s
 const TEMPO_DA_METEOROLOGIA = 25000;
+// A função anac espera a civ-api até 30 s (que espera a ANAC até 15 s por consulta): a chamada desiste depois de 45 s
+const TEMPO_DA_ANAC = 45000;
 
 const erroComCodigo = error => Object.assign(new Error(error.message), { code: error.code || String(error.status || '') });
 // O erro do Storage (StorageApiError: o statusCode do corpo, ou o status HTTP), com o código
@@ -419,6 +421,31 @@ export function criarBackendSupabase(cliente, { aoConflito = () => {}, aoErro = 
         throw Object.assign(new Error(`meteorologia indisponível${status ? ` (${status})` : ''}`), { code: String(status || '') });
       }
       return data;
+    },
+
+    // A consulta à ANAC e a análise da CIV (a função anac, com a sessão de quem chama): o servidor lê o CPF, o CANAC e o
+    // nascimento de dados_pessoais e chama o POST /summary da civ-api. arquivo: a CIV do SACI (opcional); curso: o curso
+    // homologado que reduz as horas (PPA, PCA ou vazio). Devolve a resposta da civ-api; a que vem com um status de erro e
+    // ainda traz as seções (a ANAC não achou a pessoa e não há CIV, por exemplo) também. O erro: o status e, quando a
+    // função diz, o texto dela (texto); sem resposta no prazo, o código 'tempo'
+    async consultarAnac(tipo, id, { arquivo = null, curso = '' } = {}) {
+      const form = new FormData();
+      form.append('tipo', tipo);
+      form.append('id', String(id));
+      if (arquivo) form.append('arquivo', arquivo, arquivo.name || 'civ.xls');
+      const nome = curso ? `anac?curso=${encodeURIComponent(curso)}` : 'anac';
+      const { data, error } = await cliente.functions.invoke(nome, { body: form, timeout: TEMPO_DA_ANAC });
+      if (!error) return data;
+      const resposta = error.context && typeof error.context.status === 'number' ? error.context : null;
+      if (!resposta) {
+        const tempo = error.context && (error.context.name === 'AbortError' || error.context.name === 'TimeoutError');
+        throw Object.assign(new Error('anac sem resposta'), { code: tempo ? 'tempo' : 'conexao', status: 0 });
+      }
+      const corpo = await resposta.json().catch(() => null);
+      if (corpo && Array.isArray(corpo.prontidao)) return corpo;
+      throw Object.assign(new Error(`anac indisponível (${resposta.status})`), {
+        code: String(resposta.status), status: resposta.status, texto: corpo && typeof corpo.erro === 'string' ? corpo.erro : ''
+      });
     },
 
     // O Excel aberto numa aba nova: a planilha (os bytes do .xlsx) vai para o bucket privado, com um nome que não troca outra

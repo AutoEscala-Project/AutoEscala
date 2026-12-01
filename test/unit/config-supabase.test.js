@@ -25,6 +25,10 @@ describe('Projeto Supabase por endereço', () => {
     assert.equal(projetoSupabase(endereco('https://autoescala.autoescala-acpm.workers.dev/')).nome, 'producao');
     assert.equal(projetoSupabase(endereco('https://autoescala.autoescala-acpm.workers.dev/painel')).nome, 'producao');
     assert.equal(projetoSupabase(endereco('https://autoescala-previa.autoescala-acpm.workers.dev/')).nome, 'previa');
+    // O subdomínio novo (autoescala) vale junto com o antigo durante a troca
+    assert.equal(projetoSupabase(endereco('https://autoescala.autoescala.workers.dev/')).nome, 'producao');
+    assert.equal(projetoSupabase(endereco('https://autoescala-previa.autoescala.workers.dev/painel')).nome, 'previa');
+    assert.equal(projetoSupabase(endereco('https://outro.autoescala.workers.dev/')), null);
   });
 
   it('um endereço que não é o do app nunca abre a produção', () => {

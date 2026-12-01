@@ -151,6 +151,7 @@ const TERMOS = {
   inativo: { tela: 'Alunos', termo: 'Inativo', texto: 'Com “Ativo” desligado na linha (um clique; outro liga de novo): de hoje em diante não entra em pedido nem em voo novo. As datas passadas e os dados ficam; “Mostrar inativos” mostra a linha.' },
   'filtro-dos-cursos': { tela: 'Alunos', termo: 'Filtro dos cursos', texto: 'Mostra só os alunos de algum dos cursos marcados, em Alunos e no Processamento (cada tela com as marcas dela): PP e PC mostram os alunos dos dois. “Sem curso” mostra quem não tem curso; sem nenhum marcado, mostra todos.' },
   'nome-completo': { tela: 'Alunos', termo: 'Nome completo', texto: 'O nome civil inteiro, nos dados pessoais: não vai para a escala, o CSV, o PDF, a TV nem o Gestor, e a busca o acha. O nome da escala é o do cadastro.' },
+  'curso-homologado': { tela: 'Alunos', termo: 'Curso homologado', texto: 'Na análise da CIV (ANAC e CIV): o curso do CIAC em que as horas foram feitas. Com ele, o RBAC 61 pede menos horas (PP: 35 h em vez de 40; PC: 150 h em vez de 200).' },
 
   // Cursos
   'fase-do-curso': {

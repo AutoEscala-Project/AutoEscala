@@ -30,6 +30,13 @@ a escala juntos. O manual de uso está no botão "Manual", no topo do app.
 O `gdruumond.github.io`, ainda ligado à produção em `js/config-supabase.js`, não existe mais (responde 404): o
 mapeamento fica sem efeito enquanto aquele endereço não voltar.
 
+**Troca do subdomínio (autoescala-acpm → autoescala).** O app já aceita os dois: `autoescala.autoescala.workers.dev`
+(produção) e `autoescala-previa.autoescala.workers.dev` (prévia) escolhem os mesmos bancos, as funções do Supabase
+respondem às duas origens e o Auth aceita os dois endereços. A ordem: (1) este código no ar (prévia, depois produção);
+(2) `supabase config push` (prévia e produção) com os redirects novos; (3) trocar o subdomínio no Cloudflare (Workers &
+Pages › Account details › Subdomain); (4) `site_url` do Auth para o endereço novo; (5) tirar os endereços antigos. O
+Cloudflare não redireciona o subdomínio antigo: favoritos e links da TV precisam do endereço novo.
+
 Um endereço fora desta tabela (e fora do localhost) abre o app no modo local, sem banco: `js/config-supabase.js` só
 liga a produção ou a prévia pelo nome exato do site. Ali o app mostra no alto um aviso que não se fecha (`#aviso-endereco`): o que se
 faz fica só naquele navegador, e o endereço do app é o da produção. No localhost o modo local não tem o aviso.
@@ -326,6 +333,56 @@ escala deriva a lista de cada pedido pela missão do curso dele (`exige`, nunca 
 
 **A ordem:** a migração na prévia com `npm run test:db`, e só então o merge (o app novo manda a lista em cada missão). Ela
 só acrescenta: o app no ar continua igual com ela.
+
+## Consulta à ANAC (função `anac`)
+
+A situação de um aluno ou instrutor na ANAC e o que falta para cada licença vêm da
+[civ-api](https://github.com/AutoEscala-Project/civ-api) (um Worker do Cloudflare), pela Edge Function
+`supabase/functions/anac` (Deno). O navegador manda só **quem** consultar (`tipo`: `aluno` ou `instrutor`, e o `id` do
+cadastro) e, se quiser, a CIV exportada do SACI (`arquivo`, multipart). A função:
+
+- lê o CPF, o CANAC e o nascimento em `dados_pessoais` **com a sessão de quem chama**: a regra do banco (só operador,
+  administrador e secretaria leem dados pessoais) decide quem consulta; os outros perfis recebem 403. O CPF nunca passa
+  pelo navegador;
+- chama o `POST /summary` da civ-api com esses dados e a CIV, o token de API do AutoEscala só no cabeçalho
+  `Authorization: Bearer`, e devolve
+  a resposta dela (CMA, licenças, habilitações, exames teóricos, requisitos da CIV, idade e prontidão por licença) com
+  `consultado` (quais dados havia: cpf, canac, nascimento, civ);
+- repassa à civ-api os parâmetros da análise que vierem no endereço (`licencas`, `curso`, `copiloto`);
+- responde CORS só às origens do app (`supabase/functions/_shared/origens.js`, a mesma lista da meteorologia).
+
+Respostas: 401 sem sessão, 403 perfil sem acesso aos dados pessoais, 400 pedido inválido, 413 CIV acima de 5 MB, 422 sem
+CPF, CANAC, nascimento e CIV, 503 sem os segredos (ou token recusado pela civ-api), 502 civ-api fora do ar; os erros da
+civ-api (404 da ANAC, por exemplo) passam com o status dela. O atendimento (`atendimento.js`) é JavaScript puro, testado
+no Node (`test/unit/anac-funcao.test.js`).
+
+**No app: "ANAC e CIV"**, uma seção do detalhe do aluno em Alunos (só no modo compartilhado, para quem vê os dados
+pessoais). O operador arrasta a CIV do aluno para a seção (ou usa "Escolher arquivo"), escolhe o curso homologado (começa
+no curso do aluno: PP → `PPA`, PC → `PCA`) e clica em "Analisar"; a resposta aparece em cartões: um por licença, com o
+que está cumprido e o que falta (o do curso do aluno primeiro), e os painéis do CMA, das licenças e habilitações, dos
+exames teóricos e da CIV. A CIV e a resposta ficam só na memória da página. O desenho da resposta, sem DOM, está em
+`js/analise-anac.js` (`test/unit/analise-anac.test.js`); a seção, em `js/views/analise-anac.js`; os eventos (arrastar,
+escolher, "Analisar"), em `js/eventos/analise-anac.js`; o E2E, em `test/e2e/analise-anac.spec.js`, com a função falsa de
+`test/e2e/falso/anac.js`.
+
+```js
+// O que a seção chama (js/backends/supabase.js, consultarAnac): multipart com o tipo, o id e a CIV
+const { data, error } = await cliente.functions.invoke('anac?curso=PPA', { body: formData /* tipo, id, arquivo */ });
+```
+
+### Publicar
+
+```sh
+# Os segredos da função (os mesmos na prévia e na produção): o endereço da civ-api e o token de API do AutoEscala nela
+# (criado na civ-api com `npm run token -- criar autoescala-anac`; um token por cliente, revogável sozinho)
+supabase secrets set CIV_API_URL=https://civ-api.autoescala-acpm.workers.dev CIV_API_TOKEN=<o token> --project-ref <ref da prévia>
+supabase functions deploy anac --project-ref <ref da prévia>
+# conferida a prévia, o mesmo com o ref de produção
+```
+
+Os segredos ficam só no Supabase (como o `REDEMET_API_KEY`); nunca os escreva no repositório, nos testes nem em
+mensagens de commit. Sem eles, a função responde 503. `verify_jwt = true` está em `supabase/config.toml` (veja a nota
+da meteorologia sobre `--no-verify-jwt`: a função continua exigindo a sessão, que o banco confere).
 
 ## A sessão da TV da recepção
 
