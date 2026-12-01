@@ -31,9 +31,9 @@ table.programa tr:hover input, table.programa input:focus { border-color: var(--
 #cursos .fase-cab p.regra { margin: 0; color: var(--mu); font-size: 13.5px; }
 #cursos .campo-da-fase { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--mu); }
 #cursos .campo-da-fase :is(input, select) { color: var(--ink); }
-#cursos .nome-da-fase { flex: 1 1 24em; }
+#cursos .nome-da-fase { flex: 0 1 19em; }
 #cursos .nome-da-fase input { flex: 1; min-width: 12em; font: 600 15px 'Barlow Semi Condensed', sans-serif; }
-#cursos .modulo-da-fase { flex: 0 1 22em; }
+#cursos .modulo-da-fase { flex: 1 1 24em; max-width: 30em; }
 #cursos .modulo-da-fase input { flex: 1; min-width: 10em; }
 #cursos .fase-cab .acoes { margin-left: auto; display: inline-flex; gap: 4px; }
 #cursos .fase > .btn, #cursos .curso > .btn { margin-top: 6px; }
@@ -113,43 +113,26 @@ table.programa tr:hover input, table.programa input:focus { border-color: var(--
 #cursos .fase-btn .seta { flex: none; transition: transform .15s; }
 #cursos .fase-btn[aria-expanded="false"] .seta { transform: rotate(-90deg); }
 /* A tabela das missões: numa missão Noturno, o trecho embaixo do tipo de missão; as marcas lado a lado, com a caixa das
-   habilitações embaixo; os botões compactos (embaixo, fora do celular) */
-table.cadastro.programa td { padding: 4px; }
+   habilitações embaixo; a fase e os botões numa linha só (fora do celular) */
+table.cadastro.programa td { padding: 4px 3px; }
 .programa label.trecho-do-noturno { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 13px; color: var(--mu); }
 .programa label.trecho-do-noturno select { color: var(--ink); }
 .programa td.n { color: var(--mu); font-variant-numeric: tabular-nums; width: 2.5em; }
 .programa input.codigo { width: 7.5em; font-variant-numeric: tabular-nums; }
-.programa input[data-cf="nome"] { width: 100%; min-width: 7em; }
-.programa input.duracao { width: 4em; }
+.programa input[data-cf="nome"] { width: 100%; min-width: 5.5em; }
+.programa select[data-cf="mis"] { max-width: 10em; }
+.programa input.duracao { width: 3.5em; }
 .programa td.c-quando { min-width: 11em; }
 /* Dispensada e Avaliação numa linha só, que não quebra: a coluna fica com a largura das duas */
 .programa .marcas-da-missao { display: flex; flex-wrap: nowrap; gap: 4px 8px; }
 .programa td.c-marcas .chk { gap: 4px; font-size: 13px; white-space: nowrap; }
 .programa .acoes-da-missao select[data-cf="fase"] { max-width: 9em; }
-/* Os botões compactos (Pedro, 29/11), fora do celular: subir e descer pequenos, um em cima do outro, com a fase ao lado; o
-   X pequeno no canto de cima à direita da linha (a célula guarda o lugar dele). No cabeçalho da fase, o mesmo: o X em cima,
-   à direita de subir e descer. 24 × 20 px, com 4 px entre um e outro (os centros a 24 px: o mínimo da WCAG 2.5.8, pelo
-   espaço); numa tela de toque, 32 px. No celular, os 44 px de css/toque.css e o cartão de cada missão (embaixo) */
+/* Os botões numa linha só (Pedro, 29/11), fora do celular: a fase da missão, descer, subir e tirar, lado a lado, cada botão
+   um quadrado da altura da lista (--ctl-h), na ordem do Tab; no cabeçalho da fase, o mesmo: descer, subir e tirar. No celular, os 44 px de
+   css/toque.css e o cartão de cada missão (embaixo) */
 @media (min-width: 641px) {
-  table.cadastro.programa td.acoes { position: relative; padding-right: 24px; }
-  .programa .acoes-da-missao {
-    display: grid; grid-template-columns: max-content max-content; grid-template-areas: "subir fase" "descer fase";
-    justify-content: end; align-items: center; gap: 4px;
-  }
-  .programa .acoes-da-missao [data-act="missao-subir"] { grid-area: subir; }
-  .programa .acoes-da-missao [data-act="missao-descer"] { grid-area: descer; }
-  .programa .acoes-da-missao select[data-cf="fase"] { grid-area: fase; }
-  .programa .acoes-da-missao [data-act="missao-retirar"] { position: absolute; top: 4px; right: 2px; }
-  #cursos .fase-cab .acoes { display: inline-grid; grid-template-areas: "subir retirar" "descer retirar"; gap: 4px 6px; align-items: start; }
-  #cursos .fase-cab .acoes [data-act="fase-subir"] { grid-area: subir; }
-  #cursos .fase-cab .acoes [data-act="fase-descer"] { grid-area: descer; }
-  #cursos .fase-cab .acoes [data-act="fase-retirar"] { grid-area: retirar; }
-  :is(.programa .acoes-da-missao, #cursos .fase-cab .acoes) .x { display: inline-grid; place-items: center; width: 24px; height: 20px; padding: 0; font-size: 12px; line-height: 1; }
-  :is(.programa .acoes-da-missao, #cursos .fase-cab .acoes) .x:is([data-act$="-retirar"]) { width: 20px; height: 20px; font-size: 11px; }
-}
-@media (min-width: 641px) and (pointer: coarse) {
-  table.cadastro.programa td.acoes { padding-right: 38px; }
-  :is(.programa .acoes-da-missao, #cursos .fase-cab .acoes) .x, :is(.programa .acoes-da-missao, #cursos .fase-cab .acoes) .x:is([data-act$="-retirar"]) { width: 32px; height: 32px; font-size: 14px; }
+  :is(.programa .acoes-da-missao, #cursos .fase-cab .acoes) { display: flex; flex-wrap: nowrap; justify-content: flex-end; align-items: center; gap: 4px; }
+  :is(.programa .acoes-da-missao, #cursos .fase-cab .acoes) .x { display: inline-grid; place-items: center; flex: none; width: var(--ctl-h); height: var(--ctl-h); padding: 0; }
 }
 .programa.consulta td.codigo { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (max-width: 640px) {

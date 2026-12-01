@@ -12,11 +12,25 @@ const EXTENSOES = ['.xls', '.xlt', '.htm', '.html'];
 const CURSO_DA_SIGLA = { PP: 'PPA', PC: 'PCA' };
 export const CURSOS_HOMOLOGADOS = [['', 'Nenhum (horas fora de curso)'], ['PPA', 'PP · Piloto privado'], ['PCA', 'PC · Piloto comercial']];
 const NOMES = { PPA: 'Piloto privado', PCA: 'Piloto comercial', PLA: 'Piloto de linha aérea', IFRA: 'Voo por instrumentos', MLTE: 'Multimotor terrestre' };
-const ITENS = { experiencia: 'Experiência na CIV', idade: 'Idade', licencaPrevia: 'Licença anterior', exameTeorico: 'Exame teórico' };
+// As licenças do filtro "Licença" (uma escolha por vez): a sigla e o nome; TODAS mostra um cartão por licença
+export const LICENCAS = Object.entries(NOMES);
+export const TODAS = 'todas';
+const ITENS = { experiencia: 'Experiência na CIV', idade: 'Idade', licencaPrevia: 'Licença anterior', exameTeorico: 'Exame teórico', cma: 'CMA' };
 const CLASSES = { Primeira: '1ª classe', Segunda: '2ª classe', Terceira: '3ª classe', Quarta: '4ª classe' };
 
 // O curso homologado de partida: o do curso do aluno (PP, PC), ou nenhum
 export const cursoHomologadoDe = siglaDoCurso => CURSO_DA_SIGLA[siglaDoCurso] || '';
+
+// As licenças da prontidão de uma resposta (as siglas, na ordem dela)
+export const licencasDaResposta = r => (Array.isArray(r && r.prontidao) ? r.prontidao : []).map(x => x && x.id).filter(Boolean);
+
+// A licença que o filtro mostra: a escolhida (ou TODAS), se a resposta tem; senão a do curso homologado (alvo); senão a
+// primeira
+export function licencaMostrada(escolhida, alvo, disponiveis) {
+  if (escolhida === TODAS) return TODAS;
+  const lista = disponiveis && disponiveis.length ? disponiveis : LICENCAS.map(([id]) => id);
+  return [escolhida, alvo].find(id => id && lista.includes(id)) || lista[0] || '';
+}
 
 // O arquivo da CIV: só os formatos do SACI, até 5 MB. Devolve o motivo da recusa, ou '' (aceito)
 export function erroDoArquivo(arquivo) {
@@ -74,6 +88,14 @@ function cartaoHtml(p, licencaDaCiv, alvo) {
     + barra + `<ul class="anac-itens">${comoLista(p.itens).map(item).join('')}</ul>${cheque}</article>`;
 }
 
+// A classe do CMA como a ANAC escreve, às vezes com a categoria junto ("Segunda - Piloto Privado com Habilitacao IFR"):
+// "2ª classe · Piloto Privado com Habilitacao IFR"
+function classeDoCma(classe) {
+  const [palavra, ...resto] = String(classe || '').split(/\s+-\s+/);
+  const nome = CLASSES[palavra.trim()];
+  return nome ? [nome, ...resto].join(' · ') : String(classe || '');
+}
+
 // O CMA: a classe, a validade e quantos dias faltam (vencido em vermelho; até 30 dias, em amarelo)
 function cmaHtml(s) {
   if (falhou(s)) return motivo(s);
@@ -81,7 +103,7 @@ function cmaHtml(s) {
   if (!c) return '<p class="h">Nenhum CMA na ANAC.</p>';
   const dias = Number(c.diasRestantes);
   const situacao = c.vencido ? tag('Vencido', 'er') : Number.isFinite(dias) && dias <= 30 ? tag(`Vence em ${dias} dia${dias === 1 ? '' : 's'}`, 'fb') : tag('Válido', 'grp');
-  return `<p class="anac-destaque"><strong>${esc(CLASSES[c.classe] || c.classe || 'CMA')}</strong> ${situacao}</p>`
+  return `<p class="anac-destaque"><strong>${esc(classeDoCma(c.classe) || 'CMA')}</strong> ${situacao}</p>`
     + `<p>Válido até <strong>${esc(dataBr(c.validade))}</strong>${Number.isFinite(dias) && !c.vencido ? ` · faltam ${dias} dias` : ''}</p>`
     + (c.observacoes ? `<p class="h">${esc(c.observacoes)}</p>` : '');
 }
@@ -124,13 +146,14 @@ function civHtml(s, nomeDaCiv) {
 
 const painel = (titulo, simbolo, corpo, classe = '') => `<section class="anac-painel${classe ? ` ${classe}` : ''}"><h6>${icone(simbolo)}${esc(titulo)}</h6>${corpo}</section>`;
 
-// A resposta inteira: quem é, os avisos, a prontidão por licença e os quatro painéis
-export function resultadoHtml(r, { alvo = '', quando = null, nomeDaCiv = '' } = {}) {
+// A resposta inteira: quem é, os avisos, a prontidão por licença e os quatro painéis. licenca: só o cartão dela (o filtro
+// "Licença" da seção); sem ela ou com TODAS, um cartão por licença
+export function resultadoHtml(r, { alvo = '', quando = null, nomeDaCiv = '', licenca } = {}) {
   if (!r || typeof r !== 'object') return '';
   const p = r.pessoa || {};
   const requisitos = r.requisitos && r.requisitos.ok !== false ? r.requisitos : null;
   const daCiv = id => (requisitos ? comoLista(requisitos.licencas).find(l => l.id === id) : null);
-  const prontidao = comoLista(r.prontidao).slice().sort((x, y) => (y.id === alvo) - (x.id === alvo));
+  const prontidao = comoLista(r.prontidao).filter(x => licenca === undefined || licenca === TODAS || (x && x.id === licenca)).sort((x, y) => (y.id === alvo) - (x.id === alvo));
   const pessoa = [p.idade !== null && p.idade !== undefined ? `${p.idade} anos` : '',
     p.dataNascimento ? `nascimento ${dataBr(p.dataNascimento)}${p.fonteDataNascimento === 'ANAC' ? ' (ANAC)' : ''}` : ''].filter(Boolean).join(' · ');
   const consulta = [quando ? `Consultado às ${hora(quando)}` : '', nomeDaCiv ? `CIV ${nomeDaCiv}` : 'sem a CIV'].filter(Boolean).join(' · ');

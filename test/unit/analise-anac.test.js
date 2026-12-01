@@ -2,7 +2,7 @@
 // o texto das recusas e o HTML da resposta da civ-api (o POST /summary). Dados fictícios
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { TAMANHO_MAXIMO_DA_CIV, erroDoArquivo, cursoHomologadoDe, textoDoErro, resultadoHtml } from '../../js/analise-anac.js';
+import { TAMANHO_MAXIMO_DA_CIV, erroDoArquivo, cursoHomologadoDe, textoDoErro, resultadoHtml, LICENCAS, TODAS, licencasDaResposta, licencaMostrada } from '../../js/analise-anac.js';
 
 // Uma resposta do /summary no formato da civ-api, com dados inventados
 const RESPOSTA = {
@@ -127,5 +127,48 @@ describe('ANAC e CIV: a resposta', () => {
 
   it('sem resposta, nada', () => {
     assert.equal(resultadoHtml(null), '');
+  });
+});
+
+describe('ANAC e CIV: o filtro "Licença" (uma só)', () => {
+  it('as licenças da resposta, na ordem dela; sem resposta, nenhuma', () => {
+    assert.deepEqual(licencasDaResposta(RESPOSTA), ['PPA', 'PCA', 'MLTE']);
+    assert.deepEqual(licencasDaResposta(null), []);
+    assert.deepEqual(LICENCAS.map(([id]) => id), ['PPA', 'PCA', 'PLA', 'IFRA', 'MLTE']);
+  });
+
+  it('mostra a escolhida, se a resposta tem; senão a do curso homologado; senão a primeira', () => {
+    assert.equal(licencaMostrada('PCA', 'PPA', ['PPA', 'PCA']), 'PCA');
+    assert.equal(licencaMostrada(null, 'PPA', ['PPA', 'PCA']), 'PPA');
+    assert.equal(licencaMostrada('PLA', 'PCA', ['PPA', 'PCA']), 'PCA');
+    assert.equal(licencaMostrada(null, '', ['PCA', 'MLTE']), 'PCA');
+    // Antes da resposta, todas as licenças valem
+    assert.equal(licencaMostrada('IFRA', 'PPA', []), 'IFRA');
+    assert.equal(licencaMostrada(null, '', []), 'PPA');
+    assert.equal(licencaMostrada(TODAS, 'PPA', ['PPA', 'PCA']), TODAS);
+  });
+
+  it('com a licença, só o cartão dela; os painéis continuam', () => {
+    const so = resultadoHtml(RESPOSTA, { alvo: 'PPA', licenca: 'PCA' });
+    const cartoes = [...so.matchAll(/<article class="anac-cartao[^"]*"[^>]*>.*?anac-sigla">([A-Z]+)</g)].map(m => m[1]);
+    assert.deepEqual(cartoes, ['PCA']);
+    assert.match(so, /Prontidão por licença/);
+    assert.match(so, /Situação na ANAC e na CIV/);
+    const todas = resultadoHtml(RESPOSTA, { alvo: 'PPA', licenca: TODAS });
+    assert.deepEqual([...todas.matchAll(/<article class="anac-cartao[^"]*"[^>]*>.*?anac-sigla">([A-Z]+)</g)].map(m => m[1]), ['PPA', 'PCA', 'MLTE']);
+  });
+});
+
+describe('ANAC e CIV: o item do CMA na prontidão (civ-api)', () => {
+  it('aparece como "CMA", com a base do RBAC 67', () => {
+    const r = { prontidao: [{ id: 'PCA', jaPossui: false, pronta: false, pendencias: [], vooDeCheque: null,
+      itens: [{ item: 'cma', base: 'RBAC 67.13', situacao: 'pendente', detalhe: 'Exige CMA de 1ª classe; a ANAC lista CMA de 2ª classe.' }] }] };
+    const html = resultadoHtml(r, { alvo: 'PCA' });
+    assert.match(html, /<strong>CMA<\/strong>[^]*anac-base">RBAC 67\.13<[^]*Exige CMA de 1ª classe; a ANAC lista CMA de 2ª classe\./);
+  });
+
+  it('a classe com a categoria junto, como no CMA de 2ª classe com IFR', () => {
+    const r = { cma: { ok: true, cma: { classe: 'Segunda - Piloto Privado com Habilitacao IFR', validade: '2030-01-10', vencido: false, diasRestantes: 400 } } };
+    assert.match(resultadoHtml(r), /<strong>2ª classe · Piloto Privado com Habilitacao IFR<\/strong>/);
   });
 });
