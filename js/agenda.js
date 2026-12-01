@@ -211,54 +211,33 @@ export function aprovarOsImportadosDeNovo(lista, diaDe, { hoje, agora }) {
   });
 }
 
-// O pedido na página Pedidos (D2). Três estados, das colunas: cancelado, aprovado ou aguardando aprovação (a aprovação
-// retirada volta a aguardar)
-export const situacaoDaSolicitacao = s => (s.cancelada_em ? 'cancelada' : s.aprovada_em ? 'aprovada' : 'aguardando');
-export const solicitacaoAprovada = s => situacaoDaSolicitacao(s) === 'aprovada';
+// O pedido na página Pedidos. Dois estados (Pedro, 30/11: "Remove the distinction between a draft pedido and an approved
+// pedido, there should only be pedidos from now on"): o pedido ou o cancelado. O que o servidor guarda da aprovação de
+// antes (aprovada_em, aprovacao_retirada_em) não é mais lido: todo pedido não cancelado vai para a escala
+export const situacaoDaSolicitacao = s => (s.cancelada_em ? 'cancelada' : 'registrada');
+export const solicitacaoAtiva = s => !s.cancelada_em;
 
-// Quem aprovou, para a tela (Pedidos e o Processamento). O aprovado pela regra (a) da conversão não teve uma aprovação: o
-// aprovada_em dele é a hora em que a conversão rodou (a publicação, para todos os pedidos de antes, também os de datas que
-// já passaram), e a tela diz isso, sem a hora; também depois de cancelado (o detalhe do Processamento mostra o cancelado
-// que ainda voa). O outro: o nome (sem ele, "Operador")
-const aprovadaPelaImportacao = s => s.aprovada_por === PELA_IMPORTACAO;
-export const quemAprovou = s => (aprovadaPelaImportacao(s) ? `${PELA_IMPORTACAO} (na publicação)` : s.aprovada_por || 'Operador');
-// "Aprovado por Maria às 11:00" (hora(instante) dá "às 11:00" ou "em 09/11 11:00"); "Aprovado por importação anterior (na
-// publicação)", sem a hora
-export const textoDaAprovacao = (s, hora) => `Aprovado por ${quemAprovou(s)}${aprovadaPelaImportacao(s) ? '' : ` ${hora(s.aprovada_em)}`}`;
-
-// O resumo da data (o cartão Pedidos): os registrados (sem os cancelados), os aprovados e os que aguardam e pedem atenção
-// (pedeAtencao: o pedido que alguém pode aprovar; o do aluno inativo ou fora do cadastro, que Pedidos não aprova, não)
-export function resumoDasSolicitacoes(lista, pedeAtencao = () => true) {
-  const resumo = { registradas: 0, aguardando: 0, aprovadas: 0 };
-  for (const s of lista || []) {
-    const situacao = situacaoDaSolicitacao(s);
-    if (situacao === 'cancelada') continue;
-    resumo.registradas++;
-    if (situacao === 'aprovada') resumo.aprovadas++;
-    else if (pedeAtencao(s)) resumo.aguardando++;
-  }
-  return resumo;
+// O resumo da data (o cartão Pedidos): os registrados, sem os cancelados
+export function resumoDasSolicitacoes(lista) {
+  return { registradas: (lista || []).filter(solicitacaoAtiva).length };
 }
 
 // O pedido (o id) voa no dia: o registro que o leva (o principal de um aluno ou uma missão extra, com solicitacao = o id)
 // voa (G2: o aviso de Pedidos depois de uma ação e o detalhe do pedido)
 export const pedidoVoaNoDia = (estado, id) => (estado.stu || []).some(s => [s, ...(s.extra || [])].some(r => r && r.solicitacao === id && r.fly));
 
-// O que mudou nos pedidos da data entre duas leituras (D3): os novos (não cancelados), os aprovados, os que voltaram a
-// aguardar (a aprovação retirada) e os cancelados, cada pedido uma vez, pelo estado dele agora. O que saiu da leitura (não
-// acontece: um pedido não muda de data) não é novidade. deste: os ids que este navegador acabou de mudar (o aviso dele já
-// disse), fora das novidades
+// O que mudou nos pedidos da data entre duas leituras (D3): os novos (não cancelados), os editados (editada_em mudou) e os
+// cancelados, cada pedido uma vez, pelo estado dele agora. O que saiu da leitura não é novidade. deste: os ids que este
+// navegador acabou de mudar (o aviso dele já disse), fora das novidades
 export function novidadesDasSolicitacoes(antes, depois, { deste = [] } = {}) {
-  const deAntes = new Map((antes || []).map(s => [s.id, situacaoDaSolicitacao(s)]));
-  const novidades = { novas: [], aprovadas: [], semAprovacao: [], canceladas: [] };
+  const deAntes = new Map((antes || []).map(s => [s.id, s]));
+  const novidades = { novas: [], editadas: [], canceladas: [] };
   for (const s of depois || []) {
     if (deste.includes(s.id)) continue;
-    const era = deAntes.get(s.id), e = situacaoDaSolicitacao(s);
-    if (era === e) continue;
-    if (era === undefined) { if (e !== 'cancelada') novidades.novas.push(s); }
-    else if (e === 'cancelada') novidades.canceladas.push(s);
-    else if (e === 'aprovada') novidades.aprovadas.push(s);
-    else novidades.semAprovacao.push(s);
+    const anterior = deAntes.get(s.id), e = situacaoDaSolicitacao(s);
+    if (anterior === undefined) { if (e !== 'cancelada') novidades.novas.push(s); continue; }
+    if (situacaoDaSolicitacao(anterior) !== e) { if (e === 'cancelada') novidades.canceladas.push(s); }
+    else if (e !== 'cancelada' && (s.editada_em || null) !== (anterior.editada_em || null)) novidades.editadas.push(s);
   }
   return novidades;
 }
@@ -267,46 +246,27 @@ export const temNovidades = novidades => Object.values(novidades).some(l => l.le
 // O aviso das novidades: "Pedidos de qua 11/11: 1 novo, 1 cancelado." (data: o rótulo curto da data) e, para cada voo de
 // pedido cancelado que deixa a vaga com uma lista de espera (vagas: { aluno, minuto, primeiro }), o 1º dela, sem dizer que
 // ele fica com a vaga: quem dá a vaga é a escala refeita (N14). Sem novidades, ''
-export function textoDasNovidades({ novas, aprovadas, semAprovacao, canceladas }, { data, vagas = [] }) {
+export function textoDasNovidades({ novas, editadas, canceladas }, { data, vagas = [] }) {
   const n = (lista, um, varios) => (lista.length ? [`${lista.length} ${lista.length === 1 ? um : varios}`] : []);
-  const partes = [
-    ...n(novas, 'novo', 'novos'), ...n(aprovadas, 'aprovado', 'aprovados'),
-    ...n(semAprovacao, 'voltou a aguardar aprovação', 'voltaram a aguardar aprovação'), ...n(canceladas, 'cancelado', 'cancelados')
-  ];
+  const partes = [...n(novas, 'novo', 'novos'), ...n(editadas, 'editado', 'editados'), ...n(canceladas, 'cancelado', 'cancelados')];
   if (!partes.length) return '';
   const espera = vagas.map(v => ` A vaga de ${v.aluno} às ${hm(v.minuto)} fica livre quando o voo sair da escala; 1º na lista de espera: ${v.primeiro}.`);
   return `Pedidos de ${data}: ${partes.join(', ')}.${espera.join('')}`;
 }
 
-// Os pedidos de cada dia do trilho, da contagem do servidor (solicitacoes_por_dia: { data: { aguardando, aprovadas } }):
-// { data: { pedidos, aguardando } }, os pedidos (os que aguardam e os aprovados) e, deles, os que aguardam a aprovação (o
-// calendário marca o dia: o pedido registrado sem aprovar para uma data que não é a aberta não aparecia em lugar nenhum);
-// o domingo não tem número
+// Os pedidos de cada dia do trilho, da contagem do servidor (solicitacoes_por_dia: { data: { aguardando, aprovadas } },
+// a divisão da aprovação de antes, somada): { data: { pedidos } }; o domingo não tem número
 export function contagemPorDia(resposta) {
   const contagem = {};
   for (const [data, n] of Object.entries(resposta || {})) {
-    const aguardando = (n && n.aguardando) || 0;
-    const pedidos = aguardando + ((n && n.aprovadas) || 0);
-    if (pedidos && !ehDomingo(data)) contagem[data] = { pedidos, aguardando };
+    const pedidos = ((n && n.aguardando) || 0) + ((n && n.aprovadas) || 0);
+    if (pedidos && !ehDomingo(data)) contagem[data] = { pedidos };
   }
   return contagem;
 }
 
 // A contagem de um dia (a de contagemPorDia) pelos pedidos dele já lidos: a da data aberta segue a lista dela
-export function contagemDaLista(lista) {
-  const situacoes = (lista || []).map(situacaoDaSolicitacao);
-  return { pedidos: situacoes.filter(s => s !== 'cancelada').length, aguardando: situacoes.filter(s => s === 'aguardando').length };
-}
-
-// As datas, de hoje em diante e sem a aberta, com pedidos aguardando aprovação (contagem: a de contagemPorDia), em ordem:
-// [{ data, aguardando }]. Pedidos as diz a quem aprova: depois do prazo da data aberta (o dia de semana depois das 13:00,
-// o sábado depois das 10:00), a "Data do pedido" é outra, e o pedido registrado sem aprovar vai para ela
-export function aguardandoNasOutrasDatas(contagem, { hoje, aberta }) {
-  return Object.entries(contagem || {})
-    .filter(([data, n]) => data >= hoje && data !== aberta && n && n.aguardando > 0)
-    .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([data, n]) => ({ data, aguardando: n.aguardando }));
-}
+export const contagemDaLista = lista => ({ pedidos: (lista || []).filter(solicitacaoAtiva).length });
 
 // A ação de Pedidos muda a escala na hora (G2, depoisDeMudarPedidos) só com as cinco condições: a data dela é a aberta; os
 // dados dela foram lidos; ela já tem escala gravada (uma aprovação nunca cria a data: as horas até a revisão e as filas do

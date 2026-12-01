@@ -12,6 +12,7 @@ const pedido = (id, data = AMANHA, extra = {}) => ({
   registrado_por: 'Maria', registrado_em: '2026-11-10T14:00:00.000Z', conta: 'Secretaria de Teste', excecao: false, cancelada_em: null, cancelada_por: null, ...extra
 });
 // O pedido aprovado (D2: só o aprovado entra na escala)
+// Aprovado antes (as colunas da aprovação ficam no banco, sem uso: todo pedido entra na escala)
 const APROVADO = { aprovada_em: '2026-11-10T14:30:00.000Z', aprovada_por: 'Operador de Teste' };
 const cartao = (page, id) => page.locator(`#linha li.estagio[data-estagio="${id}"]`);
 const tarefa = (page, id) => page.locator(`#linha a.tarefa[data-tarefa="${id}"]`);
@@ -96,9 +97,9 @@ test.describe('O que pede atenção, na linha', () => {
     expect(await perto.evaluate(el => getComputedStyle(el).borderTopStyle)).toBe('solid');
   });
 
-  // Pedidos (D2): os que aguardam aprovação pedem atenção a todos; os aprovados fora da escala, a quem opera a escala (G2:
-  // a tarefa leva ao Processamento, onde "Atualizar a escala" os põe)
-  test('Pedidos: os aprovados que ainda não estão na escala pedem atenção; com "Atualizar a escala", a tarefa fica feita', async ({ page, context }) => {
+  // Pedidos (D2): os pedidos fora da escala pedem atenção a quem opera a escala (G2: a tarefa leva ao Processamento, onde
+  // "Atualizar a escala" os põe); sem a aprovação (Pedro, 30/11), nada aguarda
+  test('Pedidos: os que ainda não estão na escala pedem atenção; com "Atualizar a escala", a tarefa fica feita', async ({ page, context }) => {
     const servidor = await instalarSupabaseFalso(context, documentosAtuais({ ...estadoSintetico(), stu: [aluno(1000), aluno(1001)] }, AMANHA));
     servidor.solicitacoes.push(pedido(1, AMANHA, APROVADO), pedido(2, '2026-11-12', APROVADO));
     await entrar(page, CONTAS.operador);
@@ -106,24 +107,25 @@ test.describe('O que pede atenção, na linha', () => {
     await expect(tarefa(page, 'fora-da-escala')).toHaveAttribute('data-estado', 'atencao');
     await expect(tarefa(page, 'fora-da-escala').locator('.tarefa-valor')).toHaveText('1');
     await expect(tarefa(page, 'fora-da-escala')).toHaveAttribute('href', '#/proc');
-    await expect(tarefa(page, 'aguardando')).toHaveAttribute('data-estado', 'feito');
+    await expect(tarefa(page, 'aguardando')).toHaveCount(0);
 
     await irPara(page, 'proc');
-    await expect(avisoDoProcessamento(page)).toContainText('1 pedido aprovado fora da escala.');
+    await expect(avisoDoProcessamento(page)).toContainText('1 pedido fora da escala.');
     await atualizarAEscala(page);
     await expect(tarefa(page, 'fora-da-escala')).toHaveAttribute('data-estado', 'feito');
     await expect(tarefa(page, 'fora-da-escala').locator('.tarefa-valor')).toHaveText('0');
     await expect(avisoDoProcessamento(page)).toBeHidden();
   });
 
-  test('o Gestor não vê "aprovados fora da escala" (ele não atualiza a escala); o que aguarda aprovação pede atenção a ele também', async ({ page, context }) => {
+  test('o Gestor não vê "fora da escala" (ele não atualiza a escala), e nada aguarda aprovação: o cartão não pede atenção a ele', async ({ page, context }) => {
     const servidor = await instalarSupabaseFalso(context, documentosAtuais({ ...estadoSintetico(), stu: [aluno(1000)] }, AMANHA));
     servidor.solicitacoes.push(pedido(1));
     await entrar(page, CONTAS.gestor);
     await expect(botaoDaTela(page, 'esc')).toHaveAttribute('aria-current', 'page');
     await expect(tarefa(page, 'registrados')).toHaveCount(1);
     await expect(tarefa(page, 'fora-da-escala')).toHaveCount(0);
-    await expect(tarefa(page, 'aguardando')).toHaveAttribute('data-estado', 'atencao');
-    await expect(cartao(page, 'pedidos')).toHaveAttribute('data-estado', 'atencao');
+    await expect(tarefa(page, 'registrados').locator('.tarefa-valor')).toHaveText('1');
+    await expect(tarefa(page, 'aguardando')).toHaveCount(0);
+    await expect(cartao(page, 'pedidos')).not.toHaveAttribute('data-estado', 'atencao');
   });
 });

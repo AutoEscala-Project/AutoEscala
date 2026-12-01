@@ -765,26 +765,26 @@ test.describe('O trilho no celular', () => {
 });
 
 test.describe('Os pedidos de cada dia', () => {
-  // Os que aguardam a aprovação (linha-fix-pedido-sem-aprovar): o dia marcado (aguarda) e dito ao leitor de tela; o dia só
-  // com aprovados, não
-  test('o número de pedidos de cada dia (sem os cancelados), com os que aguardam a aprovação; acima de 99, "99+"', async ({ page, context }) => {
+  // Sem a aprovação (Pedro, 30/11), o aprovado antes e o que nunca foi aprovado contam igual: nenhum dia é marcado como
+  // aguardando, nem dito assim ao leitor de tela
+  test('o número de pedidos de cada dia (sem os cancelados), sem nada da aprovação; acima de 99, "99+"', async ({ page, context }) => {
     const servidor = await instalarSupabaseFalso(context, comAluno());
     const aprovado = { aprovada_em: '2026-11-10T14:30:00.000Z', aprovada_por: 'Operador de Teste' };
     servidor.solicitacoes.push(pedido(1, AMANHA), pedido(2, AMANHA, aprovado), pedido(3, '2026-11-13', aprovado), pedido(4, '2026-11-13', { cancelada_em: '2026-11-10T15:00:00.000Z' }),
       ...Array.from({ length: 100 }, (_, i) => pedido(100 + i, '2026-11-20')), pedido(5, '2026-11-09'));
     await entrar(page, CONTAS.operador);
     await expect(contagemDoDia(page, AMANHA)).toHaveText('2');
-    // Numa data que já passou, o que aguarda não pede mais nada: o dia não é marcado
     await expect(diaDoCalendario(page, '2026-11-09')).toHaveAccessibleName('segunda-feira, 9 de novembro de 2026: 1 pedido');
     await expect(diaDoCalendario(page, '2026-11-09')).not.toHaveClass(/\baguarda\b/);
     await expect(contagemDoDia(page, '2026-11-13')).toHaveText('1');
     await expect(contagemDoDia(page, '2026-11-12')).toHaveCount(0);
     await expect(contagemDoDia(page, '2026-11-20')).toHaveText('99+');
-    await expect(diaDoCalendario(page, AMANHA)).toHaveAccessibleName('quarta-feira, 11 de novembro de 2026, amanhã, data aberta: 2 pedidos, 1 aguardando aprovação');
-    await expect(diaDoCalendario(page, AMANHA)).toHaveClass(/\baguarda\b/);
+    await expect(diaDoCalendario(page, AMANHA)).toHaveAccessibleName('quarta-feira, 11 de novembro de 2026, amanhã, data aberta: 2 pedidos');
+    await expect(diaDoCalendario(page, AMANHA)).not.toHaveClass(/\baguarda\b/);
     await expect(diaDoCalendario(page, '2026-11-13')).toHaveAccessibleName('sexta-feira, 13 de novembro de 2026: 1 pedido');
     await expect(diaDoCalendario(page, '2026-11-13')).not.toHaveClass(/\baguarda\b/);
-    await expect(diaDoCalendario(page, '2026-11-20')).toHaveAccessibleName('sexta-feira, 20 de novembro de 2026: 100 pedidos, 100 aguardando aprovação');
+    await expect(diaDoCalendario(page, '2026-11-20')).toHaveAccessibleName('sexta-feira, 20 de novembro de 2026: 100 pedidos');
+    await expect(page.locator('#cal .aguarda')).toHaveCount(0);
   });
 
   for (const perfil of ['gestor', 'secretaria']) {
@@ -936,7 +936,7 @@ test.describe('Os avisos da data', () => {
     await expect(page.locator('#trilho-data')).toHaveText('Quinta-feira · 12 de novembro');
     await expect(page.locator('#avisos-vazio')).toBeHidden();
     soltar();
-    await expect(avisosDaData(page)).toHaveText([/1 pedido aguardando aprovação/]);
+    await expect(avisosDaData(page)).toHaveText([/1 pedido fora da escala/]);
     await expect(page.locator('#avisos-vazio')).toBeHidden();
   });
 
@@ -944,7 +944,7 @@ test.describe('Os avisos da data', () => {
     const servidor = await instalarSupabaseFalso(context, comAluno());
     servidor.solicitacoes.push(pedido(1, AMANHA));
     await entrar(page, CONTAS.operador);
-    const item = avisosDaData(page, 'aguardando aprovação').locator('a');
+    const item = avisosDaData(page, 'fora da escala').locator('a');
     await item.focus();
     await page.evaluate(async () => {
       const { redesenhar } = await import('./js/redesenho.js');
@@ -953,19 +953,20 @@ test.describe('Os avisos da data', () => {
     await expect(item).toBeFocused();
   });
 
-  test('os pedidos da data: quantos aguardam aprovação e quantos aprovados estão fora da escala (só para quem opera, levando ao Processamento), e a leitura que falhou', async ({ page, context }) => {
+  test('os pedidos da data: quantos estão fora da escala (só para quem opera, levando ao Processamento; nada aguarda aprovação), e a leitura que falhou', async ({ page, context }) => {
     const servidor = await instalarSupabaseFalso(context, comAluno());
     servidor.solicitacoes.push(pedido(1, AMANHA), pedido(2, AMANHA), pedido(3, AMANHA, { aprovada_em: '2026-11-10T14:30:00.000Z', aprovada_por: 'Operador de Teste' }));
     await entrar(page, CONTAS.operador);
-    await expect(avisosDaData(page)).toHaveText([/—sem horário1 pedido aprovado fora da escala, aviso/, /—sem horário2 pedidos aguardando aprovação, aviso/]);
-    await avisosDaData(page, 'aprovado fora da escala').locator('a').click();
+    // O aprovado antes e os que nunca foram aprovados contam igual
+    await expect(avisosDaData(page)).toHaveText([/—sem horário3 pedidos fora da escala, aviso/]);
+    await avisosDaData(page, 'pedidos fora da escala').locator('a').click();
     await expect(page.locator('#s-proc h2')).toBeFocused();
-    await expect(avisosDaData(page, 'aguardando aprovação')).toHaveCount(1);
+    await expect(avisosDaData(page, 'aguardando aprovação')).toHaveCount(0);
     // Enquanto outra data abre, a lista continua a da data aberta; aberta, é a dela
     const liberar = servidor.segurarLeiturasDeDias();
     await diaDoCalendario(page, '2026-11-12').click();
     await expect(page.locator('#trilho-data')).toHaveText('Abrindo quinta-feira, 12/11…');
-    await expect(avisosDaData(page)).toHaveCount(2);
+    await expect(avisosDaData(page)).toHaveCount(1);
     liberar();
     await expect(page.locator('#avisos-vazio')).toBeVisible();
     // A leitura dos pedidos da data que falha
@@ -975,7 +976,7 @@ test.describe('Os avisos da data', () => {
   });
 
   for (const [perfil, href] of [['gestor', '#/rec'], ['secretaria', null]]) {
-    test(`o perfil ${perfil} não atualiza a escala, sem o aviso dos aprovados fora da escala (o dos que aguardam, sim); o dos aviões ${href ? 'leva a Recursos' : 'fica sem o link, que ele não abre'}`, async ({ page, context }) => {
+    test(`o perfil ${perfil} não atualiza a escala, sem o aviso dos pedidos fora da escala (nem o da aprovação, que saiu); o dos aviões ${href ? 'leva a Recursos' : 'fica sem o link, que ele não abre'}`, async ({ page, context }) => {
       const estado = comExemplo(estadoSintetico());
       estado.horas = { ...estado.horas, 'PR-MLB': 49.5 };
       const servidor = await instalarSupabaseFalso(context, documentosAtuais(estado, AMANHA));
@@ -986,7 +987,7 @@ test.describe('Os avisos da data', () => {
       if (href) await expect(dosAvioes.locator('a')).toHaveAttribute('href', href);
       else await expect(dosAvioes.locator('a')).toHaveCount(0);
       await expect(avisosDaData(page, 'fora da escala')).toHaveCount(0);
-      await expect(avisosDaData(page, '1 pedido aguardando aprovação')).toHaveCount(1);
+      await expect(avisosDaData(page, 'aguardando aprovação')).toHaveCount(0);
     });
   }
 

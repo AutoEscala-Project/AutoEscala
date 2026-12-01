@@ -9,6 +9,7 @@ import { normalizarCursos } from '../../js/cursos.js';
 import { FORMATO_DOS_CURSOS } from '../../js/migracoes.js';
 import { PROGRAMA } from '../helpers/casos-do-programa.js';
 import { CASOS_DA_AGENDA, CASOS_DA_CHAVE, CURSO_DOS_CASOS, DATA_DOS_CASOS, pedidoDaChave, pedidoDosCasos, localDosCasos, guardadoDoCaso } from '../helpers/casos-da-agenda.js';
+import { EDICAO_DE_BASE, argumentosDaEdicao } from '../helpers/casos-da-edicao.js';
 import { recusaDoPedido, recusaDaSegundaPreferencia, recusaDaChave } from '../../js/agenda.js';
 import { GROUND_DURATION_H, MISSOES_LOCAIS, LIMITE_DE_VOOS_LOCAIS } from '../../js/config.js';
 import { gravarDadosPessoais } from '../../js/dados-pessoais.js';
@@ -1011,5 +1012,51 @@ describe('A planilha temporária no servidor', () => {
       ApiClient.perfil = perfil;
     }
     assert.deepEqual(pedidos.map(o => o.limpar), [true, true, true, true]);
+  });
+});
+
+// A edição do pedido no lugar (a migração pedidos_editaveis): os 12 argumentos da função, pelos nomes (os de
+// test/helpers/casos-da-edicao.js, argumentosDaEdicao), a resposta (editada_em) e a recusa com o código e o campo (a dica)
+describe('Backend Supabase: a edição dos pedidos', () => {
+  it('edita pela função do banco com os 12 argumentos pelos nomes e devolve a hora da edição', async () => {
+    const cliente = clienteFalso(), chamadas = [];
+    cliente.rpc = async (nome, args) => { chamadas.push([nome, structuredClone(args)]); return { data: '2026-11-10T15:00:00.123456+00:00', error: null }; };
+    const backend = criarBackendSupabase(cliente);
+    const edicao = { ...EDICAO_DE_BASE, missaoDoCurso: CURSO_DOS_CASOS.missoes[0].id, horario2: '14:00', confirmarLimite: true };
+    assert.equal(await backend.editarSolicitacao({ id: 42, ...edicao }), '2026-11-10T15:00:00.123456+00:00');
+    assert.deepEqual(chamadas, [['editar_solicitacao', {
+      p_id: 42, p_missao: 'Navegação', p_horario: '10:10', p_horas: 2, p_editada_por: 'Joana', p_observacao: ' mudou o horário ', p_excecao: false,
+      p_recurso: 'C172', p_missao_do_curso: CURSO_DOS_CASOS.missoes[0].id, p_confirmar_limite: true, p_horario2: '14:00', p_esperar: false
+    }]]);
+    assert.deepEqual(chamadas[0][1], argumentosDaEdicao(42, edicao), 'os argumentos dos casos');
+    // Sem os opcionais: os valores vazios, e os booleanos como false
+    chamadas.length = 0;
+    await backend.editarSolicitacao({ id: 7, missao: 'Voo Local', horario: '08:20', horas: 1, editadoPor: 'Maria', recurso: 'C152' });
+    assert.deepEqual(chamadas[0][1], {
+      p_id: 7, p_missao: 'Voo Local', p_horario: '08:20', p_horas: 1, p_editada_por: 'Maria', p_observacao: null, p_excecao: false,
+      p_recurso: 'C152', p_missao_do_curso: null, p_confirmar_limite: false, p_horario2: null, p_esperar: false
+    });
+  });
+
+  it('a recusa volta com o código e o campo (a dica), e nenhuma outra função é chamada', async () => {
+    for (const error of [{ code: 'PT422', message: 'já há 6 voos locais', hint: 'locais' }, { code: 'P0002', message: 'não encontrado' }, { code: '', message: 'TypeError: Failed to fetch' }]) {
+      const cliente = clienteFalso(), nomes = [];
+      cliente.rpc = async nome => { nomes.push(nome); return { data: null, error }; };
+      await assert.rejects(criarBackendSupabase(cliente).editarSolicitacao({ id: 1, ...EDICAO_DE_BASE }),
+        e => e.code === error.code && e.campo === (error.hint || null) && e.message === error.message);
+      assert.deepEqual(nomes, ['editar_solicitacao']);
+    }
+  });
+
+  it('pelo ApiClient: delega ao backend e resolve com a hora da edição', async () => {
+    const { ApiClient } = await import('../../js/storage.js');
+    const antes = ApiClient.backend, recebidos = [];
+    ApiClient.backend = { editarSolicitacao: async dados => { recebidos.push(dados); return '2026-11-10T15:00:00+00:00'; } };
+    try {
+      assert.equal(await ApiClient.editarSolicitacao({ id: 3, ...EDICAO_DE_BASE }), '2026-11-10T15:00:00+00:00');
+    } finally {
+      ApiClient.backend = antes;
+    }
+    assert.deepEqual(recebidos, [{ id: 3, ...EDICAO_DE_BASE }]);
   });
 });

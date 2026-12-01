@@ -129,15 +129,18 @@ describe('Voos fixos conferidos de novo', () => {
       { conflito: ['o aluno não voa com este instrutor'], codigos: ['bloqueio'] });
   });
 
-  it('o horário fechado nesta data e fora da disponibilidade do aluno', () => {
+  it('o horário fechado nesta data e fora das limitações do aluno; fora do horário do pedido, sem conflito', () => {
     const fechado = fixado();
     fechado.win = fechado.win.map((v, w) => (w === 0 ? false : v));
     // O intervalo fechado que pega o início vem junto (Pedro, 27/11: diz qual ponta do horário conflita)
     assert.deepEqual(conflitoDe(fechado), { conflito: ['o horário está fechado nesta data (00:00–08:20)'], codigos: ['horario-fechado'] });
     const fechadoNaData = { ...fixado(), fechamentos: [{ de: 360, ate: 420, categorias: ['C152'] }] };
     assert.deepEqual(conflitoDe(fechadoNaData), { conflito: ['o horário está fechado nesta data (06:00–07:00)'], codigos: ['horario-fechado'] });
-    assert.deepEqual(conflitoDe(fixado({ jan: 'h760' })),
-      { conflito: ['o horário está fora da disponibilidade do aluno'], codigos: ['disponibilidade'] });
+    // O horário exato do pedido é a preferência dele (Pedro, 30/11): o voo fixo em outro horário vale; as limitações do
+    // aluno, não
+    assert.deepEqual(conflitoDe(fixado({ jan: 'h760' })), { conflito: undefined, codigos: undefined });
+    assert.deepEqual(conflitoDe(fixado({ jan: 'h760' }, { stu: [aluno(1000, { p1: 390, p2: -1, jan: 'h760' }, { limitacoes: { horarios: [{ de: 760, ate: 770 }] } })] })),
+      { conflito: ['o horário está fora das limitações do aluno (12:40–12:50)'], codigos: ['limitacao-de-horario'] });
   });
 
   it('a duração do pedido mudou', () => {

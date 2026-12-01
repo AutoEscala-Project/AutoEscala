@@ -26,9 +26,11 @@ const ORCAMENTO = {
   tarefaMaisLonga: 2000 * FOLGA_DO_CI, abrir: 6000 * FOLGA_DO_CI
 };
 
-// As vezes que a busca do almoço monta a escala do dia de 60 pedidos: o trabalho do motor, que não depende da máquina (hoje
-// são 115; a folga do tempo no CI esconde o motor que trabalha o dobro)
-const MONTAGENS = 120;
+// As vezes que a busca do almoço monta a escala do dia de 60 pedidos: o trabalho do motor, que não depende da máquina (a
+// folga do tempo no CI esconde o motor que trabalha o dobro). Eram 115 com o horário do pedido duro; com ele como a
+// preferência (Pedro, 30/11), são 234: os 4 pedidos que antes esperavam na lista de espera voam em outro horário, e a busca
+// do almoço arruma o dia com eles (um INVA a menos sem almoço). O orçamento fica perto do trabalho de agora
+const MONTAGENS = 250;
 
 test('carga: 60 pedidos no modo compartilhado: o tempo do motor e a resposta da página cabem no orçamento', async ({ browser }) => {
   test.setTimeout(90_000);

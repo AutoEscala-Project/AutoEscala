@@ -178,10 +178,12 @@ describe('Com a prioridade desligada, o motor recebe a prioridade padrão', () =
   // O motor das telas (a escala calculada, a prévia do agendamento, as Sugestões e o R5 da escala aprovada): o motivo do
   // avião ocupado não fala da prioridade; ligada, fala
   it('o motor das telas tira a prioridade do motivo do avião ocupado, também no R5 da escala aprovada; ligada, continua', () => {
-    // Dois instrutores e um avião, os dois alunos só às 06:30: o Aluno 1001 fica sem avião
+    // Dois instrutores e um avião, os dois alunos só às 06:30 (as limitações: sem elas, o 1001 iria para outro horário,
+    // Pedro, 30/11): o Aluno 1001 fica sem avião
+    const as0630 = { limitacoes: { horarios: [{ de: 390, ate: 400 }] } };
     setS(cenario({
       ins: [instrutor(1, 9), instrutor(2, 9)], semAeronaves: apenas('C152', 'PP-LJV'),
-      stu: [aluno(1000, { p1: 390, p2: -1, jan: 'h390' }), aluno(1001, { p1: 390, p2: -1, jan: 'h390' })]
+      stu: [aluno(1000, { p1: 390, p2: -1, jan: 'h390' }, as0630), aluno(1001, { p1: 390, p2: -1, jan: 'h390' }, as0630)]
     }));
     setData(somarDias(hojeISO(), 1));
     const motivo = r => r.al.find(a => a.t === 'err' && a.s === 'Aluno 1001').m;

@@ -20,7 +20,7 @@ export async function escolherNoProcessamento(page, chave) {
   await expect(page.locator('#det-proc .det-titulo')).toBeVisible();
 }
 // O detalhe: uma linha dele ("Situação", "Lista de espera"…) e as ações ('restricoes', 'por-de-volta',
-// 'trazer', 'aprovar', 'tirar')
+// 'trazer')
 export const campoDoProcessamento = (page, rotulo) => page.locator('#det-proc .det-campo').filter({ has: page.locator('.det-rotulo', { hasText: new RegExp(`^${rotulo}$`) }) }).locator('.det-valor');
 export const acaoDoProcessamento = (page, acao) => page.locator(`#det-proc-${acao}`);
 // A ação da linha ("Pôr de volta", "Trazer de volta")
@@ -39,7 +39,7 @@ export async function atualizarAEscala(page) {
   await expect(estadoDoProcessamento(page)).not.toBeEmpty();
 }
 
-// Um aluno que voa na data aberta, pelo caminho do app (G2: a Demanda saiu): o pedido registrado e aprovado em Pedidos
+// Um aluno que voa na data aberta, pelo caminho do app (G2: a Demanda saiu): o pedido registrado em Pedidos
 // (registrarPedido) e, quando a escala da data ainda não o tem (a data sem escala gravada), "Atualizar a escala"
 export async function voarPeloPedido(page, pedido = {}) {
   await irPara(page, 'age');

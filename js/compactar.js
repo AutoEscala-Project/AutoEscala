@@ -17,7 +17,7 @@ import { normalizarLimites } from './limites.js';
 import { HORARIOS_INICIAIS, horariosDaMissao, periodoDoMinuto, minutoDaPreferencia, fimDasMissoesDoDia } from './horarios.js';
 import { categoriaDoTipo } from './categorias.js';
 import { fechamentosDoEstado, horarioAberto } from './fechamentos.js';
-import { disponibilidadeDoAluno, doesGroundGateFlight } from './rules.js';
+import { disponibilidadeDoAluno, minutosExatos, doesGroundGateFlight } from './rules.js';
 import { inicioPermitido } from './limitacoes.js';
 import { INTERVALO_DO_HANGAR } from './metricas.js';
 import { normalizarCriterios } from './criterios.js';
@@ -111,7 +111,10 @@ export function compactar(out, state, { saldo = () => Infinity, posicao = () => 
   const fechamentos = fechamentosDoEstado(state);
   for (const u of unidades.filter(x => x.mudaHorario)) {
     const pedido = pedidoDe(u.voos[0]) || {};
-    const permitidas = disponibilidadeDoAluno(pedido.jan);
+    // O horário exato do pedido é a preferência (Pedro, 30/11): o voo que está nele fica nele (ou no outro dos dois, U1); o
+    // que o motor pôs em outro horário, porque o pedido estava cheio, muda como o voo sem horário exato
+    const exatos = minutosExatos(pedido.jan);
+    const permitidas = exatos.includes(u.a) ? disponibilidadeDoAluno(pedido.jan) : null;
     const preferidos = [minutoDaPreferencia(pedido.p1), minutoDaPreferencia(pedido.p2)];
     const depoisDoGround = Math.max(0, ...unidades.filter(g => g.isGround && g.alunos.includes(u.alunos[0]) && doesGroundGateFlight(g.mis, { mis: u.mis, eq: u.tipo })).map(g => g.b));
     const fim = Math.min(...u.alunos.map(s => fimDoAluno(s, u.mis, u.tipo)));

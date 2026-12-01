@@ -347,6 +347,13 @@ export const ApiClient = {
     return this.backend.registrarSolicitacao(dados);
   },
 
+  // A edição de um pedido no lugar (o mesmo id: o lugar na fila fica), com as regras do registro: resolve com a hora da
+  // edição (editada_em). dados: { id, missao, horario, horas, editadoPor, observacao, excecao, recurso, missaoDoCurso,
+  // confirmarLimite, horario2, esperar }
+  editarSolicitacao(dados) {
+    return this.backend.editarSolicitacao(dados);
+  },
+
   cancelarSolicitacao(id, por) {
     return this.backend.cancelarSolicitacao(id, por);
   },

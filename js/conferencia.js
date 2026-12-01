@@ -9,7 +9,7 @@ import { NOTURNO, DEFAULT_LIM, GROUND_EQ_TYPE, GROUND_REG, GROUND_DURATION_MIN, 
 import { FROTA_INICIAL, matriculasDoTipo, motivoDoAviao, aviaoServe, instrutorVoaNoAviao, recursoDaFrota, salaDisponivel } from './frota.js';
 import { hm, fmtH, numeroBr, duracaoHm } from './format.js';
 import { repousoAntesDaVolta, historicoDoDia } from './noturno.js';
-import { isGroundMission, doesGroundGateFlight, disponibilidadeDoAluno, minutosExatos, duracaoValida, duracaoFixaDaMissao, minutoConfirmado } from './rules.js';
+import { isGroundMission, doesGroundGateFlight, minutosExatos, rotuloDaDisponibilidade, duracaoValida, duracaoFixaDaMissao, minutoConfirmado } from './rules.js';
 import { categoriaDoTipo } from './categorias.js';
 import { fechamentosDoEstado, fechamentoDoMinuto } from './fechamentos.js';
 import { HORARIOS_INICIAIS, horariosDaMissao, horariosDoTipo, periodoDoMinuto, minutoDaPreferencia, fimDasMissoesDoDia, INICIOS_DOS_TEMPOS, HORARIO_DO_SOLO } from './horarios.js';
@@ -248,8 +248,7 @@ function linhaDoFixo(state, ctx, item, pino, fKey = chaveDoVoo(item.stuId, item.
     // O intervalo fechado que pega o início, para o operador ver qual ponta conflita (Pedro, 27/11)
     const fechado = fechamentoDoMinuto(fechamentos, a, categoriaDoTipo(tipo));
     if (fechado) marcar('horario-fechado', `o horário está fechado nesta data (${hm(fechado.de)}–${hm(fechado.ate)})`);
-    const permitidas = disponibilidadeDoAluno(d.jan);
-    if (permitidas && !permitidas(a)) marcar('disponibilidade', 'o horário está fora da disponibilidade do aluno');
+    // O horário exato do pedido é a preferência dele (Pedro, 30/11), não uma regra: o voo fixo em outro horário vale
     // As limitações do aluno (L, N9): o voo num tipo em que ele não voa (o do avião do pino) e o início fora dos horários dele
     const tipoDoPino = ground ? GROUND_EQ_TYPE : (frota.find(f => f.reg === r) || { tipo: d.eq }).tipo;
     if (!ground && !mudouDeTipo && !tipoPermitido(stu.limitacoes, tipoDoPino)) marcar('limitacao-de-recurso', motivoDoTipo(stu.limitacoes, tipoDoPino));
@@ -479,6 +478,19 @@ export const INICIO_DO_FORA_DO_PRIORIZAR = 'Fora do “Priorizar com” de ';
 
 // O começo do aviso de sempre do voo que ficou sem o INVA do “Priorizar com”, com o porquê (o resto: “: o voo ficou com …”)
 const inicioDoSemPar = porque => `Sem o instrutor de “Priorizar com” (${porque})`;
+
+// O voo que o motor pôs fora do horário exato do pedido (a 2ª passada da fila: o horário pedido não serviu, e o aluno
+// pode voar em outro): o aviso diz o horário pedido e o da escala, para o operador combinar com o aluno. O fixo (a escala
+// aprovada, o voo posto à mão) já é do operador
+export function avisosDoOutroHorario(state, out) {
+  const pedidoDe = pedidosDosVoos(state.stu);
+  return out.filter(o => !o.trecho && !o.fixo).flatMap(o => {
+    const { jan } = pedidoDe(o) || {};
+    const exatos = minutosExatos(jan);
+    if (!exatos.length || exatos.includes(o.a)) return [];
+    return [{ t: 'warn', s: o.mid ? `${o.s} (${o.mis})` : o.s, fKey: o.fKey, m: `Pedido ${rotuloDaDisponibilidade(jan)}, escalado às ${hm(o.a)}: o horário pedido não serviu (cheio, fechado ou fora das limitações do aluno).`, codigo: 'outro-horario', stuId: o.stuId }];
+  });
+}
 
 // Os avisos do “Priorizar com” da escala montada (N9, F1h; o código voa-com, um por voo, com a chave dele), depois da
 // divisão das horas e da compactação, com os horários do fim:
@@ -813,7 +825,7 @@ export function conferirEscala(estado, resultado, { antes = estado, recusas: deV
     const velho = velhos.find(a => (a.fKey ? a.fKey === o.fKey : a.stuId === o.stuId) && a.insId === o.insId && a.m.includes(fim));
     if (velho) semPar.set(o.fKey, { inicio: velho.m.slice(0, velho.m.indexOf(fim)) });
   }
-  al.push(...avisosDoPriorizarCom(estado, out, { semPar }));
+  al.push(...avisosDoPriorizarCom(estado, out, { semPar }), ...avisosDoOutroHorario(estado, out));
   const revisao = concluirEscala(estado, ctx, out, al);
   return { out, al, tot: act.length, revisao, ...(resultado.data !== undefined ? { data: resultado.data } : {}) };
 }

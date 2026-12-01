@@ -444,16 +444,16 @@ test.describe('Os dois desligados, na linha, no trilho e no endereço', () => {
     await mostrarAvisos(page);
     await expect(trilho(page)).toBeVisible();
     await expect(contagemDoDia(page, AMANHA)).toHaveText('2');
-    // Os pedidos de antes da aprovação, convertidos neste navegador: aprovados por quem anotou (D1, regra b)
-    await expect(avisosDaData(page, '2 pedidos aprovados fora da escala')).toHaveCount(1);
+    // Os pedidos deste navegador, fora da escala (sem a aprovação, Pedro, 30/11: todo pedido vai para a escala)
+    await expect(avisosDaData(page, '2 pedidos fora da escala')).toHaveCount(1);
     await expect(contagemNosAvisos(page)).toBeVisible();
     for (const [nome, alvo] of [['trilho', trilho(page)]]) {
       expect(await dito(alvo), nome).not.toMatch(/hangar|progresso|próxima|aprovado\b|reprovado/i);
     }
     await irPara(page, 'age');
     await expect(linhasDosPedidos(page)).toHaveCount(2);
-    // "Aprovado" em Pedidos é o estado do pedido (D2), não o resultado da missão
-    expect(await dito(page.locator('#s-age'))).not.toMatch(/hangar|progresso|próxima|reprovado|IN-0/i);
+    // Nem o resultado da missão ("aprovado"), nem a aprovação do pedido, que saiu (Pedro, 30/11)
+    expect(await dito(page.locator('#s-age'))).not.toMatch(/hangar|progresso|próxima|aprovado\b|reprovado|IN-0/i);
   });
 
   test('a linha não fala deles, aberta ou recolhida, e um endereço não chega a eles', async ({ page }) => {

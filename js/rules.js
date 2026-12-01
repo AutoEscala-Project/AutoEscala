@@ -118,7 +118,7 @@ export const blank = () => ({ fly: false, mis: 'Voo Local', eq: 'C152', p1: HORA
 // "Recomeçar pelos pedidos" devolve ao pedido ou deixa em branco (js/processamento.js). Muda o pedido e o devolve
 export function deixarEmBranco(pedido) {
   Object.assign(pedido, blank());
-  for (const campo of ['jan', 'etapa', 'cursoDaEtapa', 'etapaDoPrograma', 'solicitacao', 'insId', 'limiteConfirmado']) delete pedido[campo];
+  for (const campo of ['jan', 'etapa', 'cursoDaEtapa', 'etapaDoPrograma', 'solicitacao', 'edicao', 'insId', 'limiteConfirmado']) delete pedido[campo];
   return pedido;
 }
 

@@ -23,9 +23,10 @@ import { normalizarLimitacoes } from './limitacoes.js';
 // aluno (só quando o pedido tem uma); etapa: o código da missão do curso; solicitacao: o id do pedido da agenda que virou
 // este voo; insId: o instrutor escolhido pelo operador (só quando há um); limiteConfirmado: o 7º voo local do horário
 // confirmado na Agenda (só true, formato 27); etapaDoPrograma: a missão do curso dada pelo programa na entrada do pedido
-// (js/processamento.js, missaoDaEntrada; só true, formato 30). Desfazer um voo agendado na Escala devolve
-// estes campos do pedido como estavam (js/reversoes.js)
-export const CAMPOS_DO_PEDIDO = ['fly', 'mis', 'eq', 'p1', 'p2', 'nb', 'ss', 'pr', 'jan', 'etapa', 'solicitacao', 'insId', 'cursoDaEtapa', 'limiteConfirmado', 'etapaDoPrograma'];
+// (js/processamento.js, missaoDaEntrada; só true, formato 30); edicao: a edição do pedido da agenda que o registro já
+// recebeu (o editada_em dele, formato 32: a conciliação leva ao registro o pedido editado depois). Desfazer um voo
+// agendado na Escala devolve estes campos do pedido como estavam (js/reversoes.js)
+export const CAMPOS_DO_PEDIDO = ['fly', 'mis', 'eq', 'p1', 'p2', 'nb', 'ss', 'pr', 'jan', 'etapa', 'solicitacao', 'edicao', 'insId', 'cursoDaEtapa', 'limiteConfirmado', 'etapaDoPrograma'];
 
 // As limitações do aluno (formato 31), normalizadas, como campo: { limitacoes } ou nada
 const comAsLimitacoes = valor => { const limitacoes = normalizarLimitacoes(valor); return limitacoes ? { limitacoes } : {}; };

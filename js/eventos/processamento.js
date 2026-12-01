@@ -5,12 +5,11 @@
 // - "Atualizar a escala" (no aviso do alto): a conciliação dos pedidos da data (entram, voltam, saem, e as missões do curso
 //   que o programa passou trocam), depois de conferir se a escala mudou em outro computador;
 // - "Trazer de volta" (o pedido tirado desta data antes): ele sai de importadas e entra;
-// - "Pôr de volta na escala" e o "Tirar da escala" da linha sem aprovação: em js/eventos/restricoes-do-voo.js, com o "✕"
+// - "Pôr de volta na escala": em js/eventos/restricoes-do-voo.js, com o "✕"
 //   da Escala (o mesmo dono);
 // - "Recomeçar pelos pedidos" (no "Mais", com a confirmação armada).
 // "Aprovar pedido" é o de Pedidos (js/eventos/agenda.js); "Restrições" abre a gaveta (js/eventos/restricoes-do-voo.js)
 import { aindaNaoAbriu, carregarData, gravarAlteracao } from '../actions.js';
-import { solicitacaoAprovada } from '../agenda.js';
 import { MIS } from '../config.js';
 import { conciliarADataAberta, notasDaConciliacao, ambienteDaData } from '../conciliacao.js';
 import { $, showToast, ligarMenu } from '../dom.js';
@@ -116,6 +115,7 @@ function textoDoFeito({ feito, resumo }) {
     entraram.length ? `${entraram.length === 1 ? 'entrou' : 'entraram'} ${listaDeNomes(entraram)}` : '',
     esperam.length ? `${esperam.length === 1 ? 'ficou em espera' : 'ficaram em espera'} ${listaDeNomes(esperam)}` : '',
     fora.length ? `${fora.length === 1 ? 'não coube' : 'não couberam'} ${listaDeNomes(fora)}` : '',
+    feito.editados.length ? `${feito.editados.length === 1 ? 'mudou o voo do pedido editado de' : 'mudaram os voos dos pedidos editados de'} ${listaDeNomes(feito.editados.map(x => x.nome))}` : '',
     feito.sairam.length ? `${feito.sairam.length === 1 ? 'saiu' : 'saíram'} ${listaDeNomes(feito.sairam.map(x => x.nome))}` : '',
     feito.missoes.length ? `${feito.missoes.length === 1 ? 'trocou a missão do curso de' : 'trocaram a missão do curso'} ${listaDeNomes(feito.missoes.map(x => x.nome))}` : ''
   ].filter(Boolean);
@@ -123,7 +123,7 @@ function textoDoFeito({ feito, resumo }) {
 }
 // A linha que a ação mostra: a do primeiro que entrou, voltou ou saiu (o voo dele), ou a do primeiro com a missão trocada
 const chaveDoFeito = ({ feito }) => {
-  const x = feito.entraram[0] || feito.voltaram[0] || feito.sairam[0] || feito.missoes[0];
+  const x = feito.entraram[0] || feito.voltaram[0] || feito.editados[0] || feito.sairam[0] || feito.missoes[0];
   return x ? `${x.stuId}_${x.mid}_1` : null;
 };
 
@@ -179,7 +179,7 @@ aoAcionar('atualizar-escala', b => umaDeCadaVez(b, async () => {
   if (lidos.motivo === 'outra-data') { showToast(RECUSA['outra-data']); return; }
   if (lidos.motivo) { responderNoProcessamento({ chave: null, texto: RECUSA[lidos.motivo], ok: false }); return; }
   const r = conciliarADataAberta(lidos.lista);
-  if (!r.entraram && !r.sairam && !r.missoes) {
+  if (!r.entraram && !r.editados && !r.sairam && !r.missoes) {
     responderNoProcessamento({ chave: null, texto: `Nada a atualizar na escala${notasDaConciliacao(r.resumo)}`, ok: false });
     return;
   }
@@ -187,7 +187,7 @@ aoAcionar('atualizar-escala', b => umaDeCadaVez(b, async () => {
   responderNoProcessamento({ chave: chaveDoFeito(r), texto: `Escala atualizada: ${textoDoFeito(r)}` });
 }));
 
-// "Trazer de volta": o pedido aprovado tirado desta data antes (guardado, sem registro) sai de importadas e entra
+// "Trazer de volta": o pedido tirado desta data antes (guardado, sem registro) sai de importadas e entra
 aoAcionar('trazer-pedido', b => umaDeCadaVez(b, async () => {
   const id = +b.dataset.pedido, data = DATA;
   let lidos;
@@ -201,8 +201,8 @@ aoAcionar('trazer-pedido', b => umaDeCadaVez(b, async () => {
   if (lidos.motivo === 'outra-data') { showToast(RECUSA['outra-data']); return; }
   if (lidos.motivo) { responderNoProcessamento({ chave: `p:${id}`, texto: RECUSA[lidos.motivo], ok: false }); return; }
   const pedido = lidos.lista.find(s => s.id === id);
-  if (!pedido || pedido.cancelada_em || !solicitacaoAprovada(pedido)) {
-    responderNoProcessamento({ chave: `p:${id}`, texto: 'Este pedido não está mais aprovado: nada foi trazido de volta', ok: false });
+  if (!pedido || pedido.cancelada_em) {
+    responderNoProcessamento({ chave: `p:${id}`, texto: 'Este pedido foi cancelado: nada foi trazido de volta', ok: false });
     return;
   }
   const antes = [...(S.importadas || [])];

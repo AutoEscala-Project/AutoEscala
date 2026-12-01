@@ -23,7 +23,7 @@ const estado = () => ({
 const PEDIDO = {
   id: 1, data: AMANHA, aluno: 1001, aluno_nome: 'Aluno 1001', missao: 'Voo Local', janela: 'horario', horario: '07:00', horas: 1, observacao: null,
   registrado_por: 'Maria', registrado_em: '2026-11-10T14:00:00.000Z', conta: 'Secretaria de Teste', excecao: false, cancelada_em: null, cancelada_por: null,
-  // Aprovado: só o aprovado entra na escala (D2)
+  // Aprovado antes (as colunas da aprovação ficam no banco, sem uso: todo pedido entra na escala)
   aprovada_em: '2026-11-10T14:30:00.000Z', aprovada_por: 'Operador de Teste'
 };
 

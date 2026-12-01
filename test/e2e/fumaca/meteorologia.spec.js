@@ -8,7 +8,7 @@ import { test, expect, irPara, atualizarAEscala, abrirEscala, aprovar, fecharHor
 import {
   lerVoos, lerAvisos, linhaDoVoo, detalheDoStatus, abrirSugestoesDoConflito, opcoesDasSugestoes, aplicarSugestao, cancelarPelasSugestoes, registrarDeNovo, avisosDoApp
 } from '../telas/operacao.js';
-import { CONTAS, mundo, pedido, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, comHistorico, soNoPedido, conferirInvariantes } from './mundo.js';
+import { CONTAS, mundo, pedido, presosAs, pedidosDoDia, servidorDoMundo, abrirConta, fecharContas, fonteDoServidor, comHistorico, soNoPedido, conferirInvariantes } from './mundo.js';
 
 test.describe.configure({ timeout: 60_000 });
 
@@ -19,9 +19,10 @@ const foto = v => `${v.aluno} ${v.inicio} ${v.recurso} ${v.instrutor} ${v.fixo} 
 
 test('(C1) a tarde fecha por meteorologia na data aprovada: cada voo dela em conflito; metade vai para a manhã pelas Sugestões, metade é cancelada e registrada de novo para a quinta; nenhum conflito no fim', async ({ browser }) => {
   // 20 pedidos do dia (de alunos sem curso: o pedido do aluno do PP é de uma missão do programa) e dez locais às 08:20 (o
-  // máximo é 6: quatro esperam)
+  // máximo é 6: quatro esperam; os dez alunos só podem às 08:20, as limitações deles: sem elas, o motor poria os quatro em
+  // outro horário)
   const pedidos = [...pedidosDoDia(20, { primeiroAluno: 1006 }), ...Array.from({ length: 10 }, (_, i) => pedido(100 + i, 1030 + i, { horario: '08:20' }))];
-  const servidor = servidorDoMundo({ estado: mundo({ alunos: 40 }), solicitacoes: pedidos });
+  const servidor = servidorDoMundo({ estado: mundo({ alunos: 40, presos: presosAs('08:20', Array.from({ length: 10 }, (_, i) => 1030 + i)) }), solicitacoes: pedidos });
   const fonte = fonteDoServidor(servidor);
   const operador = await abrirConta(browser, servidor, CONTAS.operador);
   const o = operador.page;
@@ -81,14 +82,14 @@ test('(C1) a tarde fecha por meteorologia na data aprovada: cada voo dela em con
   for (const v of manha) expect(foto(depois.find(x => x.fKey === v.fKey)), `${v.aluno} da manhã não muda`).toBe(foto(v));
   await conferirInvariantes(o, fonte);
 
-  // Os cancelados registrados de novo para a quinta ("Registrar de novo…" e "Registrar e aprovar")
+  // Os cancelados registrados de novo para a quinta ("Registrar de novo…" e "Registrar pedido")
   await irPara(o, 'age');
   await campoDaAgenda(o, 'por').fill('Coordenação');
   for (const v of cancelados) {
     const id = servidor.solicitacoes.find(p => p.aluno_nome === v.aluno && p.data !== QUINTA && !p.cancelada_em).id;
     // (a quinta ainda não tem escala gravada: só o pedido é gravado, sem o dia e sem o Histórico)
     await soNoPedido(fonte, () => registrarDeNovo(o, id, QUINTA), 'registrar_solicitacao', { paginas: [o] });
-    await expect(avisosDoApp(o)).toContainText('Pedido registrado e aprovado para qui 12/11');
+    await expect(avisosDoApp(o)).toContainText('Pedido registrado para qui 12/11');
   }
   expect(servidor.solicitacoes.filter(p => p.data === QUINTA).map(p => p.aluno_nome).sort()).toEqual(cancelados.map(v => v.aluno).sort());
   // A quarta não mudou com isso

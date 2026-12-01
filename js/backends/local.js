@@ -281,12 +281,55 @@ export const backendLocal = {
     return id;
   },
 
-  // Como o servidor: o pedido que aguarda e o aprovado; o aprovado de uma data que já passou, não (PT403, passada)
+  // Como editar_solicitacao do servidor (a migração pedidos_editaveis): o pedido muda no lugar (o mesmo id, a mesma data,
+  // o mesmo aluno e quem registrou; a aprovação de antes não muda), e a resposta é a hora da edição (editada_em). Na mesma
+  // ordem: o pedido que não existe ou foi cancelado (P0002); a data que já passou (PT403, passada), nem pela exceção;
+  // quem editou (22023, editada_por); o horário específico e a duração (o Ground, 01h30); o recurso, o horário fixo e a
+  // missão do curso (recusaDoPedido); a 2ª preferência; a confirmação e a lista de espera juntas, não; o limite de voos
+  // locais no horário, sem contar este pedido: a confirmação que ele já tem fica quando o horário e a missão não mudam,
+  // senão a nova fica registrada (quem: quem editou, já que este navegador não tem conta), ou a lista de espera, sem
+  // nada; com vaga, ou noutra missão, a confirmação de antes sai; o prazo e a exceção da coordenação (quem usa tem os
+  // direitos de operador)
+  async editarSolicitacao({ id, missao, horario = null, horas, editadoPor, observacao = null, excecao = false, recurso = null, missaoDoCurso = null, confirmarLimite = false, horario2 = null, esperar = false }, agora = new Date()) {
+    const lista = agendaGuardada(agora);
+    const solicitacao = lista.find(s => s.id === id && !s.cancelada_em);
+    if (!solicitacao) throw erroDaAgenda('P0002', `pedido ${id} não encontrado ou cancelado`);
+    if (solicitacao.data < hojeEmSaoPaulo(agora)) throw erroDaAgenda('PT403', 'a data do pedido já passou', 'passada');
+    if (!textoObrigatorio(editadoPor, 80)) throw erroDaAgenda('22023', 'informe quem editou o pedido (até 80 letras)', 'editada_por');
+    if (!/^[0-2][0-9]:[0-5][0-9]$/.test(horario || '')) throw erroDaAgenda('22023', 'o pedido é num horário específico', 'horario');
+    const h = String(missao).startsWith('Ground') ? GROUND_DURATION_H : duracaoDigitada(horas);
+    if (h === null) throw erroDaAgenda('22023', `a duração vai de 0,1 h a ${DURACAO_MAXIMA_H} h`, 'horas');
+    const recusa = recusaDoPedido({ missao, recurso, horario, horas: h, missaoDoCurso }, cursosGuardados().cursos)
+      || recusaDaSegundaPreferencia({ missao, horario, horario2 })
+      || (confirmarLimite && esperar ? { code: '22023', campo: 'esperar', mensagem: 'o 7º voo local é confirmado ou vai para a lista de espera, não os dois' } : null);
+    if (recusa) throw erroDaAgenda(recusa.code, recusa.mensagem, recusa.campo);
+    const local = m => MISSOES_LOCAIS.includes(m);
+    const cheio = local(missao) && lista.filter(s => s.id !== id && s.data === solicitacao.data && !s.cancelada_em && s.horario === horario && local(s.missao)).length >= LIMITE_DE_VOOS_LOCAIS;
+    let confirmacao = { por: null, em: null };
+    if (cheio) {
+      if (solicitacao.limite_confirmado_em && solicitacao.horario === horario && solicitacao.missao === missao) {
+        confirmacao = { por: solicitacao.limite_confirmado_por, em: solicitacao.limite_confirmado_em };
+      } else if (confirmarLimite) confirmacao = { por: editadoPor.trim(), em: agora.toISOString() };
+      else if (!esperar) throw erroDaAgenda('PT422', `já há ${LIMITE_DE_VOOS_LOCAIS} voos locais às ${horario}`, 'locais');
+    }
+    if (!prazoDaAgendaPermite(solicitacao.data, agora) && !excecao) throw erroDaAgenda('PT403', 'prazo encerrado: pedido para o dia seguinte só até as 13:00', 'prazo');
+    const tipo = recurso.trim();
+    if (!RECURSO_DO_PEDIDO.test(tipo)) throw erroDaAgenda('23514', 'recurso inválido');
+    Object.assign(solicitacao, {
+      missao, missao_do_curso: missaoDoCurso || null, recurso: tipo, janela: 'horario', horario, horario2: horario2 ?? null, horas: h,
+      observacao: (observacao || '').trim().slice(0, 300) || null, limite_confirmado_por: confirmacao.por, limite_confirmado_em: confirmacao.em,
+      editada_em: agora.toISOString(), editada_por: editadoPor.trim()
+    });
+    localStorage.setItem(CHAVE_AGENDA, JSON.stringify(lista));
+    return solicitacao.editada_em;
+  },
+
+  // Como o servidor: o pedido de uma data que já passou não é cancelado (PT403, passada; a migração dos pedidos editáveis)
   async cancelarSolicitacao(id, por, agora = new Date()) {
     const lista = agendaGuardada(agora);
     const solicitacao = lista.find(s => s.id === id && !s.cancelada_em);
     if (!solicitacao) throw erroDaAgenda('P0002', `pedido ${id} não encontrado ou já cancelado`);
-    if (solicitacao.aprovada_em && solicitacao.data < hojeEmSaoPaulo(agora)) throw erroDaAgenda('PT403', 'o pedido aprovado de uma data que já passou não é cancelado', 'passada');
+    if (solicitacao.data < hojeEmSaoPaulo(agora)) throw erroDaAgenda('PT403', 'o pedido de uma data que já passou não é cancelado', 'passada');
     if (!textoObrigatorio(por, 80)) throw erroDaAgenda('23514', 'informe quem cancelou');
     Object.assign(solicitacao, { cancelada_em: agora.toISOString(), cancelada_por: por.trim() });
     localStorage.setItem(CHAVE_AGENDA, JSON.stringify(lista));
