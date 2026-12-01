@@ -65,6 +65,8 @@ test.describe('ANAC e CIV (modo compartilhado)', () => {
     await expect(secao(page).locator('.anac-dados li.tem')).toHaveText(['CPF', 'CANAC', 'Nascimento'].map(t => new RegExp(t)));
     // O aluno do PP começa com o curso homologado PP
     await expect(page.locator('#det-alu-anac-curso')).toHaveValue('PPA');
+    // A licença mostrada começa com a do curso homologado
+    await expect(page.locator('#det-alu-anac-licenca')).toHaveValue('PPA');
     await expect(page.locator('#det-alu-anac-soltar')).toContainText('Arraste a CIV do aluno aqui');
     await expect(page.locator('#det-alu-anac-escolher')).toHaveText('Escolher arquivo');
 
@@ -98,6 +100,18 @@ test.describe('ANAC e CIV (modo compartilhado)', () => {
     await expect(resultado.locator('.anac-painel').first()).toContainText('2ª classe');
     await expect(resultado).toContainText('Aprovado');
     await expect(page.locator('#sec-alu-anac')).toContainText(/consulta à ANAC · às \d{2}:\d{2}/);
+    // Uma licença por vez: só o cartão dela. Outra licença troca o cartão sem consultar de novo
+    await expect(cartoes).toHaveCount(1);
+    const licenca = page.locator('#det-alu-anac-licenca');
+    await expect(licenca.locator('option')).toHaveText(['Todas as licenças', 'PPA · Piloto privado', 'PCA · Piloto comercial']);
+    await licenca.selectOption('PCA');
+    await expect(cartoes).toHaveCount(1);
+    await expect(cartoes.first()).toContainText('PCA Piloto comercial');
+    await expect(licenca).toHaveValue('PCA');
+    await licenca.selectOption('todas');
+    await expect(cartoes).toHaveCount(2);
+    await expect(cartoes.first()).toHaveClass(/alvo/);
+    expect(servidor.chamadasDaAnac).toHaveLength(1);
 
     expect(servidor.chamadasDaAnac).toEqual([{ perfil: 'operador', consulta: '?curso=PPA', tipo: 'aluno', id: 1000, arquivo: CIV.name, tamanho: CIV.buffer.length }]);
     // Nada foi gravado: nem o cadastro, nem a escala, nem os dados pessoais

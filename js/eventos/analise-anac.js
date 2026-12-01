@@ -1,10 +1,10 @@
 // "ANAC e CIV" no detalhe de um aluno (js/views/analise-anac.js): a CIV arrastada para a seção ou escolhida em "Escolher
 // arquivo" (o campo #anac-arquivo, fora do detalhe: o redesenho com a janela do sistema aberta não perde a escolha), o ✕ que
-// a tira, o curso homologado e "Analisar" (o envio do formulário). Os ouvintes ficam no documento, para qualquer formulário
+// a tira, o curso homologado, a licença mostrada e "Analisar" (o envio do formulário). Os ouvintes ficam no documento, para qualquer formulário
 // [data-anac]. Um arquivo solto fora da seção não abre no navegador (a página com o que se fazia não se perde). Importado
 // uma vez, por js/main.js
 import { stuBy } from '../state.js';
-import { escolherArquivo, tirarArquivo, escolherCurso, analisar } from '../views/analise-anac.js';
+import { escolherArquivo, tirarArquivo, escolherCurso, escolherLicenca, analisar } from '../views/analise-anac.js';
 
 const daAnalise = el => {
   const form = el instanceof Element && el.closest('form[data-anac]');
@@ -24,6 +24,11 @@ document.addEventListener('change', e => {
     const [arquivo] = alvo.files || [];
     alvo.value = '';
     if (tipo && id) escolherArquivo(tipo, +id, arquivo);
+    return;
+  }
+  if (alvo.matches('[data-anac-licenca]')) {
+    const quem = daAnalise(alvo);
+    if (quem) escolherLicenca(quem.tipo, quem.id, alvo.value);
     return;
   }
   if (!alvo.matches('[data-anac-curso]')) return;

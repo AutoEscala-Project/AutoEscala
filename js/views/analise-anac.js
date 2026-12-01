@@ -7,7 +7,7 @@
 // local não há servidor). Nada disso vai para o estado, o cadastro, o histórico, o CSV, o PDF ou o link: a CIV e a
 // resposta ficam só na memória desta página, por aluno, até ela ser fechada
 import { esc } from '../format.js';
-import { CURSOS_HOMOLOGADOS, cursoHomologadoDe, erroDoArquivo, textoDoErro, resultadoHtml, hora, tamanho, icone } from '../analise-anac.js';
+import { CURSOS_HOMOLOGADOS, LICENCAS, TODAS, licencasDaResposta, licencaMostrada, cursoHomologadoDe, erroDoArquivo, textoDoErro, resultadoHtml, hora, tamanho, icone } from '../analise-anac.js';
 import { ApiClient } from '../storage.js';
 import { dadosDe, podeVerDadosPessoais } from './dados-pessoais.js';
 import { dadosLidos } from './editor-de-dados-pessoais.js';
@@ -17,7 +17,7 @@ const ANALISES = new Map();
 const chaveDa = (tipo, id) => `${tipo}:${id}`;
 function analise(tipo, id) {
   const chave = chaveDa(tipo, id);
-  if (!ANALISES.has(chave)) ANALISES.set(chave, { arquivo: null, erroDoArquivo: '', curso: null, estado: 'ocioso', resultado: null, erro: '', quando: null, nomeDaCiv: '', pedido: 0 });
+  if (!ANALISES.has(chave)) ANALISES.set(chave, { arquivo: null, erroDoArquivo: '', curso: null, licenca: null, estado: 'ocioso', resultado: null, erro: '', quando: null, nomeDaCiv: '', pedido: 0 });
   return ANALISES.get(chave);
 }
 
@@ -53,6 +53,12 @@ export function tirarArquivo(tipo, id) {
 
 export function escolherCurso(tipo, id, curso) {
   analise(tipo, id).curso = CURSOS_HOMOLOGADOS.some(([v]) => v === curso) ? curso : '';
+  avisar({ forcar: true });
+}
+
+// O filtro "Licença": uma escolha (uma licença ou todas). Só muda o que a seção mostra (não consulta de novo)
+export function escolherLicenca(tipo, id, licenca) {
+  analise(tipo, id).licenca = licenca === TODAS || LICENCAS.some(([v]) => v === licenca) ? licenca : null;
   avisar({ forcar: true });
 }
 
@@ -124,6 +130,11 @@ export function secaoDaAnaliseAnac(lista, tipo, id, siglaDoCurso = '') {
   const desligado = enviando ? ' disabled' : '';
   const curso = a.curso ?? cursoHomologadoDe(siglaDoCurso);
   const opcoes = CURSOS_HOMOLOGADOS.map(([v, r]) => `<option value="${v}"${v === curso ? ' selected' : ''}>${esc(r)}</option>`).join('');
+  // A licença do filtro: as da resposta (antes dela, todas); a escolhida, ou a do curso homologado
+  const daResposta = a.resultado ? licencasDaResposta(a.resultado) : [];
+  const licencas = daResposta.length ? daResposta.map(v => LICENCAS.find(([id]) => id === v) || [v, v]) : LICENCAS;
+  const licenca = licencaMostrada(a.licenca, curso, licencas.map(([v]) => v));
+  const opcoesDaLicenca = `<option value="${TODAS}"${licenca === TODAS ? ' selected' : ''}>Todas as licenças</option>` + licencas.map(([v, nome]) => `<option value="${esc(v)}"${v === licenca ? ' selected' : ''}>${esc(v === nome ? v : `${v} · ${nome}`)}</option>`).join('');
   const estado = enviando ? `<span class="anac-girando" aria-hidden="true"></span>Consultando a ANAC${a.arquivo ? ' e lendo a CIV' : ''}… pode levar até meio minuto.`
     : a.estado === 'erro' ? esc(a.erro) : '';
   // O botão "Analisar" fica com o foco durante a consulta (aria-disabled, não disabled: o segundo clique não faz nada)
@@ -132,11 +143,13 @@ export function secaoDaAnaliseAnac(lista, tipo, id, siglaDoCurso = '') {
     + dadosUsados(tipo, id)
     + arquivoHtml(prefixo, a, desligado)
     + `<small class="erro-campo anac-erro-arquivo" id="${prefixo}-arquivo-erro" role="alert">${esc(a.erroDoArquivo)}</small>`
-    + `<div class="anac-acoes"><label class="anac-curso" for="${prefixo}-curso"><span>Curso homologado <button type="button" class="dica-btn" data-dica="curso-homologado" aria-label="O que é o curso homologado?" aria-expanded="false"></button></span>`
+    + `<div class="anac-acoes"><div class="anac-filtros"><label class="anac-curso" for="${prefixo}-curso"><span>Curso homologado <button type="button" class="dica-btn" data-dica="curso-homologado" aria-label="O que é o curso homologado?" aria-expanded="false"></button></span>`
     + `<select class="anac-campo" id="${prefixo}-curso" data-anac-curso${desligado}>${opcoes}</select></label>`
+    + `<label class="anac-curso anac-licenca" for="${prefixo}-licenca"><span>Licença</span>`
+    + `<select class="anac-campo" id="${prefixo}-licenca" data-anac-licenca${desligado}>${opcoesDaLicenca}</select></label></div>`
     + `<button type="submit" class="btn" id="${prefixo}-analisar"${enviando ? ' aria-disabled="true"' : ''}>${enviando ? 'Analisando…' : 'Analisar'}</button></div>`
     + `<p class="anac-estado${a.estado === 'erro' ? ' erro' : ''}" id="${prefixo}-estado" role="status">${estado}</p>`
-    + (a.resultado ? resultadoHtml(a.resultado, { alvo: curso, quando: a.quando, nomeDaCiv: a.nomeDaCiv }) : '')
+    + (a.resultado ? resultadoHtml(a.resultado, { alvo: curso, quando: a.quando, nomeDaCiv: a.nomeDaCiv, licenca }) : '')
     + '</form>';
   const resumo = a.estado === 'pronto' && a.resultado ? `· às ${hora(a.quando)}` : '';
   return { id: 'anac', titulo: 'ANAC e CIV', icone: 'i-aviao', escopo: 'consulta à ANAC', resumo, campos: [], html };
