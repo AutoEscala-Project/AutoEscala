@@ -323,7 +323,7 @@ select is(pg_temp.resultado(), 'PT403 passada | p aprovada', 'o pedido aprovado 
 reset role; select pg_temp.limpar(); select pg_temp.existente('p', 'passada'); set local role authenticated;
 select pg_temp.como('operador');
 select pg_temp.passo($$ select public.cancelar_solicitacao(pg_temp.id('p'), 'Coordenação') $$);
-select is(pg_temp.resultado(), 'ok | p cancelada', 'o que aguarda numa data que já passou é cancelado');
+select is(pg_temp.resultado(), 'PT403 passada | p aguardando', 'o que aguarda numa data que já passou também não é cancelado');
 
 -- Contar (os casos)
 reset role; select pg_temp.limpar();

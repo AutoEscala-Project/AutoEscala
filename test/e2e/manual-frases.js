@@ -39,13 +39,19 @@ const ANTIGAS = {
     // C, "regra": a missão começa numa faixa e pode terminar depois dela (decisão 1 do Pedro)
     'o voo inteiro do instrutor cabe numa faixa', 'disponível durante o voo inteiro', 'durante todo o voo', 'precisa estar disponível na noite'],
   // O 7º voo local não fica mais indisponível: o app avisa e pede a confirmação (F1c). D2: a tela é Pedidos (lista e
-  // detalhe, por estado), sem a coluna Situação; importa-se só o aprovado
+  // detalhe, por estado), sem a coluna Situação
   pedidos: ['o horário fica indisponível, e o app diz o próximo horário possível', 'Ainda não importado', 'a coluna Situação', 'Importar pedidos da agenda',
     'Importar da agenda',
     // E: a importação também tira os cancelados (a conciliação), e o voo do cancelado não se tira mais no Voa
     'só acrescenta, nunca apaga nem repete', 'o aviso diz para tirá-lo no Voa',
     // A decisão do Pedro (2026-11-28): a lista de espera vem antes do pedido de outro horário, também na não aprovada
-    'na escala não aprovada, a vaga pode ir a um pedido que estava em outro horário'],
+    'na escala não aprovada, a vaga pode ir a um pedido que estava em outro horário',
+    // Pedro, 30/11: não há mais aprovação de pedidos ("there should only be pedidos from now on"): sem os grupos, os botões
+    // e os avisos dela, e o 7º voo local sem a confirmação não é "na lista de espera" (o motor o põe em outro horário)
+    'Aguardando aprovação', 'Aprovados e Cancelados', 'Registrar e aprovar', 'Registrar sem aprovar', 'Aprovar todos', 'Retirar aprovação',
+    'aguardam a aprovação', 'que aguardam aprovação', 'aguardando aprovação', 'O pedido aprovado da data aberta', 'Aprovado por importação anterior',
+    'ou retirar a aprovação', 'não tem a aprovação retirada', 'Registrar na lista de espera', 'também o local registrado na lista de espera',
+    'aprove os pedidos que a secretaria registrou', 'os seus nascem aprovados', 'O pedido não muda depois de registrado'],
   // O peso vem antes do curso em Alunos; Alunos é lista e detalhe (F2): sem as colunas de Instrutores, sem o cartão no
   // celular, os dados pessoais na seção do aluno (o painel fica para os instrutores)
   // A: sem o link para a Demanda (os voos da data ficam em "Nesta data"), e a secretaria não altera os dados pessoais
@@ -77,7 +83,7 @@ const NOVAS = {
     // linha-fix-polimento-da-tela: a navegação do topo, a linha só na Escala, o botão das tarefas, o X do calendário e a Análise
     'A navegação fica no topo, na barra azul com o nome do app: Escala, Alunos, INVAs, Recursos, Cursos, Rodízio e Análise',
     'a tela aberta fica em dourado, sublinhada', 'Na Escala, embaixo do topo, a linha segue as etapas do dia', 'Tarefas, no fim da fileira dos cartões',
-    'O link Escala abre os Pedidos, com os que aguardam aprovação', 'o X ao lado das setas do mês', 'o botão do calendário, no mesmo lugar, abre de novo', 'Análise'],
+    'O link Escala abre os Pedidos.', 'o X ao lado das setas do mês', 'o botão do calendário, no mesmo lugar, abre de novo', 'Análise'],
   perfis: ['na primeira data que ainda aceita pedidos'],
   // H: a tela Aprovar
   aprovar: ['Nenhuma pendência impede a aprovação', 'fixa exatamente os voos da tela', 'A escala mudou depois da exportação', 'Copiar o link',
@@ -97,11 +103,13 @@ const NOVAS = {
     // O voo com resultado não é desfeito, também com o progresso desligado
     'o que já tem resultado nem o voo que mudou depois nas restrições',
     // B1 (Pedro, 29/11): o voo que já decolou é história: sem conflito com o que muda depois, só o status no editor, o pedido
-    // dele sem cancelar nem retirar a aprovação
-    'é história', 'só muda o status (de Em Voo para Pousou, por exemplo)', 'não é cancelado, não tem a aprovação retirada e não muda',
+    // dele sem cancelar nem editar
+    'é história', 'só muda o status (de Em Voo para Pousou, por exemplo)', 'ele não é cancelado nem editado',
     'o instrutor do voo que já decolou é só o nome, sem a troca'],
   // G2: o Processamento (a lista com a situação, a lista de espera, "Atualizar a escala", as ações e a resposta delas)
-  processamento: ['Em espera às 08:20 · 1º', 'também o local registrado na lista de espera', 'Atualizar a escala, no aviso do alto',
+  processamento: ['Em espera às 08:20 · 1º', 'só o aluno que as limitações prendem ao horário', 'Atualizar a escala, no aviso do alto',
+    // O pedido editado (Pedro, 30/11): o grupo e o aviso do alto o contam, e "Atualizar a escala" o leva ao voo
+    'o editado, o cancelado que ainda voa', 'leva aos voos os pedidos editados',
     'troca a missão do curso que o programa passou', 'Trazer de volta', 'Pôr de volta na escala', 'Recomeçar pelos pedidos: dois cliques',
     'marcada pela barra à esquerda e por “agora”', 'quando ele espera na lista de espera ou não coube', 'a secretaria não vê o Processamento',
     // O lançamento (docs/LANCAMENTO.md): a pergunta frequente que leva os controles da v1 aos lugares novos
@@ -113,26 +121,26 @@ const NOVAS = {
     'sem as preferências: o app só o escala nele', 'A missão que não entrou tem Restrições, embaixo do aviso',
     'a mesma missão, o mesmo tipo e as mesmas horas', 'Restrições, no editor, abre o que o app lê'],
   // A missão espera o aluno e vem do curso dele; o 7º voo local pede a confirmação (F1c)
-  // D2: a lista por estado, "Aprovar" e "Aprovar todos", a entrada na hora (só na data já gravada) e "Importar", o detalhe
-  // só de leitura com as ações, as duas preferências exatas, os dois botões e o 7º voo local, "Registrar na lista de espera"
+  // D2: a lista por estado (os pedidos e os cancelados: sem aprovação, Pedro, 30/11), a entrada na hora (só na data já
+  // gravada), o detalhe só de leitura com as ações ("Editar pedido" primeiro), as duas preferências exatas, os dois botões e
+  // o 7º voo local, "Sem confirmar o 7º"; a edição no formulário ("Editar o pedido de…", "Salvar alterações", "Cancelar
+  // edição"); o horário do pedido como a preferência do aluno (o outro horário, e a lista de espera só de quem está preso a ele)
   pedidos: ['Data do pedido', 'prazo encerrado', 'as missões do curso dele', 'NAV-150NM · Navegação · C152 · 3 h', '(nenhum ativo)',
-    'Aguardando aprovação, Aprovados e Cancelados', 'Aprovar todos (N), que aprova só os que a busca mostra',
-    'O pedido aprovado da data aberta entra na escala na hora quando a escala dessa data já está gravada', 'Atualizar a escala, no Processamento, o põe lá',
+    'A lista separa os Pedidos dos Cancelados', 'Não há aprovação: todo pedido registrado vai para a escala', 'quem registrou, editou ou cancelou',
+    'o pedido registrado ou editado na data aberta entra (ou muda) na escala na hora quando a escala dessa data já está gravada', 'Atualizar a escala, no Processamento, o põe lá',
     'O pedido escolhido é só de leitura', 'Registrar de novo…', '2ª preferência é outro horário exato', 'O 7º voo local confirmado vale só para a 1ª preferência',
-    'Registrar e aprovar', 'Registrar sem aprovar', 'Com Registrar na lista de espera',
+    'Todos registram com Registrar pedido', 'Com Sem confirmar o 7º, ele é registrado sem a confirmação',
     'Com Registrar mesmo assim, o pedido guarda quem confirmou e quando',
-    // O ensaio do lançamento: o aprovado pela conversão dos pedidos de antes não tem a hora de uma aprovação
-    'Aprovado por importação anterior (na publicação), sem a hora',
+    'Editar pedido', 'Editar o pedido de…', 'Salvar alterações', 'Cancelar edição', 'a data e o aluno ficam', 'A secretaria registra e edita',
+    'O horário do pedido é a preferência do aluno', 'Pedido às 08:20, escalado às',
     // E: o cancelado sai pela conciliação, e a vaga vai ao 1º da lista de espera; o voo que fica diz por quê, e reverter não
     // põe de volta o que saiu (a revisão do E)
-    'Cancelar o pedido, ou retirar a aprovação, também se aplica sozinho', 'dá a vaga ao 1º da lista de espera daquele horário', 'fica na escala, e o aviso diz por quê',
+    'Cancelar o pedido também se aplica sozinho', 'dá a vaga ao 1º da lista de espera daquele horário', 'fica na escala, e o aviso diz por quê',
     // A decisão do Pedro (2026-11-28): a lista de espera vem antes do pedido de outro horário, e quem entra fica fixo
     'A lista de espera vem antes de um pedido que estava em outro horário', 'o 1º dela que couber entra e fica fixo no lugar',
     // A revisão da decisão: o da lista de outro horário também muda de horário, e os da lista que entraram ficam fixos juntos
     'ou na lista de espera de outro horário', 'os dela que entraram nas outras vagas do mesmo cancelamento ficam fixos também',
     'não põe de volta o voo de um pedido que saiu da escala',
-    // linha-fix-pedido-sem-aprovar: as outras datas com pedidos aguardando aprovação, no alto da lista e no calendário
-    'as outras datas com pedidos aguardando aprovação', 'em amarelo, de hoje em diante, quando algum aguarda aprovação',
     // Os bugs da fumaça (D5): o mesmo pedido já na data, e a resposta do registro que se perde
     'já tem este mesmo pedido', 'A resposta do servidor não chegou, mas o pedido foi registrado', 'confira a lista de pedidos antes de registrar de novo'],
   // As perguntas frequentes. Os bugs da fumaça (B2): duas abas deste navegador na mesma data, no modo local

@@ -23,6 +23,7 @@ import { normalizarLimitacoes, textoDasLimitacoes, DIAS_DAS_LIMITACOES, MINUTOS_
 import { missoesParaRegistrar, colocacaoDoAluno } from '../views/etapas.js';
 import { aoMudarDadosPessoais } from '../views/dados-pessoais.js';
 import { pessoaEscolhida, apagarDadosPessoais } from '../views/editor-de-dados-pessoais.js';
+import { aoMudarAnalise } from '../views/analise-anac.js';
 import { criarFiltroDosCursos } from '../views/filtro-dos-cursos.js';
 import { registrarTela } from '../views/telas.js';
 
@@ -58,6 +59,8 @@ registrarDesenho('alunos-na-escala', () => {
 registrarTela('alu', { aoMostrar: (item, opcoes) => tela.aoMostrar(item, opcoes) });
 // O CANAC das linhas acompanha os dados pessoais
 aoMudarDadosPessoais(() => tela.desenhar());
+// "ANAC e CIV": a CIV escolhida, a consulta em andamento e a resposta
+aoMudarAnalise(opcoes => tela.desenhar(opcoes));
 
 // O aluno novo: escolhido, com o nome selecionado, à vista mesmo fora da busca (até ela mudar)
 aoAcionar('adds', () => {

@@ -19,7 +19,7 @@ test.describe('Escala aprovada', () => {
     await expect(page.locator('#out tbody tr:not(.win) .fixo')).toHaveCount(2);
 
     // Pedido novo, prioridade 1 (a mais alta), no mesmo horário do primeiro voo
-    // (no Processamento, G2: o pedido registrado e aprovado em Pedidos entra na escala aprovada, em volta dos fixos)
+    // (no Processamento, G2: o pedido registrado em Pedidos entra na escala aprovada, em volta dos fixos)
     await voarPeloPedido(page, { aluno: 'Aluno 1002', horario: '08:20' });
     await abrirRestricoes(page, 1002);
     await campoDasRestricoes(page, 'pr').selectOption('1');
@@ -203,7 +203,8 @@ test.describe('A aprovação e o registro das exportações, sem o motor', () =>
   });
 
   test('"Fixar o voo novo" não deixa entrar o pedido que esperava a vaga do voo tirado', async ({ page }) => {
-    await abrir(page, { estado: cenario({ ins: [instrutor(1, 9), instrutor(2, 9)], stu: [aluno(1000, { p1: 390, p2: -1, jan: 'h390' }), aluno(1001, { p1: 390, p2: -1, jan: 'h390' }), aluno(1002, { fly: false }), aluno(1003, { p1: 390, p2: -1, jan: 'h390' })] }) });
+    await abrir(page, { estado: cenario({ ins: [instrutor(1, 9), instrutor(2, 9)], stu: [aluno(1000, { p1: 390, p2: -1, jan: 'h390' }), aluno(1001, { p1: 390, p2: -1, jan: 'h390' }), aluno(1002, { fly: false }),
+      aluno(1003, { p1: 390, p2: -1, jan: 'h390', limitacoes: { horarios: [{ de: 390, ate: 400 }] } })] }) });
     await abrirEscala(page);
     await aprovar(page);
     await voarPeloPedido(page, { aluno: 'Aluno 1002', horario: '08:20' });

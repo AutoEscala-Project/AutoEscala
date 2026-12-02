@@ -33,66 +33,60 @@ describe('A linha do dia', () => {
     assert.deepEqual(linhaDoDia(contexto()).map(c => [c.id, c.tela]), [['pedidos', 'age'], ['processamento', 'proc'], ['escala', 'esc'], ['aprovar', 'apr']]);
   });
 
-  // Pedidos (D2): os registrados (não cancelados), os que aguardam aprovação (pedem atenção de hoje em diante), os aprovados
-  // e, para quem opera, os aprovados que ainda não estão na escala (G2: a tarefa leva ao Processamento)
-  it('Pedidos: os registrados, os que aguardam aprovação, os aprovados e os aprovados fora da escala', () => {
+  // Pedidos (D2): os registrados (não cancelados) e, para quem opera, os que ainda não estão na escala (G2: a tarefa leva ao
+  // Processamento). A aprovação saiu (Pedro, 30/11): a de antes (aprovada_em) não muda nada
+  it('Pedidos: os registrados e os que estão fora da escala', () => {
     const ctx = contexto({ pedidos: [pedido(1), aprovado(2), aprovado(3), aprovado(4, { cancelada_em: '2026-11-10T10:00:00Z' })], importadas: [2] });
     const c = cartao(ctx, 'pedidos');
     assert.equal(c.valor, '3');
     assert.equal(c.estado, 'atencao');
     assert.deepEqual(c.tarefas.map(t => [t.id, t.rotulo, t.valor, t.estado]), [
-      ['registrados', 'pedidos da data', '3', 'feito'], ['aguardando', 'aguardando aprovação', '1', 'atencao'], ['aprovados', 'aprovados', '2 de 3', 'andamento'],
-      ['fora-da-escala', 'aprovado fora da escala', '1', 'atencao']
+      ['registrados', 'pedidos da data', '3', 'feito'], ['fora-da-escala', 'pedidos fora da escala', '2', 'atencao']
     ]);
-    assert.deepEqual([c.tarefas[0].destino, c.tarefas[3].destino], [{ tela: 'age' }, { tela: 'proc' }]);
+    assert.deepEqual([c.tarefas[0].destino, c.tarefas[1].destino], [{ tela: 'age' }, { tela: 'proc' }]);
   });
 
-  // O rótulo vai depois do número na frase do leitor de tela ("1 aprovado fora da escala"): concorda com ele
+  // O rótulo vai depois do número na frase do leitor de tela ("1 pedido fora da escala"): concorda com ele
   it('Pedidos: o rótulo de cada tarefa concorda com o número dela', () => {
     const rotulos = ctx => cartao(ctx, 'pedidos').tarefas.map(t => `${t.valor} ${t.rotulo}`);
-    assert.deepEqual(rotulos(contexto({ pedidos: [aprovado(1)] })), ['1 pedido da data', '0 aguardando aprovação', '1 de 1 aprovados', '1 aprovado fora da escala']);
-    assert.deepEqual(rotulos(contexto({ pedidos: [aprovado(1), aprovado(2)] })), ['2 pedidos da data', '0 aguardando aprovação', '2 de 2 aprovados', '2 aprovados fora da escala']);
+    assert.deepEqual(rotulos(contexto({ pedidos: [pedido(1)] })), ['1 pedido da data', '1 pedido fora da escala']);
+    assert.deepEqual(rotulos(contexto({ pedidos: [pedido(1), aprovado(2)] })), ['2 pedidos da data', '2 pedidos fora da escala']);
   });
 
-  // F3: o pedido do aluno inativo fica fora dos pendentes. Em D2, o que ninguém pode aprovar (o aluno inativo ou fora do
-  // cadastro: Pedidos não oferece "Aprovar") nem importar (fora do cadastro, ele espera) não pede atenção, no cartão e no trilho
-  it('o pedido que aguarda de um aluno inativo ou fora do cadastro não pede atenção; o aprovado de um aluno fora do cadastro não conta como fora da escala', () => {
+  // F3: o pedido do aluno inativo fica fora dos pendentes; o de um aluno fora do cadastro espera o cadastro: nenhum dos dois
+  // pede atenção, no cartão e no trilho
+  it('o pedido de um aluno inativo ou fora do cadastro não conta como fora da escala', () => {
     const inativo = contexto({ pedidos: [pedido(1)], stu: [{ id: 1001, nm: 'Aluno Fictício', inativo: true }] });
-    assert.deepEqual([tarefa(inativo, 'pedidos', 'aguardando').valor, tarefa(inativo, 'pedidos', 'aguardando').estado], ['0', 'feito']);
+    assert.equal(tarefa(inativo, 'pedidos', 'fora-da-escala').valor, '0');
     assert.notEqual(cartao(inativo, 'pedidos').estado, 'atencao');
     assert.deepEqual(avisosDaData(inativo), []);
     const foraDoCadastro = contexto({ pedidos: [pedido(1), aprovado(2)], stu: [] });
-    assert.deepEqual(['aguardando', 'fora-da-escala'].map(t => tarefa(foraDoCadastro, 'pedidos', t).valor), ['0', '0']);
+    assert.equal(tarefa(foraDoCadastro, 'pedidos', 'fora-da-escala').valor, '0');
     assert.notEqual(cartao(foraDoCadastro, 'pedidos').estado, 'atencao');
     assert.deepEqual(avisosDaData(foraDoCadastro), []);
   });
 
-  it('Pedidos: todos aprovados e na escala, feito; sem pedidos, pendente; a leitura que falhou, falhou', () => {
-    const feito = cartao(contexto({ pedidos: [aprovado(1)], importadas: [1] }), 'pedidos');
-    assert.deepEqual([feito.estado, ...feito.tarefas.map(t => t.estado)], ['feito', 'feito', 'feito', 'feito', 'feito']);
+  it('Pedidos: todos na escala, feito; sem pedidos, pendente; a leitura que falhou, falhou', () => {
+    const feito = cartao(contexto({ pedidos: [pedido(1)], importadas: [1] }), 'pedidos');
+    assert.deepEqual([feito.estado, ...feito.tarefas.map(t => t.estado)], ['feito', 'feito', 'feito']);
     const vazio = cartao(contexto(), 'pedidos');
-    assert.deepEqual(vazio.tarefas.map(t => t.estado), ['pendente', 'nenhum', 'nenhum', 'nenhum']);
+    assert.deepEqual(vazio.tarefas.map(t => t.estado), ['pendente', 'nenhum']);
     assert.equal(vazio.estado, 'pendente');
     const erro = cartao(contexto({ leitura: 'erro' }), 'pedidos');
-    assert.deepEqual(erro.tarefas.map(t => t.estado), ['falhou', 'falhou', 'falhou', 'falhou']);
+    assert.deepEqual(erro.tarefas.map(t => t.estado), ['falhou', 'falhou']);
     assert.equal(erro.estado, 'falhou');
     assert.equal(erro.valor, '—');
   });
 
-  it('numa data que já passou, o que aguarda e o aprovado fora da escala não pedem atenção', () => {
+  it('numa data que já passou, o pedido fora da escala não pede atenção', () => {
     const ctx = { ...contexto({ pedidos: [pedido(1), aprovado(2)] }), data: '2026-11-09' };
-    assert.deepEqual(cartao(ctx, 'pedidos').tarefas.map(t => [t.id, t.estado]), [['registrados', 'feito'], ['aguardando', 'nenhum'], ['aprovados', 'andamento'], ['fora-da-escala', 'nenhum']]);
+    assert.deepEqual(cartao(ctx, 'pedidos').tarefas.map(t => [t.id, t.estado]), [['registrados', 'feito'], ['fora-da-escala', 'nenhum']]);
     assert.deepEqual(avisosDaData(ctx), []);
   });
 
-  it('o pedido aprovado de um aluno inativo não conta como fora da escala', () => {
-    const ctx = contexto({ pedidos: [aprovado(1)], stu: [{ id: 1001, nm: 'Aluno Fictício', inativo: true }] });
-    assert.equal(tarefa(ctx, 'pedidos', 'fora-da-escala').valor, '0');
-  });
-
-  it('quem não opera a escala (Gestor, Secretaria) não vê "aprovados fora da escala"', () => {
-    const ctx = contexto({ pedidos: [aprovado(1)], opera: false });
-    assert.deepEqual(cartao(ctx, 'pedidos').tarefas.map(t => t.id), ['registrados', 'aguardando', 'aprovados']);
+  it('quem não opera a escala (Gestor, Secretaria) não vê "pedidos fora da escala"', () => {
+    const ctx = contexto({ pedidos: [pedido(1)], opera: false });
+    assert.deepEqual(cartao(ctx, 'pedidos').tarefas.map(t => t.id), ['registrados']);
     assert.equal(cartao(ctx, 'pedidos').estado, 'feito');
   });
 
@@ -309,20 +303,20 @@ describe('Os avisos da data', () => {
   it('as últimas novidades dos pedidos ficam nos avisos, uma informação que leva a Pedidos', () => {
     const novidades = { texto: 'Pedidos de qua 11/11: 1 novo, 1 cancelado.', hora: '14:05' };
     const item = { id: 'novidades-dos-pedidos', gravidade: 'info', minuto: null, titulo: 'Novidades dos pedidos às 14:05: Pedidos de qua 11/11: 1 novo, 1 cancelado.', texto: '', destino: { tela: 'age' } };
-    assert.deepEqual(avisosDaData({ ...contexto({ pedidos: [pedido(1)] }), novidades }).map(a => a.id), ['pedidos-aguardando', 'novidades-dos-pedidos']);
+    assert.deepEqual(avisosDaData({ ...contexto({ pedidos: [pedido(1)] }), novidades }).map(a => a.id), ['fora-da-escala', 'novidades-dos-pedidos']);
     assert.deepEqual(avisosDaData({ ...contexto({ pedidos: [aprovado(1)], importadas: [1] }), novidades }), [item]);
     assert.deepEqual(avisosDaData({ ...contexto({ leitura: 'lendo' }), novidades }), [item]);
     assert.deepEqual(avisosDaData(contexto({ pedidos: [aprovado(1)], importadas: [1] })), []);
   });
 
-  it('os pedidos que aguardam aprovação (para todos) e os aprovados fora da escala (só para quem opera), só lidos', () => {
+  it('os pedidos fora da escala (só para quem opera), só lidos; nada de aprovação (Pedro, 30/11)', () => {
     const pedidos = [pedido(1), aprovado(2), aprovado(3), pedido(4, { cancelada_em: 'x' })];
     assert.deepEqual(avisosDaData(contexto({ pedidos })).map(a => [a.id, a.titulo, a.gravidade, a.destino]), [
-      ['fora-da-escala', '2 pedidos aprovados fora da escala', 'aviso', { tela: 'proc' }], ['pedidos-aguardando', '1 pedido aguardando aprovação', 'aviso', { tela: 'age' }]
+      ['fora-da-escala', '3 pedidos fora da escala', 'aviso', { tela: 'proc' }]
     ]);
-    assert.deepEqual(avisosDaData(contexto({ pedidos, importadas: [2] })).map(a => a.titulo), ['1 pedido aprovado fora da escala', '1 pedido aguardando aprovação']);
+    assert.deepEqual(avisosDaData(contexto({ pedidos, importadas: [2] })).map(a => a.titulo), ['2 pedidos fora da escala']);
     assert.deepEqual(avisosDaData(contexto({ pedidos: [aprovado(2)], importadas: [2] })), []);
-    assert.deepEqual(avisosDaData(contexto({ pedidos, opera: false })).map(a => a.id), ['pedidos-aguardando']);
+    assert.deepEqual(avisosDaData(contexto({ pedidos, opera: false })), []);
     assert.deepEqual(avisosDaData(contexto({ pedidos, leitura: 'lendo' })), []);
   });
 
@@ -489,7 +483,7 @@ describe('As pendências de Aprovar', () => {
     const { itens } = pendenciasDaData(ctx);
     assert.ok(avisosDaData(ctx).some(a => a.gravidade === 'info'));
     assert.deepEqual(itens, avisosDaData(ctx).filter(a => a.gravidade !== 'info'));
-    assert.deepEqual(itens.map(i => i.destino.tela), ['esc', 'esc', 'esc', 'age', 'esc']);
+    assert.deepEqual(itens.map(i => i.destino.tela), ['esc', 'esc', 'esc', 'proc', 'esc']);
   });
 
   it('a frase: as missões fora da escala, os conflitos e os avisos (também os de fora da escala)', () => {

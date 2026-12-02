@@ -2,7 +2,7 @@
 // do editor do voo, do item do trilho da missão que não entrou e do detalhe do pedido no Processamento (G2), e os campos de
 // cada pedido, que vieram da Demanda com o mesmo dono: o tipo de recurso, o instrutor, a prioridade, as preferências e a
 // duração, a missão do curso ("Usar a do programa", "Trocar…", com as mesmas confirmações armadas), o "✕" da Escala (e o
-// "Tirar da escala" da linha sem aprovação, no Processamento), "Pôr de volta na escala" (G2: na gaveta e no Processamento)
+// "Pôr de volta na escala" (G2: na gaveta e no Processamento)
 // e a reversão do Voa (setFly). Cada mudança grava uma alteração (gravarAlteracao), e o motor refaz a escala em volta dos
 // voos fixos; o tipo e o horário contra as limitações do aluno avisam e esperam a confirmação, sem gravar nada antes
 import { gravarAlteracao, fotoDaEscalaTravada, gravarNaEscala } from '../actions.js';
@@ -14,7 +14,6 @@ import { ligada } from '../funcionalidades.js';
 import { horariosDaMissao, ajustarPreferencias } from '../horarios.js';
 import { normalizeMissionFields, prioridadeNaTela } from '../rules.js';
 import { S, RES, DATA, stuBy, insBy, getMissionTarget } from '../state.js';
-import { solicitacaoAprovada } from '../agenda.js';
 import { hojeISO } from '../format.js';
 import { podeVoltarAEscala, MOTIVO_PARA_NAO_VOLTAR, vooDoPedidoDecolou, MOTIVO_DO_PEDIDO_QUE_DECOLOU } from '../processamento.js';
 import { solicitacoesDaData } from '../solicitacoes-da-data.js';
@@ -177,8 +176,7 @@ aoAcionar('usar-fora-da-ordem', (b, { id, mid }) => {
 
 // O "✕" da Escala (a linha e o editor do voo) tira o voo da escala. Na escala aprovada, sem o motor (F1g): o voo fica fixo
 // onde estava antes (o pino fica para "↶ Restaurar" e "Pôr de volta na escala" o porem de volta no mesmo lugar), e nenhum
-// outro voo muda. O "Tirar da escala" da linha sem aprovação, no Processamento, é o mesmo, sem a pergunta (ali se cuida
-// dos pedidos, como era a Demanda) e com a resposta do N6
+// outro voo muda. Do Processamento (ali se cuida dos pedidos, como era a Demanda), com a resposta do N6
 // (as restrições abertas pelo Processamento ficam dentro da tela dele, mas respondem como a gaveta: linha-fix-polimento-da-tela)
 const doProcessamento = b => Boolean(b.closest('#s-proc') && !b.closest('#painel-restricoes'));
 aoAcionar('rm-fly', (b, { id, mid }) => {
@@ -211,7 +209,7 @@ aoAcionar('por-de-volta', (b, { id, mid }) => {
   const s = stuBy(id), target = getMissionTarget(id, mid);
   if (!s || !target || target.fly) return;
   const noProcessamento = doProcessamento(b);
-  const pode = podeVoltarAEscala(S, solicitacoesDaData().lista, { stuId: id, mid }, { aprovada: solicitacaoAprovada, data: DATA, hoje: hojeISO() });
+  const pode = podeVoltarAEscala(S, solicitacoesDaData().lista, { stuId: id, mid }, { data: DATA, hoje: hojeISO() });
   if (!pode.ok) {
     if (noProcessamento) responderNoProcessamento({ chave: chaveDoVoo(id, mid), texto: `${s.nm} não volta: ${MOTIVO_PARA_NAO_VOLTAR[pode.motivo].replace(/\.$/, '')}`, ok: false });
     else showToast(MOTIVO_PARA_NAO_VOLTAR[pode.motivo]);

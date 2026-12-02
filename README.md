@@ -1,7 +1,7 @@
 # AutoEscala - ACPM
 
 Planejamento da escala diária de voo, simulador e Ground School do ACPM.
-Publicada no Cloudflare em https://autoescala.autoescala-acpm.workers.dev/ (branch `main`, sem etapa de build; veja
+Publicada no Cloudflare em https://autoescala.altiv.workers.dev/ (branch `main`, sem etapa de build; veja
 "Publicação"). Código em https://github.com/AutoEscala-Project/ACPM.
 
 A escala é automática: cada alteração refaz a escala da data na hora (o motor leva milissegundos) e grava os dados e
@@ -11,8 +11,8 @@ a escala juntos. O manual de uso está no botão "Manual", no topo do app.
 
 - **Compartilhado (site publicado):** login com e-mail e senha; os dados ficam no Supabase e todos veem as mesmas escalas
   (uma por data).
-  O perfil da conta define o acesso: **Operador** edita e aprova os pedidos, **Gestor** só consulta, **Secretaria**
-  registra pedidos em Pedidos, que aguardam a aprovação (a escala, o cadastro e os dados pessoais de alunos e instrutores ela só consulta: quem altera
+  O perfil da conta define o acesso: **Operador** registra, edita e cancela os pedidos e opera a escala, **Gestor** só consulta, **Secretaria**
+  registra, edita e cancela pedidos em Pedidos, que vão direto para a escala (a escala, o cadastro e os dados pessoais de alunos e instrutores ela só consulta: quem altera
   os dados pessoais são o Operador e o Administrador, e o servidor confere) e **Administrador** faz tudo o que o Operador faz e, além disso,
   cria e exclui contas (em "Minha conta" › Usuários) e muda os cursos e o programa de cada um (aba Cursos). O cadastro
   aberto é desligado. Em "Minha conta", cada pessoa troca a própria senha e o e-mail (o e-mail novo vale depois dos
@@ -23,12 +23,19 @@ a escala juntos. O manual de uso está no botão "Manual", no topo do app.
 
 | Endereço | Projeto Supabase |
 |---|---|
-| https://autoescala.autoescala-acpm.workers.dev/ | `acpm-escala` (produção) |
-| https://autoescala-previa.autoescala-acpm.workers.dev/ (prévia, branch `previa`) | `acpm-escala-preview` |
+| https://autoescala.altiv.workers.dev/ | `acpm-escala` (produção) |
+| https://autoescala-previa.altiv.workers.dev/ (prévia, branch `previa`) | `acpm-escala-preview` |
 | https://thephfernandes.github.io/ACPM/ (um build antigo da prévia, de 26/11, parado no formato 27) | `acpm-escala-preview`; não grava mais (o banco recusa um formato mais antigo que o gravado) |
 
 O `gdruumond.github.io`, ainda ligado à produção em `js/config-supabase.js`, não existe mais (responde 404): o
 mapeamento fica sem efeito enquanto aquele endereço não voltar.
+
+**Troca do subdomínio (autoescala-acpm → autoescala).** O app já aceita os dois: `autoescala.autoescala.workers.dev`
+(produção) e `autoescala-previa.autoescala.workers.dev` (prévia) escolhem os mesmos bancos, as funções do Supabase
+respondem às duas origens e o Auth aceita os dois endereços. A ordem: (1) este código no ar (prévia, depois produção);
+(2) `supabase config push` (prévia e produção) com os redirects novos; (3) trocar o subdomínio no Cloudflare (Workers &
+Pages › Account details › Subdomain); (4) `site_url` do Auth para o endereço novo; (5) tirar os endereços antigos. O
+Cloudflare não redireciona o subdomínio antigo: favoritos e links da TV precisam do endereço novo.
 
 Um endereço fora desta tabela (e fora do localhost) abre o app no modo local, sem banco: `js/config-supabase.js` só
 liga a produção ou a prévia pelo nome exato do site. Ali o app mostra no alto um aviso que não se fecha (`#aviso-endereco`): o que se
@@ -78,7 +85,7 @@ npm run test:e2e       # aplicação no navegador (Playwright)
 - Na primeira vez, `npx playwright install chromium` baixa o navegador dos testes.
   Para usar o Google Chrome já instalado: `PW_CHANNEL=chrome npm run test:e2e`.
 - Para testar uma versão publicada em vez do servidor local:
-  `BASE_URL=https://autoescala.autoescala-acpm.workers.dev/ npm run test:e2e` (com a barra final).
+  `BASE_URL=https://autoescala.altiv.workers.dev/ npm run test:e2e` (com a barra final).
 - Os testes E2E comparam a escala gerada com snapshots em `test/e2e/__snapshots__/`. Se uma mudança
   de comportamento for intencional, atualize-os com `npx playwright test --update-snapshots` e revise o diff.
 - `test/fixtures/goldens-do-motor/` guarda a escala aprovada do motor para 40 cenários aleatórios e para o
@@ -174,7 +181,7 @@ Se, na prévia, o pé do painel disser "Meteorologia indisponível" com a conta 
 publique a função de novo com `--no-verify-jwt`: ela continua exigindo a sessão de uma conta, que confere no Auth
 do projeto.
 
-**A ordem:** a função e a migração na prévia, conferidas na prévia (https://autoescala-previa.autoescala-acpm.workers.dev/: o pé do
+**A ordem:** a função e a migração na prévia, conferidas na prévia (https://autoescala-previa.altiv.workers.dev/: o pé do
 painel com as duas caixas, e a TV com o quadro, as colunas e as listas do "Configurar painel"), depois as duas na produção, e só
 então o merge. As duas só acrescentam: o app no ar continua igual com elas (ele não chama a função e ignora o campo
 novo). E o app novo não depende delas:
@@ -233,8 +240,9 @@ migração `20261201200000_agenda_sem_a_versao_anterior.sql` (#5, o passo I, apl
   passa com a confirmação (registrada) ou na lista de espera (`p_esperar`, sem nada registrado: quem espera é o motor);
   as duas juntas são recusadas (`22023`, `esperar`), e sem nenhuma, `PT422`, como antes. O pedido nasce aprovado com
   `p_aprovar` ou pela exceção; pelos atalhos, o do operador (e do administrador) nasce aprovado e o da secretaria aguarda.
-  Desde o passo D2, o formulário manda `p_aprovar` com "Registrar e aprovar" (de quem opera a escala) e desligado com
-  "Registrar sem aprovar" e "Registrar pedido" (a secretaria), e `p_esperar` com "Registrar na lista de espera".
+  Do passo D2 até 30/11, o formulário mandou `p_aprovar` com "Registrar e aprovar" (de quem opera a escala) e desligado com
+  "Registrar sem aprovar" e "Registrar pedido" (a secretaria), e `p_esperar` com "Registrar na lista de espera". Desde 30/11
+  (a seção dos pedidos editáveis, abaixo), `p_aprovar` vai sempre desligado e `p_esperar`, com "Sem confirmar o 7º".
 - `cancelar_solicitacao`: como antes, mas o pedido aprovado de uma data que já passou não é cancelado (`PT403`, `passada`).
 - `aprovar_solicitacoes(ids)`: os operadores aprovam de 1 a 200 pedidos (`22023`, `ids`) e recebem os ids aprovados agora;
   o já aprovado, o cancelado, o de uma data que já passou e o id que não existe ficam fora, e quem aprovou primeiro fica.
@@ -262,6 +270,36 @@ não tenta outra. O app no ar continua igual com ela (o da produção chama a de
 D1, a de 13: as três agora são atalhos), exceto que o pedido do operador nasce aprovado e que o domingo, a data que já
 passou e o cancelamento do aprovado de uma data que já passou são recusados. Na produção, ela vai antes do merge do D1, no
 dia da publicação.
+
+## Os pedidos editáveis, sem aprovação, e o horário pedido como preferência (30/11)
+
+Decisões do Pedro, 30/11, depois da publicação: "In prod the system is not recalculating students into other slots. It
+is just shoving all pedidos into a waiting list. The waiting list is only supposed to be used in case a time slot is
+completely occupied, and the last pedido comes from a student that restricts them to that fully booked time. If the
+student has no time restrictions, they should be rescheduled into other timeslots. There is no easy way to change an
+unapproved pedido. Make pedidos editable. Remove the distinction between a draft pedido and an approved pedido, there
+should only be pedidos from now on."
+
+- **O horário do pedido é a preferência (o motor, `js/engine.js`).** A fila tem duas passadas: na 1ª, cada pedido com
+  horário exato tenta só o horário dele, na ordem da fila (quem pediu primeiro fica com ele); na 2ª, o que ficou fora
+  dele tenta os outros horários que as limitações do aluno (`stu[].limitacoes`, L) deixam, também na ordem da fila, com o
+  aviso `outro-horario` (*Pedido às 08:20, escalado às 09:10…*). Só quem não coube em nenhum, e que no horário pedido ficou
+  de fora por falta de lugar (os 6 voos locais, os aviões, os instrutores), espera por ele na lista de espera (N14). A
+  compactação não tira do horário pedido o voo que está nele; o voo fixo em outro horário não é mais um conflito
+  (`js/conferencia.js`). O motor de antes do F1h (`antesDoF1h`) continua com o horário duro.
+- **Sem aprovação.** Todo pedido não cancelado vai para a escala: `situacaoDaSolicitacao` tem dois estados, a conciliação
+  (`js/processamento.js`) não lê `aprovada_em` nem `aprovacao_retirada_em`, e Pedidos perde "Aprovar", "Aprovar todos",
+  "Retirar aprovação", "Registrar sem aprovar" e o aviso das outras datas. O app registra com `p_aprovar` falso. As colunas
+  e as funções da aprovação ficam no banco, sem uso (o pedido com a aprovação retirada antes volta a ir para a escala).
+- **Editar pedido.** A migração `20261203100000_pedidos_editaveis.sql` acrescenta `editada_em`, `editada_por` e
+  `editada_usuario` e a função `editar_solicitacao`, que muda o pedido no lugar (o mesmo id: o lugar na fila fica) com as
+  regras do registro (o recurso, os horários fixos, a missão do curso, a 2ª preferência, o limite de voos locais sem contar
+  o próprio pedido, o prazo e a exceção); a data e o aluno não mudam. Em Pedidos, *Editar pedido* leva o pedido para o
+  formulário, e *Salvar alterações* grava. O registro do pedido no dia guarda a edição que já recebeu (`edicao`, o
+  `editada_em`, formato 32): a conciliação leva ao registro o pedido editado depois (os `editados` do plano), com o
+  instrutor escolhido e a prioridade do operador, e tira o pino do voo fixo cuja missão, recurso, horário pedido ou
+  duração mudou. A mesma migração troca `cancelar_solicitacao`: o pedido de uma data que já passou não é cancelado,
+  aprovado ou não (antes, só o aprovado).
 
 ## A chave do registro do pedido
 
@@ -295,6 +333,56 @@ escala deriva a lista de cada pedido pela missão do curso dele (`exige`, nunca 
 
 **A ordem:** a migração na prévia com `npm run test:db`, e só então o merge (o app novo manda a lista em cada missão). Ela
 só acrescenta: o app no ar continua igual com ela.
+
+## Consulta à ANAC (função `anac`)
+
+A situação de um aluno ou instrutor na ANAC e o que falta para cada licença vêm da
+[civ-api](https://github.com/AutoEscala-Project/civ-api) (um Worker do Cloudflare), pela Edge Function
+`supabase/functions/anac` (Deno). O navegador manda só **quem** consultar (`tipo`: `aluno` ou `instrutor`, e o `id` do
+cadastro) e, se quiser, a CIV exportada do SACI (`arquivo`, multipart). A função:
+
+- lê o CPF, o CANAC e o nascimento em `dados_pessoais` **com a sessão de quem chama**: a regra do banco (só operador,
+  administrador e secretaria leem dados pessoais) decide quem consulta; os outros perfis recebem 403. O CPF nunca passa
+  pelo navegador;
+- chama o `POST /summary` da civ-api com esses dados e a CIV, o token de API do AutoEscala só no cabeçalho
+  `Authorization: Bearer`, e devolve
+  a resposta dela (CMA, licenças, habilitações, exames teóricos, requisitos da CIV, idade e prontidão por licença) com
+  `consultado` (quais dados havia: cpf, canac, nascimento, civ);
+- repassa à civ-api os parâmetros da análise que vierem no endereço (`licencas`, `curso`, `copiloto`);
+- responde CORS só às origens do app (`supabase/functions/_shared/origens.js`, a mesma lista da meteorologia).
+
+Respostas: 401 sem sessão, 403 perfil sem acesso aos dados pessoais, 400 pedido inválido, 413 CIV acima de 5 MB, 422 sem
+CPF, CANAC, nascimento e CIV, 503 sem os segredos (ou token recusado pela civ-api), 502 civ-api fora do ar; os erros da
+civ-api (404 da ANAC, por exemplo) passam com o status dela. O atendimento (`atendimento.js`) é JavaScript puro, testado
+no Node (`test/unit/anac-funcao.test.js`).
+
+**No app: "ANAC e CIV"**, uma seção do detalhe do aluno em Alunos (só no modo compartilhado, para quem vê os dados
+pessoais). O operador arrasta a CIV do aluno para a seção (ou usa "Escolher arquivo"), escolhe o curso homologado (começa
+no curso do aluno: PP → `PPA`, PC → `PCA`) e clica em "Analisar"; a resposta aparece em cartões: um por licença, com o
+que está cumprido e o que falta (o do curso do aluno primeiro), e os painéis do CMA, das licenças e habilitações, dos
+exames teóricos e da CIV. A CIV e a resposta ficam só na memória da página. O desenho da resposta, sem DOM, está em
+`js/analise-anac.js` (`test/unit/analise-anac.test.js`); a seção, em `js/views/analise-anac.js`; os eventos (arrastar,
+escolher, "Analisar"), em `js/eventos/analise-anac.js`; o E2E, em `test/e2e/analise-anac.spec.js`, com a função falsa de
+`test/e2e/falso/anac.js`.
+
+```js
+// O que a seção chama (js/backends/supabase.js, consultarAnac): multipart com o tipo, o id e a CIV
+const { data, error } = await cliente.functions.invoke('anac?curso=PPA', { body: formData /* tipo, id, arquivo */ });
+```
+
+### Publicar
+
+```sh
+# Os segredos da função (os mesmos na prévia e na produção): o endereço da civ-api e o token de API do AutoEscala nela
+# (criado na civ-api com `npm run token -- criar autoescala-anac`; um token por cliente, revogável sozinho)
+supabase secrets set CIV_API_URL=https://civ-api.altiv.workers.dev CIV_API_TOKEN=<o token> --project-ref <ref da prévia>
+supabase functions deploy anac --project-ref <ref da prévia>
+# conferida a prévia, o mesmo com o ref de produção
+```
+
+Os segredos ficam só no Supabase (como o `REDEMET_API_KEY`); nunca os escreva no repositório, nos testes nem em
+mensagens de commit. Sem eles, a função responde 503. `verify_jwt = true` está em `supabase/config.toml` (veja a nota
+da meteorologia sobre `--no-verify-jwt`: a função continua exigindo a sessão, que o banco confere).
 
 ## A sessão da TV da recepção
 
@@ -410,6 +498,11 @@ como 06:30 (`noInicioDoDia`, a conversão do #106), o que então termina até as
 outro fica um só, sem número de formato (a leitura é idempotente, e nenhum início que a escala oferece muda de lado). `bl`, `voaCom` e `kg` ficam onde
 estão. Só o app muda: o primeiro acesso de um Operador ou Administrador regrava os dias e o cadastro no 31.
 
+No formato 32 (os pedidos editáveis, 30/11), nada é convertido: o número protege a edição que o registro do pedido já
+recebeu (`edicao`, o `editada_em` do pedido da agenda, um dos `CAMPOS_DO_PEDIDO`), que a aba do formato 31 tiraria ao
+gravar o dia (e ela ainda pediria a aprovação dos pedidos, que saiu). Só o app muda: o primeiro acesso de um Operador ou
+Administrador regrava os dias e o cadastro no 32.
+
 ## Estrutura
 
 | Caminho | Conteúdo |
@@ -431,9 +524,9 @@ estão. Só o app muda: o primeiro acesso de um Operador ou Administrador regrav
 | `js/progresso.js` | A próxima missão de cada aluno pelas regras do programa (a liberada; as fora da ordem, com o motivo), o progresso no curso e "Colocar no curso até…" (as missões que a colocação aprova e as que se escolhem) |
 | `js/resultados.js` | Os resultados das missões (aprovado ou reprovado; pendente desfaz um engano): a situação de cada missão do aluno, as regras do registro, as do servidor, a missão anterior do aluno e a data e o voo do resultado sem voo |
 | `js/resultado-na-tela.js` | O resultado registrado pela tela (a linha do voo, o resultado sem voo e a colocação no curso): o servidor, a situação do aluno e o histórico |
-| `js/agenda.js` | Prazo da agenda de solicitações (13:00 do dia anterior), as datas em que um pedido pode ser registrado (`datasParaRegistrar`, a "Data do pedido"), os recursos da missão do pedido, o limite de voos locais e o pedido que cada solicitação vira; e, da página Pedidos (D2), o estado de cada pedido (`situacaoDaSolicitacao`, `solicitacaoAprovada`), o resumo da data, se o pedido voa no dia (`pedidoVoaNoDia`), as cinco condições da escala mudar na hora depois de uma ação de Pedidos (`motivoSemEntrada`), a regra (a) de novo para o modo local (`aprovarOsImportadosDeNovo`, G2), a contagem do trilho e a 2ª preferência; e o que mudou entre duas leituras, com o texto do aviso (`novidadesDasSolicitacoes`, `textoDasNovidades`, D3) |
+| `js/agenda.js` | Prazo da agenda de solicitações (13:00 do dia anterior), as datas em que um pedido pode ser registrado (`datasParaRegistrar`, a "Data do pedido"), os recursos da missão do pedido, o limite de voos locais e o pedido que cada solicitação vira; e, da página Pedidos (D2), o estado de cada pedido (`situacaoDaSolicitacao`, `solicitacaoAtiva`: o pedido ou o cancelado), o resumo da data, se o pedido voa no dia (`pedidoVoaNoDia`), as cinco condições da escala mudar na hora depois de uma ação de Pedidos (`motivoSemEntrada`), a regra (a) de novo para o modo local (`aprovarOsImportadosDeNovo`, G2), a contagem do trilho e a 2ª preferência; e o que mudou entre duas leituras, com o texto do aviso (`novidadesDasSolicitacoes`, `textoDasNovidades`, D3) |
 | `js/solicitacoes-da-data.js` | Os pedidos da data aberta, um cache só (a lista de Pedidos, o cartão, o trilho, o Processamento): a leitura mais nova vale, a de outra data não entra, a que falha guarda o erro e a lista de antes, e a escala que mudou em outro computador fica marcada até a data ser lida de novo (`js/main.js` a lê na abertura). A vigia (`vigiarSolicitacoesDaData`, ligada por `js/eventos/agenda.js`) lê de novo a cada minuto com a página à vista, na volta à página e da conexão (com a última leitura de mais de 30 s) e quando outra aba muda a agenda (modo local), perguntando também se a escala da data mudou (uma pergunta de cada vez; no modo local, também quando outra aba grava o dia da data aberta: `diaMudou` compara o dia guardado com o que esta aba leu ou gravou); o que mudou entre duas leituras, menos o que este navegador mudou (até uma leitura boa o mostrar), vira o aviso das novidades, que fica o tempo de ler (com o 1º da lista de espera da vaga de um cancelado que ainda espera, `primeiroDaListaDeEspera` em `js/rejeicoes.js`). Ela só lê |
-| `js/views/agenda.js`, `js/eventos/agenda.js` | Pedidos como lista e detalhe (D2): a lista por estado (aguardando aprovação, aprovados, cancelados), "Aprovar" na linha, "Aprovar todos", o detalhe só de leitura (aprovar, retirar a aprovação, cancelar, "Registrar de novo…"; "Na escala", a situação do pedido no Processamento: "Na escala 08:20", "Em espera às 08:20 · 1º", "Entra com Atualizar a escala"…, a mesma da linha), os avisos (a leitura que falhou, a escala que mudou em outro computador) e o formulário do pedido novo (os tipos e os horários fora das limitações do aluno, na data do pedido, desligados, com o porquê; a duração do pedido sem a missão do curso, a da missão com que ele entraria na escala, `missaoDaEntrada`, G2) e, com nada escolhido, para quem só consulta, o vazio do componente. Depois de registrar e aprovar, aprovar, retirar a aprovação e cancelar, a escala da data muda na hora (`depoisDeMudarPedidos`, em `js/conciliacao.js`: o aprovado entra, o cancelado e o sem aprovação saem), só na data aberta já gravada (`diaJaGravado`, em `js/actions.js`), com os resultados e os cursos lidos, sem mudança em outro computador (`ApiClient.diaMudou`) e para quem opera a escala; senão, "Atualizar a escala", no Processamento. As últimas novidades da vigia ficam também nos avisos do trilho (`novidadesDosPedidos`) |
+| `js/views/agenda.js`, `js/eventos/agenda.js` | Pedidos como lista e detalhe (D2): a lista por estado (os pedidos e os cancelados), o detalhe só de leitura ("Editar pedido", que leva o pedido para o formulário com "Salvar alterações", cancelar, "Registrar de novo…"; "Na escala", a situação do pedido no Processamento: "Na escala 08:20", "Em espera às 08:20 · 1º", "Entra com Atualizar a escala"…, a mesma da linha), os avisos (a leitura que falhou, a escala que mudou em outro computador) e o formulário do pedido novo (os tipos e os horários fora das limitações do aluno, na data do pedido, desligados, com o porquê; a duração do pedido sem a missão do curso, a da missão com que ele entraria na escala, `missaoDaEntrada`, G2) e, com nada escolhido, para quem só consulta, o vazio do componente. Depois de registrar e aprovar, aprovar, retirar a aprovação e cancelar, a escala da data muda na hora (`depoisDeMudarPedidos`, em `js/conciliacao.js`: o aprovado entra, o cancelado e o sem aprovação saem), só na data aberta já gravada (`diaJaGravado`, em `js/actions.js`), com os resultados e os cursos lidos, sem mudança em outro computador (`ApiClient.diaMudou`) e para quem opera a escala; senão, "Atualizar a escala", no Processamento. As últimas novidades da vigia ficam também nos avisos do trilho (`novidadesDosPedidos`) |
 | `js/processamento.js` | O processamento dos pedidos da agenda (funções puras): a conciliação dos pedidos da data com o dia (`conciliarPedidos`, o plano: quem entra, volta, sai ou fica; `aplicarConciliacao`, a única que muda `importadas`, com a vaga do pedido cancelado dada pela rodada do motor ao 1º da lista de espera do horário, e, quando a rodada a daria a um pedido de outro horário ou da lista de outro horário, ao 1º da lista que cabe, fixo no lugar, com os dela que já entraram: `vezDaListaDeEspera`), por que um voo que sai fica (`ficaNaEscala`; `porQueOVooFica`, a pergunta sem mudar nada, do aviso de Pedidos e dos avisos de cancelar e de retirar a aprovação), a missão do curso com que o pedido entra, pelo horário do dia (`missaoDaEntrada`), e o resumo dela, o aviso (`resumoDaConciliacao`: quem entrou, os que esperam, quem saiu, de onde e quem entrou no lugar, os que ficam até o status ser conferido e os que ficam, com o porquê). O quadro do Processamento (G2: `quadroDoProcessamento`, a situação de cada pedido da data e de cada voo sem pedido: na escala, em espera às 08:20 · 1º, não coube com o motivo e onde resolver, `ONDE_RESOLVER` em `js/conflitos.js`, para entrar, para sair, fica, conferir, sem aprovação, tirado pelo operador, tirado desta data antes, aguardando, cancelado, fora do cadastro), as missões do curso que o programa passou (`plano.missoes`, trocadas por "Atualizar a escala"), "Pôr de volta na escala" (`podeVoltarAEscala`) e "Recomeçar pelos pedidos" (`recomecarPelosPedidos`). Quem a chama é `js/conciliacao.js` (`conciliarADataAberta`, `depoisDeMudarPedidos`) e a tela do Processamento |
 | `js/conciliacao.js` | A conciliação na data aberta (G2): o ambiente dela (`ambienteDaData`: a data, o hoje e o agora de São Paulo, os programas, os resultados, os inativos), a gravação numa vez só, com as linhas do Histórico de quem entrou, voltou, saiu e trocou de missão (`conciliarADataAberta`), o que as ações de Pedidos fazem na hora (`depoisDeMudarPedidos`) e o que o aviso diz além de quantos entraram (`notasDaConciliacao`) |
 | `js/views/processamento.js`, `js/eventos/processamento.js`, `css/processamento.css` | O Processamento (G2), no lugar da Demanda: a lista de `quadroDoProcessamento` (o componente de lista e detalhe, por grupo: para atualizar a escala, fora da escala, na escala, aguardando aprovação, cancelados; os filtros da situação, sem os cancelados quando nenhuma está marcada, do curso, com marcas próprias, e da missão), o detalhe só de leitura (a situação, o voo, a lista de espera do horário, o motivo e onde resolver, o pedido; "Abrir em Pedidos", "Abrir na Escala"), o aviso do alto com "Atualizar a escala" (`#proc-atualizacao`), a contagem (`#proc-cnt`) e as ações: "Atualizar a escala", "Trazer de volta", "Pôr de volta na escala" e "Tirar da escala" (com o "✕" da Escala, em `js/eventos/restricoes-do-voo.js`), "Recomeçar pelos pedidos" (no "Mais", com a confirmação armada e a frase do que vai acontecer). Cada ação responde na linha de estado (`#proc-status`, `role="status"`) e no toast, com o aluno e a data, com o foco na linha do pedido, marcada pela barra e por "agora" (`responderNoProcessamento`) |

@@ -82,8 +82,9 @@ describe('Noturno: o dia seguinte', () => {
     assert.equal(out.length, 2);
     assert.deepEqual(al.map(a => [a.t, a.codigo, a.insId, a.m]), [['warn', 'repouso-do-noturno', 1,
       'Limite da lei: 9h00 de repouso entre o noturno de ontem (até 21:30) e o translado de volta (07:30), menos que as 12h00 da lei.']]);
-    // Sem a volta (o servidor não sabe do noturno), o voo das 10:10 seria recusado pelo repouso
-    const semAjuste = diaSeguinte({ ins: [instrutor(1, 9)], stu: [aluno(1000, { mis: 'Voo Local', eq: 'C172', p1: 610, p2: -1, jan: 'h610' })] }, [], { 1: { mes: 0, semestre: 0, ano: 0, fimAnterior: 1290 } });
+    // Sem a volta (o servidor não sabe do noturno), o voo das 10:10 seria recusado pelo repouso (o aluno só pode às 10:10:
+    // sem as limitações, ele iria para outro horário, Pedro, 30/11)
+    const semAjuste = diaSeguinte({ ins: [instrutor(1, 9)], stu: [aluno(1000, { mis: 'Voo Local', eq: 'C172', p1: 610, p2: -1, jan: 'h610' }, { limitacoes: { horarios: [{ de: 610, ate: 620 }] } })] }, [], { 1: { mes: 0, semestre: 0, ano: 0, fimAnterior: 1290 } });
     assert.deepEqual(runAllocationEngine(semAjuste).al.filter(a => a.t === 'err').map(a => a.codigo), ['limite-da-lei']);
   });
 
@@ -94,8 +95,9 @@ describe('Noturno: o dia seguinte', () => {
     assert.deepEqual(resumo(out).map(l => [l[1], l[2], l[4], l[6]]), [['Noturno', 450, 1, 'volta'], ['Voo Local', 500, 2, null]]);
     assert.deepEqual(al, []);
     assert.equal(historicoDoDia(estado)(1).fimAnterior, 1290);
-    // Só o instrutor do noturno: o voo das 08:20 dele é recusado pelo repouso
-    const so = diaSeguinte({ ins: [instrutor(1, 9)], stu: [aluno(1000, { mis: 'Voo Local', eq: 'C172', p1: 500, p2: -1, jan: 'h500' })], fStatus: { '1000_0_2': 'Cancelado' } });
+    // Só o instrutor do noturno: o voo das 08:20 dele é recusado pelo repouso (o aluno só pode às 08:20: sem as
+    // limitações, ele iria para outro horário, Pedro, 30/11)
+    const so = diaSeguinte({ ins: [instrutor(1, 9)], stu: [aluno(1000, { mis: 'Voo Local', eq: 'C172', p1: 500, p2: -1, jan: 'h500' }, { limitacoes: { horarios: [{ de: 500, ate: 510 }] } })], fStatus: { '1000_0_2': 'Cancelado' } });
     assert.deepEqual(runAllocationEngine(so).al.map(a => a.codigo), ['limite-da-lei']);
   });
 

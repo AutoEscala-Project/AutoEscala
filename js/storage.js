@@ -351,6 +351,13 @@ export const ApiClient = {
     return this.backend.registrarSolicitacao(dados);
   },
 
+  // A edição de um pedido no lugar (o mesmo id: o lugar na fila fica), com as regras do registro: resolve com a hora da
+  // edição (editada_em). dados: { id, missao, horario, horas, editadoPor, observacao, excecao, recurso, missaoDoCurso,
+  // confirmarLimite, horario2, esperar }
+  editarSolicitacao(dados) {
+    return this.backend.editarSolicitacao(dados);
+  },
+
   cancelarSolicitacao(id, por) {
     return this.backend.cancelarSolicitacao(id, por);
   },
@@ -441,6 +448,16 @@ export const ApiClient = {
   // busca (o painel diz "Meteorologia indisponível")
   meteorologia() {
     return typeof this.backend.meteorologia === 'function' ? this.backend.meteorologia() : null;
+  },
+
+  // A consulta à ANAC e a análise da CIV de um aluno (js/views/analise-anac.js), pela função anac do servidor. Sem servidor
+  // (este navegador), a recusa com o código 'local'
+  temConsultaAnac() {
+    return typeof this.backend.consultarAnac === 'function';
+  },
+  consultarAnac(tipo, id, opcoes) {
+    if (!this.temConsultaAnac()) return Promise.reject(Object.assign(new Error('sem servidor'), { code: 'local' }));
+    return this.backend.consultarAnac(tipo, id, opcoes);
   },
 
   // O Excel aberto numa aba nova (js/export.js): no modo compartilhado, a planilha vai para o servidor por pouco tempo e

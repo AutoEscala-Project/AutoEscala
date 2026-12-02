@@ -66,7 +66,7 @@ export function rejeicoesDosPedidos(estado, resultado) {
 // registro que leva o pedido (o principal do aluno ou uma missão extra, com solicitacao = o id, voando), na escala e sem o
 // status Cancelado (cancelado, ele já não ocupa nada), e a recusa que espera no minuto dele com o menor lugar. estado: o
 // que o motor leu (js/state.js, estadoDaEscala); resultado: a escala. naoEspera: o pedido (o id) que não espera mais (o
-// cancelado ou sem aprovação na lista lida agora, com a escala ainda não refeita): quem espera por ele não é o 1º, o
+// cancelado na lista lida agora, com a escala ainda não refeita): quem espera por ele não é o 1º, o
 // seguinte da lista é; o que espera sem pedido (posto à mão na Demanda) espera. { minuto, aluno } (o nome) ou null: sem
 // voo, sem ninguém esperando nesse minuto, ou a escala sem a espera (a de antes do F1h)
 export function primeiroDaListaDeEspera(solicitacao, estado, resultado, { naoEspera = () => false } = {}) {

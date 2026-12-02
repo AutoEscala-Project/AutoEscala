@@ -3,7 +3,7 @@
 // quem está sem peso; a busca acha o nome, e para quem vê os dados pessoais também o nome completo e o CANAC. O detalhe,
 // nesta ordem: "Nesta data" (os voos do aluno na escala da data aberta, com o resultado da missão do curso), "Curso e
 // missões" (o curso; com o progresso ligado, o progresso, a missão anterior e a atual, "Registrar resultado sem voo" e
-// "Colocar no curso até…"), o cadastro (nome e peso), as limitações (L: "Só voa no", "Pode voar", "Priorizar com", "Não
+// "Colocar no curso até…"), "ANAC e CIV" (a CIV arrastada e "Analisar": js/views/analise-anac.js), o cadastro (nome e peso), as limitações (L: "Só voa no", "Pode voar", "Priorizar com", "Não
 // escalar com" e a linha do peso), os dados pessoais (para quem os vê: js/views/editor-de-dados-pessoais.js) e, no
 // rodapé, "Excluir aluno…" e, do aluno inativo com dados pessoais,
 // "Apagar os dados pessoais". Os campos têm os data-f de sempre: js/eventos/alunos.js grava; os dois formulários dos
@@ -18,6 +18,7 @@ import { dataDoResultadoSemVoo } from '../resultados.js';
 import { canacDe, nomeCompletoDe, dadosDe, podeVerDadosPessoais, podeEditarDadosPessoais } from './dados-pessoais.js';
 import { progressoEmTexto, resultadoNaEscala, missoesDoAluno, missoesParaRegistrar, colocacaoDoAluno } from './etapas.js';
 import { secaoDosDadosPessoais, marcaDaPessoa, recusasDe } from './editor-de-dados-pessoais.js';
+import { secaoDaAnaliseAnac } from './analise-anac.js';
 import { cursosConhecidos } from './filtro-dos-cursos.js';
 import { TIPOS_LIMITAVEIS, DIAS_DAS_LIMITACOES, MAXIMO_DE_HORARIOS, MINUTOS_DOS_HORARIOS, nomeDoDia, normalizarLimitacoes, textoDosHorarios, textoDasLimitacoes, tiposQueNaoCabem, linhaDoPeso } from '../limitacoes.js';
 
@@ -257,7 +258,9 @@ export function detalheDoAluno(id) {
     { id: 'kg', rotulo: 'Peso (kg)', tipo: 'numero', valor: s.kg || '', texto: s.kg ? `${numeroBr(s.kg)} kg` : 'sem peso', falta: !s.kg, atributos: 'data-f="kg" min="1" max="300" step="0.1" placeholder="sem peso"' }
   ];
   const dados = secaoDosDadosPessoais('alu', 'aluno', s.id);
-  const secoes = [secaoNestaData(s), secaoDoCurso(s, edita), { id: 'cadastro', titulo: 'Cadastro', icone: 'i-conta', escopo: 'todas as datas', campos },
+  // "ANAC e CIV" (quem vê os dados pessoais, no modo compartilhado): logo depois do curso
+  const anac = secaoDaAnaliseAnac('alu', 'aluno', s.id, s.curso || '');
+  const secoes = [secaoNestaData(s), secaoDoCurso(s, edita), ...(anac ? [anac] : []), { id: 'cadastro', titulo: 'Cadastro', icone: 'i-conta', escopo: 'todas as datas', campos },
     secaoDasLimitacoes(s, edita), ...(dados ? [dados] : [])];
   // "Apagar os dados pessoais": do aluno inativo que tem dados, para quem os altera
   const apagar = inativo(s) && podeEditarDadosPessoais() && dadosDe('aluno', s.id)

@@ -10,6 +10,7 @@ import { separar } from '../../js/dias.js';
 import { migrarCadastro, migrarDia } from '../../js/migracoes.js';
 import { criarAgenda, FUNCOES_DA_AGENDA } from './falso/agenda.js';
 import { criarDadosPessoais, veDadosPessoais, soAsColunas } from './falso/dados-pessoais.js';
+import { criarAnac } from './falso/anac.js';
 import { criarArmazenamento } from './falso/armazenamento.js';
 import { criarValores } from './falso/valores.js';
 import { quadroDoDia } from '../../js/quadro.js';
@@ -162,6 +163,8 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
   const { solicitacoes } = agenda;
   const pessoais = criarDadosPessoais({ agora, historico, cadastro: () => banco.get('cadastro') });
   const { dadosPessoais } = pessoais;
+  // A função anac (a consulta à ANAC e a análise da CIV de um aluno): test/e2e/falso/anac.js
+  const anac = criarAnac({ dadosPessoais });
   // Os valores por hora da Análise (valoresIniciais: as linhas já gravadas, inventadas)
   const valoresPorHora = criarValores({ agora, iniciais: valoresIniciais });
   // O Storage: o bucket das planilhas temporárias (o Excel aberto numa aba nova), no relógio do servidor
@@ -331,6 +334,8 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
       if (!conta) return responder(401, { code: 401, message: 'Invalid JWT' });
       return responder(200, meteorologia);
     }
+    // A função anac: só com a sessão de uma conta (o gateway confere o JWT); o resto, test/e2e/falso/anac.js
+    if (url.pathname === '/functions/v1/anac') return responder(...await anac.atender(req, url, conta || null));
     if (url.pathname === '/auth/v1/logout') {
       saidas.push(url.searchParams.get('scope'));
       const saiu = (req.headers().authorization || '').replace(/^Bearer /, '');
@@ -583,6 +588,10 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
     // função publicada)
     chamadasDaMeteorologia,
     trocarMeteorologia(dados) { meteorologia = dados; },
+    // A função anac: as chamadas ({ perfil, consulta, tipo, id, arquivo, tamanho }) e a resposta que ela passa a dar
+    // ({ status, corpo }; null: a de sempre)
+    chamadasDaAnac: anac.chamadas,
+    trocarRespostaDaAnac: anac.trocarResposta,
     // As sessões abertas expiram (quem estava conectado precisa entrar de novo, ou renovar a sessão)
     expirarSessoes() { sessoes.clear(); },
     // Só o último token de sessão de cada conta continua valendo (os anteriores expiraram)

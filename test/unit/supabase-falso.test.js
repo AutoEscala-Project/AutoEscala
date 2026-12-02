@@ -8,6 +8,7 @@ import { criarSupabaseFalso, documentosAtuais, documentosFase3, CONTAS, URL_TEST
 import { CASOS_DO_PROGRAMA, PROGRAMA } from '../helpers/casos-do-programa.js';
 import { CASOS_DA_AGENDA, CASOS_DA_CHAVE, CURSO_DOS_CASOS, DATA_DOS_CASOS, pedidoDaChave, pedidoDosCasos, localDosCasos, argumentosDoBanco, guardadoDoCaso } from '../helpers/casos-da-agenda.js';
 import { CASOS_DAS_SOLICITACOES, DATAS_DOS_CASOS, ID_QUE_NAO_EXISTE, linhaDoCaso, pedidoDoPasso, situacaoDoCaso } from '../helpers/casos-das-solicitacoes.js';
+import { CASOS_DA_EDICAO, CAMPOS_QUE_FICAM, edicaoDoCaso, linhaDaEdicao, guardadoDaEdicao, argumentosDaEdicao, EDICAO_DE_BASE } from '../helpers/casos-da-edicao.js';
 import { aluno, cenario, instrutor } from '../helpers/montar.js';
 import { CASOS_DOS_DADOS_PESSOAIS, QUEM_GRAVA_OS_DADOS_PESSOAIS, CADASTRO_DOS_CASOS, ALUNO_DOS_CASOS, VERSAO_DOS_CASOS, tabelaDoCaso, versaoLidaDoCaso } from '../helpers/casos-dos-dados-pessoais.js';
 import { normalizarCursos } from '../../js/cursos.js';
@@ -292,6 +293,60 @@ describe('Servidor falso dos testes E2E: a aprovação dos pedidos', () => {
     }
     assert.deepEqual(servidor.solicitacoes, []);
 
+  });
+});
+
+// Os casos da edição dos pedidos (test/helpers/casos-da-edicao.js), pela conta de cada caso, com os pedidos existentes
+// gravados direto na tabela e o curso ZZ1 nas tabelas dos cursos
+describe('Servidor falso dos testes E2E: a edição dos pedidos', () => {
+  const preparar = async existentes => {
+    const servidor = criarSupabaseFalso({ cursos: [...cursosIniciais(), CURSO_DOS_CASOS] });
+    const ids = {};
+    for (const [i, e] of existentes.entries()) {
+      ids[e.chave] = 100 + i;
+      servidor.solicitacoes.push(linhaDaEdicao(e, 100 + i));
+    }
+    return { servidor, ids, ...(await conectar(servidor)) };
+  };
+
+  for (const caso of CASOS_DA_EDICAO) {
+    it(caso.nome, async () => {
+      const { servidor, ids, entrar, rpc } = await preparar(caso.existentes);
+      const antes = structuredClone(servidor.solicitacoes);
+      const id = ids[caso.editar || 'a'] ?? ID_QUE_NAO_EXISTE;
+      const r = await rpc(await entrar(CONTAS[caso.como]), 'editar_solicitacao', argumentosDaEdicao(id, edicaoDoCaso(caso)));
+      if (caso.erro) {
+        assert.deepEqual([r.status, r.corpo.code, r.corpo.hint ?? null], [STATUS[caso.erro.code], caso.erro.code, caso.erro.campo]);
+        assert.deepEqual(servidor.solicitacoes, antes, 'nada muda');
+        return;
+      }
+      assert.equal(r.status, 200, JSON.stringify(r.corpo));
+      const depois = servidor.solicitacoes.find(s => s.id === id), anterior = antes.find(s => s.id === id);
+      assert.deepEqual(guardadoDaEdicao(depois), caso.fica);
+      for (const campo of CAMPOS_QUE_FICAM) assert.deepEqual(depois[campo], anterior[campo], campo);
+      assert.deepEqual([r.corpo, depois.editada_em, depois.editada_usuario], ['2026-11-10T15:00:00.000Z', '2026-11-10T15:00:00.000Z', CONTAS[caso.como].id]);
+      assert.deepEqual(servidor.solicitacoes.filter(s => s.id !== id), antes.filter(s => s.id !== id), 'os outros pedidos não mudam');
+    });
+  }
+
+  it('a confirmação nova guarda o nome da conta; a que fica guarda quem confirmou antes', async () => {
+    const LOCAL = { missao: 'Voo Local', horario: '08:20', recurso: 'C152' };
+    const locais = Array.from({ length: 6 }, (_, i) => ({ chave: `l${i}`, data: 'aberta', missao: 'Voo Local', aluno: 2000 + i }));
+    const { servidor, ids, entrar, rpc } = await preparar([...locais, { chave: 'a', data: 'aberta' }, { chave: 'b', data: 'aberta', ...LOCAL, confirmado: true }]);
+    const token = await entrar(CONTAS.operador);
+    assert.equal((await rpc(token, 'editar_solicitacao', argumentosDaEdicao(ids.a, { ...EDICAO_DE_BASE, ...LOCAL, confirmarLimite: true }))).status, 200);
+    assert.equal((await rpc(token, 'editar_solicitacao', argumentosDaEdicao(ids.b, { ...EDICAO_DE_BASE, ...LOCAL, horas: 3 }))).status, 200);
+    const [a, b] = [ids.a, ids.b].map(id => servidor.solicitacoes.find(s => s.id === id));
+    assert.deepEqual([a.limite_confirmado_por, a.limite_confirmado_em], ['Operador de Teste', '2026-11-10T15:00:00.000Z']);
+    assert.deepEqual([b.limite_confirmado_por, b.limite_confirmado_em, b.horas], ['Secretaria de teste', '2026-11-10T15:00:00.000Z', 3]);
+  });
+
+  it('a chamada sem os 12 argumentos pelos nomes não acha a função, e nada muda', async () => {
+    const { servidor, ids, entrar, rpc } = await preparar([{ chave: 'a', data: 'aberta' }]);
+    const antes = structuredClone(servidor.solicitacoes);
+    const { p_esperar, ...onze } = argumentosDaEdicao(ids.a, EDICAO_DE_BASE);
+    assert.equal((await rpc(await entrar(CONTAS.operador), 'editar_solicitacao', onze)).status, 404);
+    assert.deepEqual(servidor.solicitacoes, antes);
   });
 });
 

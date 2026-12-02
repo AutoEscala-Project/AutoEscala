@@ -63,3 +63,109 @@ input.falta::placeholder { color: var(--wa); }
   .lim-dia { min-width: 44px; min-height: 44px; justify-content: center; }
   .lim-tirar, .lim-mais { min-width: 44px; min-height: 44px; }
 }
+
+/* "ANAC e CIV" (js/views/analise-anac.js): os dados pessoais usados, a área de soltar a CIV (acesa com o arquivo em cima),
+   o arquivo escolhido, o curso homologado e "Analisar", e a resposta: quem é, os avisos, um cartão por licença (a situação,
+   a barra da experiência e os itens) e os quatro painéis (CMA, licenças, exames teóricos e a CIV) */
+.anac-form { display: grid; gap: 10px; margin: 4px 0 8px; min-width: 0; }
+.anac-form > .h { margin: 2px 0 0; }
+.anac-dados { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.anac-dados li { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px 2px 8px; border-radius: 12px; font-size: 13px; font-weight: 600; background: var(--neutro-bg); color: var(--mu); }
+.anac-dados li.tem { background: var(--ok-bg); color: var(--ok); }
+.anac-dados li.falta { background: var(--wa-bg); color: var(--wa); }
+.anac-dados .ico { width: 14px; height: 14px; }
+.anac-nota { margin: 0; font-size: 13px; }
+.anac-soltar {
+  display: grid; justify-items: center; gap: 2px; padding: 16px 14px; text-align: center; cursor: pointer;
+  border: 2px dashed var(--ln2); border-radius: 10px; background: var(--pn2); color: var(--ink); transition: border-color .15s, background-color .15s;
+}
+.anac-soltar:hover, .anac-form.arrastando .anac-soltar { border-color: var(--ac); background: var(--info-bg); }
+.anac-form.arrastando .anac-soltar { border-style: solid; }
+.anac-soltar-icone { width: 26px; height: 26px; color: var(--ac); margin-bottom: 2px; }
+.anac-soltar-titulo { font: 600 15.5px 'Barlow Semi Condensed', sans-serif; }
+.anac-soltar-dica { font-size: 13px; color: var(--mu); }
+.anac-escolher { margin-top: 8px; }
+.anac-arquivo {
+  display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 6px 6px 12px;
+  border: 1px solid var(--ln2); border-radius: 10px; background: var(--pn); transition: border-color .15s, background-color .15s;
+}
+.anac-form.arrastando .anac-arquivo { border-color: var(--ac); background: var(--info-bg); }
+.anac-arquivo > .ico { color: var(--ac); }
+.anac-arquivo-nome { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.anac-arquivo-tamanho { flex: none; color: var(--mu); font-size: 13px; font-variant-numeric: tabular-nums; }
+.anac-trocar { flex: none; cursor: pointer; }
+.anac-erro-arquivo { display: block; font-size: 13px; }
+.anac-acoes { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.anac-curso { display: grid; gap: 2px; min-width: 0; font-size: 13px; font-weight: 600; color: var(--mu); }
+.anac-curso > span { display: inline-flex; align-items: center; gap: 2px; }
+.anac-curso select { min-width: min(240px, 100%); color: var(--ink); }
+/* O curso homologado e a licença lado a lado; com uma licença só, o cartão dela ocupa a linha (até 720 px) */
+.anac-filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; min-width: 0; }
+.anac-licenca select { min-width: min(200px, 100%); }
+.anac-cartoes > .anac-cartao:only-child { grid-column: 1 / -1; max-width: 720px; }
+.anac-acoes .btn { min-width: 120px; justify-content: center; }
+.anac-acoes .btn[aria-disabled="true"] { opacity: .75; cursor: progress; }
+.anac-estado { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--mu); }
+.anac-estado:empty { display: none; }
+.anac-estado.erro { color: var(--er); }
+.anac-girando { flex: none; width: 14px; height: 14px; border: 2px solid var(--ln2); border-top-color: var(--ac); border-radius: 50%; animation: anac-gira .8s linear infinite; }
+@keyframes anac-gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .anac-girando { animation: none; border-top-color: var(--ln2); } }
+/* A resposta */
+.anac-resultado { display: grid; gap: 10px; padding-top: 10px; border-top: 1px solid var(--ln); min-width: 0; }
+.anac-pessoa p { margin: 0; }
+.anac-nome-anac { font: 600 18px 'Barlow Semi Condensed', sans-serif; }
+.anac-pessoa-dados { color: var(--ink); }
+.anac-pessoa .h { margin: 2px 0 0; font-size: 13px; }
+.anac-avisos { list-style: none; margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--wa-bg); color: var(--wa); display: grid; gap: 4px; }
+.anac-avisos li { display: flex; gap: 6px; align-items: baseline; }
+.anac-titulo { margin: 6px 0 0; font: 600 12.5px 'Barlow', sans-serif; letter-spacing: .05em; text-transform: uppercase; color: var(--mu); }
+.anac-cartoes, .anac-paineis { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 10px; }
+.anac-cartao { display: grid; gap: 8px; align-content: start; min-width: 0; padding: 10px 12px; border: 1px solid var(--ln); border-left: 4px solid var(--ln2); border-radius: 10px; background: var(--pn); }
+.anac-cartao.pendente { border-left-color: var(--wa); }
+.anac-cartao.pronta { border-left-color: var(--ok); }
+.anac-cartao.alvo { box-shadow: 0 0 0 1px var(--ac); }
+.anac-cartao.possui { background: var(--pn2); }
+.anac-cartao header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.anac-cartao h6 { flex: 1 1 auto; margin: 0; font: 600 15px 'Barlow Semi Condensed', sans-serif; color: var(--ink); }
+.anac-alvo { flex-basis: 100%; color: var(--ac); font-size: 12px; font-weight: 600; }
+.anac-sigla { display: inline-block; padding: 0 6px; border-radius: 4px; background: var(--info-bg); color: var(--ac); font: 700 12.5px 'Barlow Semi Condensed', sans-serif; letter-spacing: .02em; white-space: nowrap; }
+.anac-progresso { display: grid; gap: 2px; }
+.anac-progresso small { color: var(--mu); font-size: 12px; }
+.anac-barra { height: 6px; border-radius: 3px; background: var(--neutro-bg); overflow: hidden; }
+.anac-barra > span { display: block; height: 100%; border-radius: 3px; background: var(--ac); }
+.anac-cartao.pronta .anac-barra > span { background: var(--ok); }
+.anac-itens { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.anac-item { display: flex; gap: 6px; align-items: flex-start; min-width: 0; font-size: 13.5px; }
+.anac-item > div { min-width: 0; overflow-wrap: anywhere; }
+.anac-item > .ico { margin-top: 2px; }
+.anac-item.ok > .ico { color: var(--ok); }
+.anac-item.pendente > .ico { color: var(--wa); }
+.anac-item.desconhecido > .ico { color: var(--mu); }
+.anac-item-detalhe { color: var(--mu); }
+.anac-base { color: var(--mu); font-size: 11.5px; }
+.anac-faltas { margin: 2px 0 0; padding-left: 16px; color: var(--ink); }
+.anac-faltas li { margin: 1px 0; }
+.anac-cheque { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--ok); }
+.anac-painel { min-width: 0; padding: 10px 12px; border: 1px solid var(--ln); border-radius: 10px; background: var(--pn2); font-size: 13.5px; }
+.anac-painel h6 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font: 600 14.5px 'Barlow Semi Condensed', sans-serif; color: var(--ink); }
+.anac-painel h6 .ico { color: var(--ac); }
+.anac-painel p { margin: 2px 0; }
+.anac-painel .h { margin: 2px 0; }
+.anac-destaque { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.anac-destaque strong { font: 600 18px 'Barlow Semi Condensed', sans-serif; }
+.anac-painel .anac-sub { margin: 8px 0 2px; font-weight: 600; }
+.anac-linhas { list-style: none; margin: 0; padding: 0; }
+.anac-linhas li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 4px 0; border-bottom: 1px solid var(--ln); min-width: 0; overflow-wrap: anywhere; }
+.anac-linhas li:last-child { border-bottom: 0; }
+.anac-linhas small { color: var(--mu); }
+.anac-materias { display: flex; flex-wrap: wrap; gap: 3px; flex-basis: 100%; }
+.anac-materia { padding: 0 5px; border-radius: 4px; background: var(--ok-bg); color: var(--ok); font: 600 11.5px 'Barlow', sans-serif; cursor: help; }
+.anac-materia.rep { background: var(--er-bg); color: var(--er); }
+.anac-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.anac-falha { font-style: italic; }
+@media (max-width: 640px), (pointer: coarse) {
+  .anac-tirar, .anac-trocar, .anac-escolher { min-width: 44px; min-height: 44px; }
+  .anac-acoes .btn { min-height: 44px; flex: 1 1 auto; }
+  .anac-curso { flex: 1 1 100%; }
+}

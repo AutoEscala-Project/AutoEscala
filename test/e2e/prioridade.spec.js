@@ -115,11 +115,12 @@ test.describe('A prioridade desligada (o padrão)', () => {
   });
 });
 
-// Dois instrutores e um avião, os dois alunos só podem às 06:30 (na disponibilidade): o Aluno 1001 fica sem avião e, com o
-// horário exato, espera por ele (F1h, N14). O Aluno 1002 não voa (o agendamento o põe às 06:30, e o Aluno 1000 sai)
+// Dois instrutores e um avião, os dois alunos só podem às 06:30 (as limitações deles): o Aluno 1001 fica sem avião e, com o
+// horário exato, espera por ele (F1h, N14; sem as limitações, o motor o poria em outro horário). O Aluno 1002 não voa (o agendamento o põe às 06:30, e o Aluno 1000 sai)
+const SO_AS_06_30 = { limitacoes: { horarios: [{ de: 390, ate: 400 }] } };
 const semAviao = () => cenario({
   ins: [instrutor(1, 9), instrutor(2, 9)], semAeronaves: apenas('C152', 'PP-LJV'),
-  stu: [aluno(1000, { p1: 390, p2: -1, jan: 'h390' }), aluno(1001, { p1: 390, p2: -1, jan: 'h390' }), aluno(1002, { fly: false })]
+  stu: [aluno(1000, { p1: 390, p2: -1, jan: 'h390', ...SO_AS_06_30 }), aluno(1001, { p1: 390, p2: -1, jan: 'h390', ...SO_AS_06_30 }), aluno(1002, { fly: false })]
 });
 const motivoDaEscala = page => textosDaEscala(page, 'erros').filter({ hasText: 'Aluno 1001' });
 

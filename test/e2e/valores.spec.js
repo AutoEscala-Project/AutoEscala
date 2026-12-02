@@ -174,7 +174,7 @@ const linha = (stuId, o) => ({ fKey: `${stuId}_0_1`, classKey: `${stuId}_0_1`, s
 function diasDoExemplo() {
   const ground = [1003, 1004, 1005].map(id => linha(id, { classKey: 'GND_Ground C152_2_2', isGround: true, r: 'SALA-GROUND', eqType: 'Sala Ground', insId: 2, ins: 'Instrutor 02', mis: 'Ground C152', h: 1.5 }));
   const noturno = linha(1006, { r: 'PP-ABP', eqType: 'C172', insId: 1, ins: 'Instrutor 01', mis: 'Noturno', h: 4 });
-  const dia = (out, extra = {}) => ({ esquema: 31, resultado: { out, al: [], tot: out.length, rej: 0 }, fStatus: {}, fObs: {}, aprovacao: APROVADA, ...extra });
+  const dia = (out, extra = {}) => ({ esquema: 32, resultado: { out, al: [], tot: out.length, rej: 0 }, fStatus: {}, fObs: {}, aprovacao: APROVADA, ...extra });
   return {
     '2026-11-02': dia([linha(1001, { r: 'PR-VOB', eqType: 'C152', insId: 1, ins: 'Instrutor 01', mis: 'Voo Local', h: 1.5 }), linha(1002, { r: 'SIM-MONO-A', eqType: 'Sim. Mono', insId: 2, ins: 'Instrutor 02', mis: 'Simulador', h: 2 }), ...ground, noturno],
       { fStatus: { '1001_0_1': 'Pousou', '1004_0_1': 'Cancelado', '1006_0_1': 'Pousou' } }),

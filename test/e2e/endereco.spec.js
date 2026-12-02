@@ -18,8 +18,8 @@ test.describe('O endereço do app', () => {
     await expect(aviso).toHaveAttribute('role', 'alert');
     await expect(aviso).toContainText('aqui o app funciona sem o banco');
     await expect(aviso).toContainText('só neste navegador');
-    await expect(aviso.getByRole('link', { name: 'autoescala.autoescala-acpm.workers.dev' }))
-      .toHaveAttribute('href', 'https://autoescala.autoescala-acpm.workers.dev/');
+    await expect(aviso.getByRole('link', { name: 'autoescala.altiv.workers.dev' }))
+      .toHaveAttribute('href', 'https://autoescala.altiv.workers.dev/');
     // O app funciona (o modo local) e o aviso não tem botão de fechar: ele fica enquanto o endereço for esse
     await expect(page.locator('#s-esc')).toBeVisible();
     await expect(aviso.getByRole('button')).toHaveCount(0);

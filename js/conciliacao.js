@@ -1,10 +1,10 @@
 // A conciliação dos pedidos com a escala da data aberta (G2): a de "Atualizar a escala", no Processamento (os pedidos da
-// data: entram os aprovados, voltam os que o dia não guarda, saem os cancelados e os sem aprovação, e as missões do curso
+// data: entram os pedidos, voltam os que o dia não guarda, os editados recebem o pedido de novo, saem os cancelados, e as missões do curso
 // que o programa passou trocam) e a das ações de Pedidos (só os pedidos da ação: depoisDeMudarPedidos, js/eventos/
 // processamento.js). A conciliação em si é pura (js/processamento.js); aqui, as opções dela (a data, o hoje e o agora de São
 // Paulo, os resultados, os programas, os inativos, a escala de antes e o motor da tela), a gravação e o Histórico
 import { gravarAlteracao, logChange, dadosLidos, diaJaGravado } from './actions.js';
-import { disponibilidadeDaSolicitacao, solicitacaoAprovada, agoraEmSaoPaulo, motivoSemEntrada } from './agenda.js';
+import { disponibilidadeDaSolicitacao, agoraEmSaoPaulo, motivoSemEntrada } from './agenda.js';
 import { fmtH, hm, hojeISO } from './format.js';
 import { HORARIO_DO_SOLO, HORARIO_DO_NOTURNO } from './horarios.js';
 import { conciliarPedidos, aplicarConciliacao, resumoDaConciliacao, POR_QUE_FICA } from './processamento.js';
@@ -13,7 +13,7 @@ import { rotuloDaDisponibilidade } from './rules.js';
 import { S, DATA, RES, dadoIndisponivel, estadoDaEscala, escalaDoMotor } from './state.js';
 import { programaParaInferir } from './views/etapas.js';
 import { inativoValeEm } from './inativos.js';
-import { emLista, aprovaPedidos } from './views/agenda.js';
+import { emLista, operaAEscalaNaAgenda } from './views/agenda.js';
 import { ApiClient } from './storage.js';
 import { solicitacoesDaDataLidas, marcarDiaMudou } from './solicitacoes-da-data.js';
 
@@ -21,7 +21,7 @@ import { solicitacoesDaDataLidas, marcarDiaMudou } from './solicitacoes-da-data.
 const doPedido = s => `${s.missao} · ${rotuloDaDisponibilidade(disponibilidadeDaSolicitacao(s))}${s.horas ? ` · ${fmtH(+s.horas)}` : ''}`;
 const textoDaEntrada = s => `Pedidos: ${s.aluno_nome} entrou na escala (${doPedido(s)})`;
 
-// O ambiente da conciliação na data aberta: a data, o hoje e o agora de São Paulo, a regra do pedido aprovado, os
+// O ambiente da conciliação na data aberta: a data, o hoje e o agora de São Paulo, os
 // programas dos cursos (null sem eles lidos: o pedido com a missão do curso espera), os de onde inferir a missão, os
 // resultados e os inativos. Também o do quadro do Processamento (js/views/processamento.js)
 export function ambienteDaData() {
@@ -31,7 +31,7 @@ export function ambienteDaData() {
   // próxima missão (programaParaInferir)
   const cursos = ['cursos', 'cursos-pendentes'].some(dadoIndisponivel) ? null : S.programa || [];
   return {
-    data: DATA, hoje, agora, aprovada: solicitacaoAprovada, cursos, semInativos: inativoValeEm(DATA, hojeISO()),
+    data: DATA, hoje, agora, cursos, semInativos: inativoValeEm(DATA, hojeISO()),
     programa: programaParaInferir(), situacao: (S.resultados && S.resultados.situacao) || []
   };
 }
@@ -43,7 +43,7 @@ export function ambienteDaData() {
 // que cabe entra, fixo no lugar: Pedro, 2026-11-28) e uma por missão do curso trocada ('mod'). A gravação é a de sempre
 // (gravarAlteracao). so: só estes pedidos (as ações de Pedidos; sem ele, "Atualizar a escala", que também troca as missões
 // do curso que o programa passou).
-// Responde o resumo da conciliação, o que ela fez (feito), quantos entraram ou voltaram, quantos saíram, quantas missões
+// Responde o resumo da conciliação, o que ela fez (feito), quantos entraram ou voltaram, quantos editados mudaram, quantos saíram, quantas missões
 // trocaram (tudo 0: nada foi gravado) e se a gravação saiu
 export function conciliarADataAberta(solicitacoes, { so = null } = {}) {
   const importadasAntes = [...(S.importadas || [])];
@@ -62,24 +62,24 @@ export function conciliarADataAberta(solicitacoes, { so = null } = {}) {
   ];
   const outras = feito.historico;
   // Nada entrou, voltou, saiu nem trocou de missão: o dia fica como estava (os acertos das importadas também)
-  if (!entradas.length && !outras.length) { S.importadas = importadasAntes; return { resumo, feito, entraram: 0, sairam: 0, missoes: 0, gravou: false }; }
+  if (!entradas.length && !outras.length) { S.importadas = importadasAntes; return { resumo, feito, entraram: 0, editados: 0, sairam: 0, missoes: 0, gravou: false }; }
   // Uma gravação: a primeira entrada com ela e as outras depois, no mesmo Histórico
   const todas = [...entradas.map(texto => ['inc', texto]), ...outras];
   const [tipo, primeira] = todas[0];
   const gravou = gravarAlteracao(tipo, entradas.length ? entradas : primeira);
   if (gravou) for (const [t, texto] of todas.slice(entradas.length ? entradas.length : 1)) logChange(t, texto);
   redesenharPorNome('pedidos-do-dia', 'pedidos');
-  return { resumo, feito, entraram: entradas.length, sairam: feito.sairam.length, missoes: feito.missoes.length, gravou };
+  return { resumo, feito, entraram: entradas.length, editados: feito.editados.length, sairam: feito.sairam.length, missoes: feito.missoes.length, gravou };
 }
 
-// O que aconteceu com os pedidos (ids) da data aberta depois de uma ação de Pedidos ("Registrar e aprovar", "Aprovar
-// pedido", "Aprovar todos", "Retirar aprovação", "Cancelar pedido"): a conciliação só deles, aplicada na hora, com as
+// O que aconteceu com os pedidos (ids) da data aberta depois de uma ação de Pedidos ("Registrar pedido", "Salvar
+// alterações", "Cancelar pedido"): a conciliação só deles, aplicada na hora, com as
 // cinco condições (a data deles é a aberta, lida e já gravada, com os resultados e os cursos lidos, e a escala não mudou
 // em outro computador: perguntado ao servidor agora) e só para quem opera a escala. Responde { aplicou, entraram, sairam,
 // notas, feito } ou { motivo } ('perfil', 'outra-data', 'nao-lida', 'nao-gravada', 'dados', 'mudou', 'conexao'). Nada é
 // dito aqui: quem chama diz (o aviso de Pedidos); o Processamento mostra o que ficou por atualizar
 export async function depoisDeMudarPedidos({ ids, data }) {
-  if (!aprovaPedidos()) return { motivo: 'perfil' };
+  if (!operaAEscalaNaAgenda()) return { motivo: 'perfil' };
   const condicoes = () => motivoSemEntrada({ data, aberta: DATA, lida: dadosLidos, gravada: diaJaGravado(), indisponiveis: S.indisponiveis || [] });
   if (condicoes()) return { motivo: condicoes() };
   let mudou;
@@ -117,7 +117,7 @@ const saiu = ({ aluno, entrou: outro }) => `${aluno}${outro ? ` (no lugar entrou
 const DE_ONDE = { escala: 'da escala', espera: 'da lista de espera', pedidos: 'dos pedidos da data' };
 const sairamDe = sairam => Object.entries(DE_ONDE).map(([de, texto]) => {
   const daqui = sairam.filter(x => (x.de || 'escala') === de);
-  return daqui.length ? ` · ${quantos(daqui.length)} ${daqui.length === 1 ? 'cancelado ou sem aprovação saiu' : 'cancelados ou sem aprovação saíram'} ${texto}: ${daqui.map(saiu).join('; ')}` : '';
+  return daqui.length ? ` · ${quantos(daqui.length)} ${daqui.length === 1 ? 'cancelado saiu' : 'cancelados saíram'} ${texto}: ${daqui.map(saiu).join('; ')}` : '';
 }).join('');
 export function notasDaConciliacao(resumo) {
   const [pelaMissao, peloTipo] = [resumo.foraDoPrograma.filter(f => f.entrouComo), resumo.foraDoPrograma.filter(f => !f.entrouComo)];
@@ -130,6 +130,6 @@ export function notasDaConciliacao(resumo) {
     (resumo.foraDaLista.length ? ` · ${quantos(resumo.foraDaLista.length)} num horário fora da lista de decolagens do recurso (o horário fica): ${[...new Set(resumo.foraDaLista.map(foraDaLista))].join('; ')}` : '') +
     (resumo.semOHorario.length ? ` · ${quantos(resumo.semOHorario.length)} fora dos horários exatos do dia (das ${hm(HORARIO_DO_SOLO)} às ${hm(HORARIO_DO_NOTURNO)}), sem o horário exato (qualquer horário): ${[...new Set(resumo.semOHorario.map(foraDaLista))].join('; ')}` : '') +
     sairamDe(resumo.sairam) +
-    (resumo.conferir.length ? ` · ${quantos(resumo.conferir.length)} ${resumo.conferir.length === 1 ? 'cancelado ou sem aprovação fica' : 'cancelados ou sem aprovação ficam'} na escala até o status ser conferido (Pousou ou Cancelado): ${resumo.conferir.map(c => `${c.aluno} (${POR_QUE_FICA[c.porque]})`).join('; ')}` : '') +
-    ((resumo.ficam || []).length ? ` · ${quantos(resumo.ficam.length)} ${resumo.ficam.length === 1 ? 'cancelado ou sem aprovação fica' : 'cancelados ou sem aprovação ficam'} na escala: ${resumo.ficam.map(c => `${c.aluno} (${POR_QUE_FICA[c.porque]})`).join('; ')}` : '');
+    (resumo.conferir.length ? ` · ${quantos(resumo.conferir.length)} ${resumo.conferir.length === 1 ? 'cancelado fica' : 'cancelados ficam'} na escala até o status ser conferido (Pousou ou Cancelado): ${resumo.conferir.map(c => `${c.aluno} (${POR_QUE_FICA[c.porque]})`).join('; ')}` : '') +
+    ((resumo.ficam || []).length ? ` · ${quantos(resumo.ficam.length)} ${resumo.ficam.length === 1 ? 'cancelado fica' : 'cancelados ficam'} na escala: ${resumo.ficam.map(c => `${c.aluno} (${POR_QUE_FICA[c.porque]})`).join('; ')}` : '');
 }

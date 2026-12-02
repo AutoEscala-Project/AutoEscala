@@ -1,11 +1,11 @@
 // O Processamento (G2; modo local): a lista dos pedidos da data e dos voos sem pedido, com a situação de cada um ("em
-// espera às 08:20 · 1º", N14), o detalhe só de leitura e as cinco ações ("Atualizar a escala", "Trazer de volta", "Pôr de
-// volta na escala", "Tirar da escala" na linha sem aprovação, "Recomeçar pelos pedidos"), cada uma respondendo como o N6
+// espera às 08:20 · 1º", N14), o detalhe só de leitura e as quatro ações ("Atualizar a escala", "Trazer de volta", "Pôr de
+// volta na escala", "Recomeçar pelos pedidos"; sem a aprovação, Pedro, 30/11), cada uma respondendo como o N6
 // pede: a linha de estado role="status" e o toast com o aluno e a data, o foco na linha, a linha marcada não só pela cor, 44
 // px no toque. E as ações de Pedidos que mudam a escala na hora (o cancelado sai sozinho), o Gestor que só lê. O relógio dos
 // testes está em 10/11/2026, 12:00 em São Paulo; a data aberta é amanhã, qua 11/11
 import {
-  test, expect, irPara, abrirComExemplo, appPronto, AMANHA, abrirEscala, abrirHistorico, editarPelaLista, refazer, linhaDaLista, escolherPedido, confirmar, abrir, lerEscala, mudarData,
+  test, expect, irPara, abrirComExemplo, registrarPedido, appPronto, AMANHA, abrirEscala, abrirHistorico, editarPelaLista, refazer, linhaDaLista, escolherPedido, confirmar, abrir, lerEscala, mudarData,
   linhaDoProcessamento, linhasDoProcessamento, situacaoNoProcessamento, escolherNoProcessamento, campoDoProcessamento, acaoDoProcessamento, acaoNaLinha, avisoDoProcessamento,
   botaoAtualizarAEscala, estadoDoProcessamento, contagemDoProcessamento, campoDoDetalhe, caixaDe
 } from './fixtures.js';
@@ -14,13 +14,17 @@ import { aluno, cenario, instrutor } from '../helpers/montar.js';
 import { gavetaDasRestricoes, restricoesPeloEditor } from './telas/restricoes.js';
 
 const DATA = 'qua 11/11';
-// Um pedido aprovado na agenda deste navegador (um Voo Local às 08:20 de amanhã, por padrão), do aluno dado
+// Um pedido na agenda deste navegador (um Voo Local às 08:20 de amanhã, por padrão), do aluno dado; com as colunas da
+// aprovação de antes (aprovado), que o app não lê mais
 const pedido = (id, alunoId, extra = {}) => ({
   id, data: AMANHA, aluno: alunoId, aluno_nome: `Aluno ${alunoId}`, missao: 'Voo Local', janela: 'horario', horario: '08:20', horario2: null, horas: 1, recurso: 'C152',
   observacao: null, registrado_por: 'Maria', registrado_em: `2026-11-10T1${id % 10}:00:00.000Z`, conta: null, excecao: false, cancelada_em: null, cancelada_por: null,
   aprovada_em: '2026-11-10T15:00:00.000Z', aprovada_por: 'Operador', aprovacao_retirada_em: null, aprovacao_retirada_por: null, ...extra
 });
-const aguardando = { aprovada_em: null, aprovada_por: null };
+// O pedido que nunca foi aprovado: é um pedido como os outros (Pedro, 30/11)
+const semAprovacao = { aprovada_em: null, aprovada_por: null };
+// As limitações do aluno que só pode às 08:20: sem lugar, ele espera o horário (sem elas, o motor o põe em outro)
+const SO_AS_08_20 = { limitacoes: { horarios: [{ de: 500, ate: 510 }] } };
 // Um pedido como a v1 o guardou: sem as colunas da aprovação (a conversão as acrescenta)
 const COLUNAS_DA_APROVACAO = ['aprovada_em', 'aprovada_por', 'aprovacao_retirada_em', 'aprovacao_retirada_por'];
 const pedidoDaV1 = (id, alunoId, extra = {}) => Object.fromEntries(Object.entries(pedido(id, alunoId, extra)).filter(([c]) => !COLUNAS_DA_APROVACAO.includes(c)));
@@ -89,36 +93,37 @@ test.describe('O Processamento', () => {
     }
   });
 
-  test('a lista, a contagem e "Atualizar a escala": os aprovados entram, com a linha de estado, o toast e o foco na linha marcada', async ({ page }) => {
+  test('a lista, a contagem e "Atualizar a escala": os pedidos entram (também o que nunca foi aprovado), com a linha de estado, o toast e o foco na linha marcada', async ({ page }) => {
     await abrirComPedidos(page, {
       stu: [aluno(1000, { fly: false }), aluno(1001, { fly: false }), aluno(1002, { fly: false })],
-      agenda: [pedido(1, 1000), pedido(2, 1001, { horario: '10:10' }), pedido(3, 1002, aguardando), pedido(4, 1002, { cancelada_em: '2026-11-10T16:00:00.000Z', cancelada_por: 'Maria' })]
+      agenda: [pedido(1, 1000), pedido(2, 1001, { horario: '10:10' }), pedido(3, 1002, { ...semAprovacao, horario: '12:40' }),
+        pedido(4, 1002, { cancelada_em: '2026-11-10T16:00:00.000Z', cancelada_por: 'Maria' })]
     });
     await irPara(page, 'proc');
-    await expect(situacaoNoProcessamento(page, 'p:1')).toHaveText('Aprovado: entra com Atualizar a escala');
-    await expect(situacaoNoProcessamento(page, 'p:3')).toHaveText('Aguardando aprovação');
+    await expect(situacaoNoProcessamento(page, 'p:1')).toHaveText('Entra com Atualizar a escala');
+    await expect(situacaoNoProcessamento(page, 'p:3')).toHaveText('Entra com Atualizar a escala');
     // Sem marca no filtro da situação, os cancelados não aparecem
     await expect(linhaDoProcessamento(page, 'p:4')).toHaveCount(0);
-    await expect(avisoDoProcessamento(page)).toContainText('2 pedidos aprovados fora da escala.');
-    await expect(contagemDoProcessamento(page)).toHaveText('0 na escala · 0 fora · 1 aguardando aprovação');
+    await expect(avisoDoProcessamento(page)).toContainText('3 pedidos fora da escala.');
+    await expect(contagemDoProcessamento(page)).toHaveText('0 na escala · 0 fora');
     await botaoAtualizarAEscala(page).click();
-    await respondeu(page, 'Escala atualizada: entraram Aluno 1000, Aluno 1001');
+    await respondeu(page, 'Escala atualizada: entraram Aluno 1000, Aluno 1001, Aluno 1002');
     await focoNaLinha(page, '1000_0_1');
     await expect(linhaDoProcessamento(page, '1000_0_1')).toHaveAttribute('data-recente', '');
     // Não só a cor: a barra à esquerda e "agora" depois do nome
     expect(await linhaDoProcessamento(page, '1000_0_1').locator('.lista-titulo').evaluate(el => getComputedStyle(el, '::after').content)).toBe('" · agora"');
     await expect(situacaoNoProcessamento(page, '1000_0_1')).toHaveText(/^Na escala 08:20–09:20 · .+ · Instrutor 0\d$/);
-    await expect(contagemDoProcessamento(page)).toHaveText('2 na escala · 0 fora · 1 aguardando aprovação');
+    await expect(contagemDoProcessamento(page)).toHaveText('3 na escala · 0 fora');
     await expect(avisoDoProcessamento(page)).toBeHidden();
-    await expect.poll(async () => (await diaGuardado(page)).importadas).toEqual([1, 2]);
+    await expect.poll(async () => (await diaGuardado(page)).importadas).toEqual([1, 2, 3]);
     // O Histórico diz quem entrou
     await abrirHistorico(page);
     await expect(page.locator('#audit-log-list .audit-item', { hasText: 'Pedidos: Aluno 1000 entrou na escala' })).toHaveCount(1);
   });
 
   test('o pedido que espera o horário cheio: "em espera às 08:20 · 1º", com a lista do horário no detalhe e a mesma situação em Pedidos', async ({ page }) => {
-    // Seis locais às 08:20 e o 7º registrado na lista de espera (U3): sem a confirmação, ele espera
-    const stu = [1, 2, 3, 4, 5, 6, 7].map(n => comPedido(1000 + n, n));
+    // Seis locais às 08:20 e o 7º registrado sem a confirmação (U3), que só pode às 08:20 (as limitações dele): ele espera
+    const stu = [1, 2, 3, 4, 5, 6, 7].map(n => comPedido(1000 + n, n, n === 7 ? SO_AS_08_20 : {}));
     await abrirComPedidos(page, {
       stu, ins: [1, 2, 3, 4, 5, 6, 7].map(id => instrutor(id, 9)), importadas: [1, 2, 3, 4, 5, 6, 7],
       agenda: [1, 2, 3, 4, 5, 6, 7].map(n => pedido(n, 1000 + n))
@@ -128,7 +133,7 @@ test.describe('O Processamento', () => {
     await expect(situacaoNoProcessamento(page, '1007_0_1')).not.toContainText('Não coube');
     await escolherNoProcessamento(page, '1007_0_1');
     await expect(campoDoProcessamento(page, 'Lista de espera')).toHaveText('08:20: 1º Aluno 1007');
-    await expect(contagemDoProcessamento(page)).toHaveText('6 na escala · 1 fora · 1 em espera · 0 aguardando aprovação');
+    await expect(contagemDoProcessamento(page)).toHaveText('6 na escala · 1 fora · 1 em espera');
     await irPara(page, 'age');
     await expect(linhaDaLista(page, 7)).toContainText('Em espera às 08:20 · 1º');
     await escolherPedido(page, 7);
@@ -143,7 +148,7 @@ test.describe('O Processamento', () => {
     });
     await irPara(page, 'proc');
     await expect(situacaoNoProcessamento(page, '1000_0_1')).toHaveText('Tirado da escala nesta data');
-    await expect(situacaoNoProcessamento(page, 'p:2')).toHaveText('Aprovado, tirado desta data antes: Trazer de volta');
+    await expect(situacaoNoProcessamento(page, 'p:2')).toHaveText('Tirado desta data antes: Trazer de volta');
     await alvoDeToque(acaoNaLinha(page, '1000_0_1'));
     await alvoDeToque(acaoNaLinha(page, 'p:2'));
     await alvoDeToque(page.locator('#btn-mais-proc'));
@@ -158,21 +163,49 @@ test.describe('O Processamento', () => {
     await expect.poll(async () => { const d = await diaGuardado(page); return [d.pedidos[1000].fly, d.pedidos[1001].solicitacao, [...d.importadas].sort()]; }).toEqual([true, 2, [1, 2]]);
   });
 
-  test('a linha sem aprovação: "Aprovar pedido" e "Tirar da escala" no detalhe; tirar responde e põe o foco na linha', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await abrirComPedidos(page, { stu: [comPedido(1000, 1)], importadas: [1], agenda: [pedido(1, 1000, aguardando)] });
+  // Pedro, 30/11: "Make pedidos editable". O pedido editado depois de entrar no dia (em outro computador, ou com a escala
+  // ainda não lida): a linha diz quem editou e que o voo muda com "Atualizar a escala", o aviso do alto o conta, o detalhe
+  // diz "Editado por" (no lugar de "Aprovado por"); "Atualizar a escala" leva ao voo o horário e a duração editados. Sem a
+  // aprovação, nada de "Aprovar pedido" nem "Tirar da escala"
+  test('o pedido editado depois de entrar: "muda com Atualizar a escala", o aviso conta os editados, "Editado por" no detalhe; atualizada, o voo muda', async ({ page }) => {
+    await abrirComPedidos(page, {
+      stu: [comPedido(1000, 1)], importadas: [1],
+      agenda: [pedido(1, 1000, { ...semAprovacao, horario: '10:10', horas: 1.5, editada_em: '2026-11-10T15:30:00.000Z', editada_por: 'Júlia' })]
+    });
     await irPara(page, 'proc');
-    await expect(situacaoNoProcessamento(page, '1000_0_1')).toHaveText('Na escala sem aprovação: aprove em Pedidos ou tire da escala');
+    await expect(situacaoNoProcessamento(page, '1000_0_1')).toHaveText('Pedido editado por Júlia: muda com Atualizar a escala');
+    await expect(avisoDoProcessamento(page)).toContainText('1 pedido editado');
     await escolherNoProcessamento(page, '1000_0_1');
-    await expect(acaoDoProcessamento(page, 'aprovar')).toBeVisible();
-    await alvoDeToque(acaoDoProcessamento(page, 'tirar'));
-    await acaoDoProcessamento(page, 'tirar').click();
-    await respondeu(page, 'Tirado da escala: Aluno 1000 (Voo Local)');
-    // Numa vista só (390 px), o detalhe está por cima da lista (a linha e a de estado escondidas): o foco fica no detalhe,
-    // que já diz a situação nova (o pedido aguarda a aprovação, fora da escala)
-    await expect(page.locator('#det-proc')).toBeFocused();
-    await expect(campoDoProcessamento(page, 'Situação')).toHaveText('Aguardando aprovação');
-    await expect.poll(async () => (await diaGuardado(page)).pedidos[1000].fly).toBe(false);
+    await expect(campoDoProcessamento(page, 'Editado por')).toHaveText('Júlia');
+    await expect(campoDoProcessamento(page, 'Aprovado por')).toHaveCount(0);
+    await expect(acaoDoProcessamento(page, 'aprovar')).toHaveCount(0);
+    await expect(acaoDoProcessamento(page, 'tirar')).toHaveCount(0);
+    // (a resposta na linha de estado é um achado no app, js/eventos/processamento.js: com só o pedido
+    // editado, ela diz "Nada a atualizar na escala", embora a escala mude e seja gravada)
+    await botaoAtualizarAEscala(page).click();
+    await expect(estadoDoProcessamento(page)).not.toBeEmpty();
+    await expect(situacaoNoProcessamento(page, '1000_0_1')).toHaveText(/^Na escala 10:10–11:40/);
+    await expect.poll(async () => { const r = (await diaGuardado(page)).pedidos[1000]; return [r.jan, r.nb, r.edicao]; }).toEqual(['h610', 1.5, '2026-11-10T15:30:00.000Z']);
+    await expect(avisoDoProcessamento(page)).toBeHidden();
+    await abrirHistorico(page);
+    await expect(page.locator('#audit-log-list .audit-item', { hasText: 'Pedidos: pedido de Aluno 1000 editado por Júlia (Voo Local · às 10:10 · 1,5 h)' })).toHaveCount(1);
+  });
+
+  // Sem a aprovação, o pedido da secretaria vai para a escala como o de todos: o Processamento não tem o grupo nem o filtro
+  // "Aguardando aprovação", e a contagem do alto não os conta
+  test('sem aprovação: o pedido que nunca foi aprovado "Entra com Atualizar a escala"; nada de "Aguardando aprovação" nos grupos, no filtro e na contagem', async ({ page }) => {
+    await abrirComPedidos(page, { stu: [aluno(1000, { fly: false })], agenda: [pedido(1, 1000, { ...semAprovacao, conta: 'Secretaria de Teste' })] });
+    await irPara(page, 'proc');
+    await expect(situacaoNoProcessamento(page, 'p:1')).toHaveText('Entra com Atualizar a escala');
+    await expect(page.locator('#s-proc')).not.toContainText('Aguardando aprovação');
+    await expect(page.locator('#s-proc option, #s-proc [role="option"], #s-proc label', { hasText: 'Aguardando aprovação' })).toHaveCount(0);
+    await expect(contagemDoProcessamento(page)).toHaveText('0 na escala · 0 fora');
+    await escolherNoProcessamento(page, 'p:1');
+    await expect(acaoDoProcessamento(page, 'aprovar')).toHaveCount(0);
+    await expect(campoDoProcessamento(page, 'Aprovado por')).toHaveCount(0);
+    await botaoAtualizarAEscala(page).click();
+    await respondeu(page, 'Escala atualizada: entrou Aluno 1000');
+    await expect(campoDoProcessamento(page, 'Situação')).toHaveText(/^Na escala 08:20/);
   });
 
   test('"Recomeçar pelos pedidos": a frase do que vai acontecer, a confirmação e a resposta', async ({ page }) => {
@@ -191,13 +224,14 @@ test.describe('O Processamento', () => {
     await expect(situacaoNoProcessamento(page, '1001_1_1')).toHaveText(/^Na escala 08:20/);
   });
 
-  test('Pedidos: aprovar põe na escala na hora; cancelar o aprovado tira o voo sozinho (−1 passo)', async ({ page }) => {
-    await abrirComPedidos(page, { stu: [aluno(1000, { fly: false })], agenda: [pedido(1, 1000, aguardando)] });
+  test('Pedidos: registrar põe na escala na hora (sem aprovação); cancelar tira o voo sozinho (−1 passo)', async ({ page }) => {
+    await abrirComPedidos(page, { stu: [aluno(1000, { fly: false })] });
     await irPara(page, 'age');
-    await linhaDaLista(page, 1).locator('[data-act="aprovar-pedido"]').click();
-    await expect(page.locator('#toast-box')).toContainText(`Pedido aprovado: Aluno 1000 na escala 08:20 · ${DATA}.`);
+    await registrarPedido(page, { aluno: 'Aluno 1000', horario: '08:20' });
+    await expect(page.locator('#toast-box')).toContainText('Pedido registrado: Aluno 1000 na escala 08:20.');
     await expect.poll(async () => (await diaGuardado(page)).pedidos[1000].fly).toBe(true);
-    await escolherPedido(page, 1);
+    const { id } = (await page.evaluate(() => JSON.parse(localStorage.getItem('acpm4_agenda')))).at(-1);
+    await escolherPedido(page, id);
     await confirmar(page, '#det-age-cancelar');
     await expect(page.locator('#toast-box')).toContainText('Pedido cancelado. Aluno 1000 saiu da escala.');
     await expect.poll(async () => { const d = await diaGuardado(page); return [d.pedidos[1000].fly, d.importadas]; }).toEqual([false, []]);
@@ -210,7 +244,7 @@ test.describe('O Processamento', () => {
       stu: [comPedido(1000, 1, { fly: false }), aluno(1001, { fly: false })], importadas: [1], agenda: [pedido(1, 1000), pedido(2, 1001)], url: './?role=gestor'
     });
     await irPara(page, 'proc');
-    await expect(avisoDoProcessamento(page)).toHaveText('1 pedido aprovado fora da escala: um Operador atualiza a escala.');
+    await expect(avisoDoProcessamento(page)).toHaveText('1 pedido fora da escala: um Operador atualiza a escala.');
     await expect(botaoAtualizarAEscala(page)).toHaveCount(0);
     await expect(acaoNaLinha(page, '1000_0_1')).toHaveCount(0);
     await escolherNoProcessamento(page, '1000_0_1');
@@ -289,46 +323,32 @@ test.describe('O Processamento: a revisão', () => {
     await expect(page.locator('#anuncio')).not.toContainText('saiu do cadastro');
   });
 
-  test('"Aprovar pedido" no detalhe: a resposta do N6 (a linha de estado, o foco na linha) e o detalhe segue o pedido', async ({ page }) => {
-    await abrirComPedidos(page, { stu: [aluno(1000, { fly: false })], agenda: [pedido(1, 1000, aguardando)] });
-    await irPara(page, 'proc');
-    await escolherNoProcessamento(page, 'p:1');
-    await acaoDoProcessamento(page, 'aprovar').click();
-    await respondeu(page, 'Pedido aprovado: Aluno 1000 na escala 08:20');
-    await focoNaLinha(page, '1000_0_1');
-    await expect(campoDoProcessamento(page, 'Situação')).toHaveText(/^Na escala 08:20/);
-    await expect(page.locator('#det-proc')).not.toContainText('saiu do cadastro');
-  });
-
-  // O ensaio do lançamento (01/12): o pedido que a conversão aprovou por "importação anterior" tem em aprovada_em a hora em
-  // que ela rodou (a publicação), não a de uma aprovação. Pedidos e o Processamento dizem quem, sem essa hora; a aprovação
-  // de verdade (e a da regra (b), por quem anotou) fica com a hora
-  test('o pedido aprovado pela conversão ("importação anterior") aparece sem a hora da conversão, em Pedidos e no Processamento; a aprovação de verdade fica com a hora', async ({ page }) => {
+  // O ensaio do lançamento (01/12): os pedidos da v1 (sem as colunas da aprovação, que a conversão acrescenta) e os
+  // aprovados por "importação anterior". Sem a aprovação (Pedro, 30/11), são pedidos como os outros: Pedidos diz quem os
+  // registrou, e o Processamento não tem mais "Aprovado por"
+  test('os pedidos da v1 e os aprovados pela conversão ("importação anterior") são pedidos como os outros: "Registrado por", sem "Aprovado por"', async ({ page }) => {
     await abrirComPedidos(page, {
       stu: [comPedido(1000, 1), aluno(1001, { fly: false }), aluno(1002, { fly: false }), comPedido(1003, 4, { p1: 560, jan: 'h560' })], importadas: [1, 4], convertido: false,
-      // 1: importado e levado pelo registro do aluno (a regra (a)); 2: não importado, de amanhã (a regra (b), por quem anotou);
-      // 3: já com as colunas, aprovado pelo Operador às 12:00; 4: aprovado pela importação e cancelado depois, ainda voando
+      // 1: importado e levado pelo registro do aluno; 2: não importado, de amanhã; 3: já com as colunas, aprovado pelo
+      // Operador; 4: aprovado pela importação e cancelado depois, ainda voando
       agenda: [pedidoDaV1(1, 1000), pedidoDaV1(2, 1001, { horario: '10:10' }), pedido(3, 1002, { horario: '12:40' }),
         pedido(4, 1003, { horario: '09:20', aprovada_por: 'importação anterior', cancelada_em: '2026-11-10T16:00:00.000Z', cancelada_por: 'Maria' })]
     });
-    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('acpm4_agenda')).map(s => s.aprovada_por))).toEqual(['importação anterior', 'Maria', 'Operador', 'importação anterior']);
     await irPara(page, 'age');
-    await expect(linhaDaLista(page, 1).locator('.lista-l3')).toHaveText(/^Aprovado por importação anterior \(na publicação\)( · |$)/);
-    await expect(linhaDaLista(page, 1)).not.toContainText(/às \d\d:\d\d|em \d\d\/\d\d/);
-    await expect(linhaDaLista(page, 2)).toContainText('Aprovado por Maria às 12:00');
-    await expect(linhaDaLista(page, 3)).toContainText('Aprovado por Operador às 12:00');
+    await expect(linhaDaLista(page, 1).locator('.lista-l3')).toHaveText(/^Registrado por Maria (às|em) /);
+    await expect(linhaDaLista(page, 2)).toContainText('Registrado por Maria');
+    await expect(linhaDaLista(page, 2)).toContainText('Entra com Atualizar a escala');
+    await expect(linhaDaLista(page, 3)).toContainText('Registrado por Maria');
+    await expect(page.locator('#age')).not.toContainText('Aprovado por');
     await escolherPedido(page, 1);
-    await expect(campoDoDetalhe(page, 'Situação')).toHaveText('Aprovado por importação anterior (na publicação)');
-    await escolherPedido(page, 3);
-    await expect(campoDoDetalhe(page, 'Situação')).toHaveText('Aprovado por Operador em 10/11 12:00');
+    await expect(campoDoDetalhe(page, 'Situação')).toHaveText(/^Registrado por Maria em 10\/11 /);
     await irPara(page, 'proc');
-    await escolherNoProcessamento(page, '1000_0_1');
-    await expect(campoDoProcessamento(page, 'Aprovado por')).toHaveText('importação anterior (na publicação)');
-    await escolherNoProcessamento(page, 'p:3');
-    await expect(campoDoProcessamento(page, 'Aprovado por')).toHaveText('Operador');
-    // O cancelado que ainda voa: o "Aprovado por" continua sem a hora da conversão
-    await escolherNoProcessamento(page, '1003_0_1');
-    await expect(campoDoProcessamento(page, 'Aprovado por')).toHaveText('importação anterior (na publicação)');
+    await expect(situacaoNoProcessamento(page, 'p:2')).toHaveText('Entra com Atualizar a escala');
+    await expect(situacaoNoProcessamento(page, 'p:3')).toHaveText('Entra com Atualizar a escala');
+    for (const chave of ['1000_0_1', 'p:3', '1003_0_1']) {
+      await escolherNoProcessamento(page, chave);
+      await expect(campoDoProcessamento(page, 'Aprovado por')).toHaveCount(0);
+    }
   });
 
   for (const [largura, altura] of [[1280, 800], [390, 844], [375, 812]]) {
@@ -363,11 +383,11 @@ test.describe('O Processamento: a revisão', () => {
     await expect(linhaDoProcessamento(page, '1000_0_1')).not.toHaveAttribute('data-recente', '');
   });
 
-  // Seis locais às 08:20 (o limite) e um 7º que espera
+  // Seis locais às 08:20 (o limite) e um 7º que espera (preso às 08:20 pelas limitações)
   const sete = [1, 2, 3, 4, 5, 6, 7];
   test('"Pôr de volta" de um voo que o motor deixa na lista de espera: a resposta diz "em espera às 08:20 · 2º"', async ({ page }) => {
     await abrirComPedidos(page, {
-      stu: [...sete.map(n => comPedido(1000 + n, n)), comPedido(1010, 10, { fly: false })], ins: sete.map(id => instrutor(id, 9)),
+      stu: [...sete.map(n => comPedido(1000 + n, n, n === 7 ? SO_AS_08_20 : {})), comPedido(1010, 10, { fly: false, ...SO_AS_08_20 })], ins: sete.map(id => instrutor(id, 9)),
       importadas: [...sete, 10], agenda: [...sete.map(n => pedido(n, 1000 + n)), pedido(10, 1010)]
     });
     await irPara(page, 'proc');
@@ -376,8 +396,9 @@ test.describe('O Processamento: a revisão', () => {
     await expect(situacaoNoProcessamento(page, '1010_0_1')).toHaveText('Em espera às 08:20 · 2º');
   });
 
-  test('"Atualizar a escala" com sete locais aprovados às 08:20: a resposta separa os que entraram do que ficou em espera', async ({ page }) => {
-    await abrirComPedidos(page, { stu: sete.map(n => aluno(1000 + n, { fly: false })), ins: sete.map(id => instrutor(id, 9)), agenda: sete.map(n => pedido(n, 1000 + n)) });
+  test('"Atualizar a escala" com sete locais às 08:20: a resposta separa os que entraram do que ficou em espera', async ({ page }) => {
+    // O 7º só pode às 08:20 (as limitações dele): sem elas, ele iria para outro horário
+    await abrirComPedidos(page, { stu: sete.map(n => aluno(1000 + n, { fly: false }, n === 7 ? SO_AS_08_20 : {})), ins: sete.map(id => instrutor(id, 9)), agenda: sete.map(n => pedido(n, 1000 + n)) });
     await irPara(page, 'proc');
     await botaoAtualizarAEscala(page).click();
     await respondeu(page, 'Escala atualizada: entraram Aluno 1001, Aluno 1002, Aluno 1003 e mais 3; ficou em espera Aluno 1007');

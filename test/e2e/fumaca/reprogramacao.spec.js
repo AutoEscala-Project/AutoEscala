@@ -126,8 +126,8 @@ for (const modo of MODOS) {
       await fecharHistorico(o);
 
       // B1 (Pedro, 29/11): o voo que já pousou é história. No editor, só o status muda (o horário, o avião e o INVA
-      // travados, com o motivo); o pedido dele não é cancelado nem tem a aprovação retirada (os botões desligados, com o
-      // motivo), e nada é gravado
+      // travados, com o motivo); o pedido dele não é cancelado nem editado (os botões desligados, com o motivo), e nada é
+      // gravado
       await editarPelaLista(o, '1005_0_1');
       for (const campo of ['horario', 'recurso', 'instrutor', 'missao']) await expect(campoDoEditor(o, campo), campo).toBeDisabled();
       await expect(campoDoEditor(o, 'status')).toBeEnabled();
@@ -137,7 +137,8 @@ for (const modo of MODOS) {
       await irPara(o, 'age');
       const id1005 = await idDoPedido(op, 1005);
       await escolherPedido(o, id1005);
-      for (const botao of ['cancelar', 'retirar']) await expect(o.locator(`#det-age-${botao}`), botao).toBeDisabled();
+      for (const botao of ['editar', 'cancelar']) await expect(o.locator(`#det-age-${botao}`), botao).toBeDisabled();
+      await expect(o.locator('#det-age-retirar')).toHaveCount(0);
       await expect(o.locator('#det-age .det-rodape')).toContainText('O voo deste pedido já decolou (Em Voo ou Pousou): o pedido não é cancelado nem muda.');
       await o.locator('#det-age-cancelar').click({ force: true });
       await o.locator('#det-age-cancelar').click({ force: true });

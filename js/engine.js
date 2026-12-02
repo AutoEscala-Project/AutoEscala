@@ -14,7 +14,7 @@ import { intervaloEfetivo, STATUS_EM_ANDAMENTO } from './status.js';
 import { sobrepoe, livre, cabeNoSaldo, folgaAte, problemasDoInstrutor } from './viabilidade.js';
 import { reducaoNecessaria, combustivelDoVoo } from './combustivel.js';
 import { compactar, custoDaEscala } from './compactar.js';
-import { contextoDaEscala, contextoDaEscalaMontada, filaDosPedidos, conferirFixos, concluirEscala, avisosDoPriorizarCom } from './conferencia.js';
+import { contextoDaEscala, contextoDaEscalaMontada, filaDosPedidos, conferirFixos, concluirEscala, avisosDoPriorizarCom, avisosDoOutroHorario } from './conferencia.js';
 import { chaveDoVoo, statusDoVoo, unidadeDoVoo, ocupacaoDoVoo, compromissoDoVoo, exigeDosVoos, pedidosDosVoos } from './voo.js';
 import { menorPrimeiro, soma, paradasEntre } from './util.js';
 import { comAlmocoDoMotor, ehAvisoDoAlmoco, horasParaOAlmoco, JANELA_DO_ALMOCO } from './almoco.js';
@@ -648,7 +648,9 @@ export function montarEscala(state, opcoes, almoco) {
 
   // Encaixa o pedido da fila (item) na escala, com o que ela gasta (c: o contexto do motor, na fila; ou o da escala já
   // montada, para a lista de espera): a linha vai para out e o semPar; os avisos e a recusa, para alertas
-  const encaixar = (item, c, alertas) => {
+  // soNoHorario: só no horário exato do pedido (a 1ª passada da fila); sem ele, o horário do pedido é a preferência, e os
+  // outros horários que as limitações do aluno deixam vêm depois (Pedro, 30/11)
+  const encaixar = (item, c, alertas, { soNoHorario = false } = {}) => {
     const { used, stuBusy, stuLastPick, load, eu, compromissos, insAircraft, openGroundClasses, stuGroundStatus, voosNaCategoria, locaisNoHorario } = c;
     const { stu, stuId, mid, ref: d, stuOrder } = item;
     const m = MIS[d.mis] || MIS['Voo Local'];
@@ -661,9 +663,11 @@ export function montarEscala(state, opcoes, almoco) {
       alertas.push({ t: 'err', s: labelStu, m: `Rejeitado: ${motivoDoTipo(stu.limitacoes, d.eq)} (o pedido está no ${d.eq}).`, codigo: 'limitacao-de-recurso' });
       return;
     }
-    // Disponibilidade do aluno: o voo (ou o Ground) só começa nesses horários (num horário exato do pedido) e nos horários
-    // das limitações dele (a regra do início, R4: começa dentro de um e pode terminar depois dele), os dois juntos
-    const permitidas = disponibilidadeDoAluno(d.jan);
+    // Disponibilidade do aluno: o voo (ou o Ground) só começa nos horários das limitações dele (a regra do início, R4:
+    // começa dentro de um e pode terminar depois dele). O horário exato do pedido (jan) é a preferência dele (Pedro, 30/11:
+    // "If the student has no time restrictions, they should be rescheduled into other timeslots"): só a 1ª passada da fila
+    // (soNoHorario) fica nele; antes do F1h, ele era duro
+    const permitidas = soNoHorario || antesDoF1h ? disponibilidadeDoAluno(d.jan) : null;
     const noHorarioDoPedido = minuto => !permitidas || permitidas(minuto);
     const naDisponibilidade = minuto => noHorarioDoPedido(minuto) && inicioPermitido(stu.limitacoes, minuto);
     // O que a recusa por falta de horário diz da disponibilidade: o horário do pedido, e as limitações só quando elas tiraram
@@ -675,8 +679,9 @@ export function montarEscala(state, opcoes, almoco) {
     };
     // Preferências em minutos (o número da janela dos dados antigos vale como o horário dela). O pedido de dois horários
     // exatos (U1) é tentado no 1º, depois no 2º: as preferências são eles, na ordem do pedido
+    // O horário exato do pedido (um ou dois) é a preferência: os outros horários vêm pela distância do 1º
     const exatos = minutosExatos(d.jan);
-    const preferidos = exatos.length === 2 ? exatos : [minutoDaPreferencia(d.p1), minutoDaPreferencia(d.p2)];
+    const preferidos = exatos.length ? [exatos[0], exatos[exatos.length - 1]] : [minutoDaPreferencia(d.p1), minutoDaPreferencia(d.p2)];
 
     // O instrutor escolhido pelo operador para o pedido: o motor procura o horário e o avião só com ele. O que impede o
     // voo em qualquer horário (fora do dia, sem a habilitação, em "Não escalar com") recusa logo. O escolhido que saiu
@@ -1119,26 +1124,64 @@ export function montarEscala(state, opcoes, almoco) {
   // A fila: cada pedido sem pino, na ordem do motor. A lista de espera (N14, U3; Pedro, 2026-11-26: “if it is not
   // confirmed we form a waiting list”): o pedido com um horário exato recusado só por falta de lugar nele (os 6 voos
   // locais, os aviões, os instrutores) espera por esse horário, na ordem da fila
+  //
+  // Duas passadas (Pedro, 30/11): na 1ª, cada pedido com horário exato só tenta o horário dele, na ordem da fila (quem
+  // pediu um horário primeiro fica com ele); na 2ª, o que ficou fora dele (cheio, fechado, sem INVA nele…) tenta os outros
+  // horários que as limitações do aluno deixam, também na ordem da fila, depois de todos terem tido o horário que pediram.
+  // Sem nenhum, a recusa por falta de lugar no horário pedido (os 6 voos locais, os aviões, os instrutores) fica, e ele
+  // espera por esse horário (a lista de espera: o aluno que as limitações prendem a ele, ou o dia cheio); a outra recusa é
+  // a da 2ª passada, que olhou todos os horários. O Ground que entrou na 2ª passada leva de volta o voo que esperava por
+  // ele (ground-pendente)
   const naEspera = [];
   const doPedido = new Map(), antesDaFila = out.length;
   for (const item of comOsDeAntes(act, almoco)) {
     if (chaveFixa(item)) continue;
     const alertas = [];
     if (almoco) almoco.pedido = chaveDoVoo(item.stuId, item.mid);
-    encaixar(item, ctx, alertas);
+    encaixar(item, ctx, alertas, { soNoHorario: true });
     doPedido.set(item, alertas);
   }
-  // As linhas, os avisos, as recusas e a lista de espera na ordem da fila (os pedidos que devolverAlmocos põe antes também)
-  if (almoco && almoco.antes.size) {
+  const naoEspera = new Set();
+  let entrouNaSegunda = false;
+  if (!antesDoF1h) {
+    const escalado = item => out.some(o => o.fKey === chaveDoVoo(item.stuId, item.mid));
+    const voltouOGround = new Set();
+    for (const item of comOsDeAntes(act, almoco)) {
+      const alertas = doPedido.get(item);
+      if (!alertas || escalado(item)) continue;
+      const recusa = alertas.find(a => a.t === 'err');
+      const peloGround = recusa && recusa.codigo === 'ground-pendente';
+      if (!recusa || (peloGround ? !voltouOGround.has(item.stuId) : !minutosExatos(item.ref.jan).length)) continue;
+      const outros = [];
+      if (almoco) almoco.pedido = chaveDoVoo(item.stuId, item.mid);
+      encaixar(item, ctx, outros);
+      if (escalado(item)) {
+        entrouNaSegunda = true;
+        doPedido.set(item, outros.filter(a => a.t !== 'err'));
+        if (isGroundMission(item.ref.mis)) voltouOGround.add(item.stuId);
+      } else if (!RECUSAS_QUE_ESPERAM.includes(recusa.codigo)) {
+        // A recusa da 2ª passada (todos os horários) não espera: no horário pedido, a falta não era de lugar
+        doPedido.set(item, outros);
+        naoEspera.add(item);
+      }
+    }
+  }
+  // As linhas, os avisos, as recusas e a lista de espera na ordem da fila (os pedidos que devolverAlmocos põe antes e os que
+  // entraram na 2ª passada também: a conferência sem o motor, conferirEscala, refaz a escala nessa ordem)
+  if ((almoco && almoco.antes.size) || entrouNaSegunda) {
     const naFila = new Map(act.map((item, i) => [chaveDoVoo(item.stuId, item.mid), i]));
-    out.push(...out.splice(antesDaFila).sort((p, q) => naFila.get(p.fKey) - naFila.get(q.fKey)));
+    // A linha sem lugar na fila (a volta do noturno) fica onde estava, depois da que a pôs
+    const linhas = out.splice(antesDaFila).map((o, i) => ({ o, i, k: naFila.get(o.fKey) }));
+    let ultima = -1;
+    for (const l of linhas) { if (l.k === undefined) l.k = ultima; else ultima = l.k; }
+    out.push(...linhas.sort((p, q) => p.k - q.k || p.i - q.i).map(l => l.o));
   }
   for (const item of act) {
     const alertas = doPedido.get(item);
     if (!alertas) continue;
     al.push(...alertas);
     const recusa = alertas.find(a => a.t === 'err');
-    const minuto = recusa && !antesDoF1h ? minutoDaEspera(item.ref, recusa) : null;
+    const minuto = recusa && !antesDoF1h && !naoEspera.has(item) ? minutoDaEspera(item.ref, recusa) : null;
     if (minuto !== null) naEspera.push({ item, recusa, minuto });
   }
 
@@ -1163,7 +1206,8 @@ export function montarEscala(state, opcoes, almoco) {
     for (const espera of [...naEspera]) {
       const alertas = [];
       if (almoco) almoco.pedido = chaveDoVoo(espera.item.stuId, espera.item.mid);
-      encaixar(espera.item, c, alertas);
+      // Só o horário dele: os outros horários ele já tentou na 2ª passada, antes da troca de matrículas
+      encaixar(espera.item, c, alertas, { soNoHorario: true });
       if (!out.some(o => o.fKey === chaveDoVoo(espera.item.stuId, espera.item.mid))) continue;
       al.splice(al.indexOf(espera.recusa), 1, ...alertas.filter(a => a.t !== 'err'));
       naEspera.splice(naEspera.indexOf(espera), 1);
@@ -1189,7 +1233,7 @@ export function montarEscala(state, opcoes, almoco) {
     if (sem.pares.includes(o.insId)) { o.insPar = true; continue; }
     if (antesDoF1h) al.push({ t: 'warn', s: sem.s, m: `Sem o instrutor de “Priorizar com” (${sem.nomes}: ${sem.motivo}): o voo ficou com ${o.ins}.`, codigo: 'voa-com', stuId: o.stuId, insId: o.insId });
   }
-  if (!antesDoF1h) al.push(...avisosDoPriorizarCom(state, out, { semPar }));
+  if (!antesDoF1h) al.push(...avisosDoPriorizarCom(state, out, { semPar }), ...avisosDoOutroHorario(state, out));
   // O que o motor confere depois de montar a escala, sem mover nenhum voo (js/conferencia.js)
   const revisao = concluirEscala(state, ctx, out, al, { antesDoF1h });
   return { out, al, tot: act.length, revisao };

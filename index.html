@@ -126,7 +126,7 @@
 <div class="avisos-do-app">
   <!-- ENDEREÇO SEM BANCO: fora dos endereços do app (e do localhost) o app funciona sem o banco (js/config-supabase.js) -->
   <div class="aviso-link erro" id="aviso-endereco" role="alert" hidden>
-    <span>Este endereço não é o do AutoEscala: aqui o app funciona sem o banco, e o que você fizer fica só neste navegador (ninguém mais vê). O app fica em <a href="https://autoescala.autoescala-acpm.workers.dev/">autoescala.autoescala-acpm.workers.dev</a>.</span>
+    <span>Este endereço não é o do AutoEscala: aqui o app funciona sem o banco, e o que você fizer fica só neste navegador (ninguém mais vê). O app fica em <a href="https://autoescala.altiv.workers.dev/">autoescala.altiv.workers.dev</a>.</span>
   </div>
 
   <!-- AVISO DE SINCRONIZAÇÃO (modo compartilhado): conflito de versão ou falha ao salvar -->
@@ -330,10 +330,10 @@
     <div id="cursos"></div>
   </section>
 
-  <!-- PEDIDOS: os pedidos da data aberta como lista e detalhe (js/views/mestre-detalhe.js), por estado (aguardando aprovação,
-       aprovados, cancelados); com nada escolhido, o detalhe mostra o formulário do pedido novo (um bloco fixo, nunca
+  <!-- PEDIDOS: os pedidos da data aberta como lista e detalhe (js/views/mestre-detalhe.js), por estado (pedidos,
+       cancelados); com nada escolhido, o detalhe mostra o formulário do pedido novo (um bloco fixo, nunca
        redesenhado: o que foi digitado fica), e o pedido escolhido, só de leitura, com as ações. A barra é fixa: a busca, "+ Novo
-       pedido", "Aprovar todos" e quantos aparecem -->
+       pedido" e quantos aparecem -->
   <section id="s-age" class="tela" data-forma="lista-detalhe" data-vendo="lista">
     <div class="md-lista" data-regiao="lista">
       <h2>Pedidos</h2>
@@ -342,7 +342,6 @@
         <span class="lista-busca"><svg class="ico" aria-hidden="true"><use href="#i-busca"/></svg><input type="search" class="flt-ctrl" data-flt="age" placeholder="Buscar aluno…" aria-label="Buscar pedido pelo aluno ou pela missão"></span>
         <button type="button" class="btn lista-novo agenda-acao" id="agenda-novo">+ Novo pedido</button>
         <div class="lista-filtros">
-          <button type="button" class="btn edit-only" id="agenda-aprovar-todos" data-act="aprovar-todos" hidden></button>
         </div>
         <span class="contagem" id="age-contagem" role="status"></span>
       </div>
@@ -373,10 +372,10 @@
           <label>Registrado por<input id="ag-por" class="agenda-campo" maxlength="80" required placeholder="Quem anotou o pedido" aria-describedby="ag-erro"></label>
           <label>Observação<input id="ag-obs" class="agenda-campo" maxlength="300" placeholder="Opcional"></label>
           <div class="ag-botoes">
-            <button class="btn" type="submit">Registrar e aprovar</button>
-            <button class="btn sec" type="button" id="ag-registrar">Registrar sem aprovar</button>
+            <button class="btn" type="submit">Registrar pedido</button>
             <button class="btn sec" type="button" id="ag-excecao" hidden data-dica="excecao">Exceção da Coordenação</button>
-            <button class="btn sec" type="button" id="ag-esperar" hidden data-dica="espera">Registrar na lista de espera</button>
+            <button class="btn sec" type="button" id="ag-esperar" hidden data-dica="espera">Sem confirmar o 7º</button>
+            <button class="btn quiet" type="button" id="ag-cancelar-edicao" hidden>Cancelar edição</button>
           </div>
           <p id="ag-erro" role="alert"></p>
           <p class="h" id="agenda-status" role="status"></p>
@@ -387,7 +386,7 @@
 
   <!-- PROCESSAMENTO (G2): os pedidos da data e os voos sem pedido como lista e detalhe (js/views/mestre-detalhe.js), um por
        linha, com a situação de cada um (na escala, em espera, fora dela e por quê, para entrar ou sair com "Atualizar a
-       escala", aguardando aprovação); o detalhe só de leitura, com as ações. O aviso do alto tem "Atualizar a escala"; a
+       escala"); o detalhe só de leitura, com as ações. O aviso do alto tem "Atualizar a escala"; a
        linha de estado diz o que cada ação fez -->
   <section id="s-proc" class="tela" data-forma="lista-detalhe" data-vendo="lista">
     <div class="md-lista" data-regiao="lista">
@@ -462,7 +461,7 @@
     </div>
 
     <div id="out">
-      <p class="h">Nenhum voo nesta data. Os pedidos aprovados entram com Atualizar a escala, no Processamento: a escala é montada automaticamente.</p>
+      <p class="h">Nenhum voo nesta data. Os pedidos entram com Atualizar a escala, no Processamento: a escala é montada automaticamente.</p>
     </div>
   </section>
 
@@ -571,20 +570,20 @@
         O trilho fica ao lado da tela quando há largura (em cima dela nas telas mais estreitas, como o celular e o tablet, onde ele começa recolhido numa linha só, com a data e o número de avisos): no alto, o mês e o calendário; embaixo, a linha da data aberta e os avisos dela.
         Para abrir outra data, escolha o dia no calendário.
         <i>Recolher o calendário</i>, o X ao lado das setas do mês, deixa só a data e o número de avisos (ao lado da tela, numa faixa estreita), e o botão do calendário, no mesmo lugar, abre de novo; <i>Avisos</i> recolhe e abre os avisos da data (<i>Recolher os avisos da data</i>); o que você escolher fica guardado neste navegador.
-        O número em cada dia é o de pedidos dele (em amarelo, de hoje em diante, quando algum aguarda aprovação), e as setas do calendário mudam só o mês à vista.
+        O número em cada dia é o de pedidos dele, e as setas do calendário mudam só o mês à vista.
         Tudo o que você vê e altera, em qualquer tela, vale para essa data.
         Uma data nova começa com os aviões
         e
         os horários dos instrutores da anterior, com o dia todo aberto (os horários fechados valem só para a data deles)
         e sem voos:
-        os pedidos aprovados são o centro dos agendamentos, e <i>Atualizar a escala</i>, no Processamento, os põe na escala do dia (numa data já gravada, o pedido aprovado em Pedidos entra sozinho).
+        os pedidos são o centro dos agendamentos, e <i>Atualizar a escala</i>, no Processamento, os põe na escala do dia (numa data já gravada, o pedido registrado ou editado em Pedidos entra sozinho).
         As horas dos aviões e as filas do rodízio já chegam atualizadas com os voos da data anterior.</li>
         <li><b>Recursos:</b> desligue <i>Disponível</i>, na linha de cada um, nos aviões e simuladores indisponíveis (em manutenção) e na Sala Ground, quando ela não puder ser usada.
         Confira as horas de cada avião desde a última revisão de 50 horas.</li>
         <li><b>INVAs:</b> desligue <i>Vem</i>, na linha, de quem não vem na data e confira as faixas de cada um (a linha diz <i>Pode decolar</i> e as pausas; um turno ou <i>Editar faixas</i>, no detalhe, mudam).</li>
-        <li><b>Pedidos:</b> aprove os pedidos que a secretaria registrou (<i>Aprovar</i> na linha, ou <i>Aprovar todos</i>); os seus nascem aprovados com <i>Registrar e aprovar</i>.</li>
-        <li><b>Processamento:</b> clique em <i>Atualizar a escala</i>, no aviso do alto (ele diz quantos aprovados ainda não estão na escala), e ajuste o que precisar em <i>Restrições</i>, no detalhe de cada pedido: o tipo de recurso, o instrutor, os horários preferidos<span data-funcionalidade="prioridade">, duração e prioridade</span><span data-sem-funcionalidade="prioridade"> e duração</span>.
-        Para um aluno que não tem pedido, registre o pedido dele em Pedidos (<i>Registrar e aprovar</i>).</li>
+        <li><b>Pedidos:</b> confira os pedidos da data; corrija o que estiver errado com <i>Editar pedido</i>, no detalhe de cada um.</li>
+        <li><b>Processamento:</b> clique em <i>Atualizar a escala</i>, no aviso do alto (ele diz quantos pedidos ainda não estão na escala), e ajuste o que precisar em <i>Restrições</i>, no detalhe de cada pedido: o tipo de recurso, o instrutor, os horários preferidos<span data-funcionalidade="prioridade">, duração e prioridade</span><span data-sem-funcionalidade="prioridade"> e duração</span>.
+        Para um aluno que não tem pedido, registre o pedido dele em Pedidos (<i>Registrar pedido</i>).</li>
         <li><b>Escala:</b> ela já está pronta.
         Em <i>Horários fechados nesta data</i>, dentro de <i>Restrições do operador</i>, no alto dela, feche os horários em que a escola não vai operar.
         Confira, nos avisos da data (no trilho, embaixo do calendário), as missões que não entraram (em vermelho, com o motivo) e os avisos (em amarelo), e ajuste o que for preciso.</li>
@@ -625,9 +624,9 @@
       <p class="manual-destaque">Uma data que você só abriu para consultar não é gravada.
       Ela passa a contar (na Análise, nas horas dos aviões e no rodízio da data seguinte) quando você altera alguma coisa nela ou baixa o CSV, o PDF ou o Excel.</p>
       <p>A linha, no alto, avisa o que pede atenção: cada cartão tem um número e um estado (feito, pendente, precisa de atenção ou falhou, cada um com o seu símbolo).
-      Aberta (o botão no fim dela), ela mostra as tarefas de cada etapa, e cada tarefa leva à tela onde ela se resolve: em Pedidos, os que aguardam aprovação; no Processamento, os aprovados fora da escala; na Escala, as missões que não entraram e os conflitos e avisos.
+      Aberta (o botão no fim dela), ela mostra as tarefas de cada etapa, e cada tarefa leva à tela onde ela se resolve: em Pedidos, os pedidos da data; no Processamento, os pedidos fora da escala; na Escala, as missões que não entraram e os conflitos e avisos.
       O número no link Recursos, no topo, é o de recursos com a etiqueta amarela ao lado da matrícula, em Recursos: os aviões parados ou perto da revisão de 50 horas e os recursos em manutenção ou indisponíveis.</p>
-      <p>Embaixo do calendário ficam os avisos da data, primeiro os erros: as missões que não entraram, os conflitos e os outros avisos da escala, os aviões parados ou perto da revisão de 50 horas, os pedidos que aguardam aprovação, os aprovados fora da escala, as últimas novidades dos pedidos (o aviso que some, para ser lido de novo) e o que não foi lido.
+      <p>Embaixo do calendário ficam os avisos da data, primeiro os erros: as missões que não entraram, os conflitos e os outros avisos da escala, os aviões parados ou perto da revisão de 50 horas, os pedidos fora da escala, as últimas novidades dos pedidos (o aviso que some, para ser lido de novo) e o que não foi lido.
       No alto deles, os grupos da escala com dois itens ou mais têm um resumo: quantas missões não entraram (com os nomes), quantos voos estão em conflito e os avisos contados pelo tipo (por exemplo, <i>2 avisos: 1 aluno sem peso · 1 instrutor sem peso</i>; os instrutores sem almoço, <i>1 INVA sem almoço</i>, têm a explicação do glossário).
       O aviso leva à tela onde se resolve, quando você a vê; as horas, os resultados e os cursos que não foram lidos são lidos em <i>Tentar de novo</i>, no alto da página.
       A missão que não entrou tem <i>Restrições</i>, embaixo do aviso: o que o app lê para encaixar o pedido (veja Processamento).
@@ -641,7 +640,7 @@
         <li><b>Administrador:</b> faz tudo o que o Operador faz e também muda os Cursos (os programas, os cursos novos e os encerrados) e os limites da Lei do Aeronauta, e cria e exclui contas (em <i>Usuários</i>, no menu da conta).</li>
         <li><b>Gestor:</b> consulta tudo (escala, Análise, histórico, PDF, CSV e Excel), sem alterar nada.</li>
         <li><b>Secretaria:</b>
-        registra os pedidos de voo em Pedidos (o app abre para ela nessa tela, na primeira data que ainda aceita pedidos), que aguardam a aprovação de um operador,
+        registra os pedidos de voo em Pedidos (o app abre para ela nessa tela, na primeira data que ainda aceita pedidos) e os edita,
         consulta a Escala e os Cursos e,
         em INVAs e Alunos,
         consulta os dados pessoais (o resto ela também só consulta);
@@ -659,20 +658,20 @@
       <h3>As telas</h3>
       <p>A navegação fica no topo, na barra azul com o nome do app: Escala, Alunos, INVAs, Recursos, Cursos, Rodízio e Análise; a tela aberta fica em dourado, sublinhada (no celular, a navegação ocupa uma fileira embaixo da marca e rola para o lado).
       Na Escala, embaixo do topo, a linha segue as etapas do dia, cada uma num cartão: Pedidos, Processamento, Escala e Aprovar; <i>Tarefas</i>, no fim da fileira dos cartões, mostra e esconde as tarefas de cada etapa.
-      O link Escala abre os Pedidos, com os que aguardam aprovação.</p>
+      O link Escala abre os Pedidos.</p>
       <h4>Pedidos</h4>
       <p>Os pedidos de voo da secretaria e dos operadores: a lista dos pedidos da data aberta fica à esquerda, e à direita o pedido escolhido ou, com nada escolhido, o formulário do pedido novo (<i>+ Novo pedido</i> o traz de volta; no celular, ele abre no lugar da lista).
-      A lista separa os pedidos por estado: <i>Aguardando aprovação</i>, <i>Aprovados</i> e <i>Cancelados</i> (esmaecidos; o cabeçalho de cada grupo recolhe e abre).
-      Cada linha tem o aluno, a missão com o recurso, a duração e a 2ª preferência, a 1ª preferência à direita, e quem registrou, aprovou ou cancelou, com a hora (o pedido que a versão anterior do app já tinha levado para a escala diz <i>Aprovado por importação anterior (na publicação)</i>, sem a hora: ele não passou por uma aprovação), e onde o pedido está na escala, como no Processamento: <i>Na escala 08:20</i>, <i>Em espera às 08:20 · 1º</i>, <i>Fora da escala (não coube)</i>, <i>Entra com Atualizar a escala</i>, <i>Tirado da escala</i>.
+      A lista separa os <i>Pedidos</i> dos <i>Cancelados</i> (esmaecidos; o cabeçalho de cada grupo recolhe e abre). Não há aprovação: todo pedido registrado vai para a escala.
+      Cada linha tem o aluno, a missão com o recurso, a duração e a 2ª preferência, a 1ª preferência à direita, e quem registrou, editou ou cancelou, com a hora, e onde o pedido está na escala, como no Processamento: <i>Na escala 08:20</i>, <i>Em espera às 08:20 · 1º</i>, <i>Fora da escala (não coube)</i>, <i>Entra com Atualizar a escala</i>, <i>Tirado da escala</i>.
       A busca acha o aluno e a missão.</p>
-      <p><b>Aprovar:</b> o pedido da secretaria chega <i>Aguardando aprovação</i>; o operador aprova na própria linha (<i>Aprovar</i>) ou todos de uma vez em <i>Aprovar todos (N)</i>, que aprova só os que a busca mostra.
-      Numa data que já passou, nada se aprova, e o pedido que ficou sem aprovação diz “Sem aprovação”.
-      O pedido aprovado da data aberta entra na escala na hora quando a escala dessa data já está gravada (a data que ninguém mexeu ainda não é criada por uma aprovação: as horas dos aviões e o rodízio dela continuariam os de hoje), os resultados e os cursos foram lidos e ninguém mudou a escala dela em outro computador; o aviso diz onde ele ficou (<i>na escala 08:20</i>, <i>em espera às 08:20 · 1º</i>).
-      Senão, <i>Atualizar a escala</i>, no Processamento, o põe lá; quando a escala mudou em outro computador, o aviso pede <i>Atualizar</i> antes.
-      Cancelar o pedido, ou retirar a aprovação, também se aplica sozinho (com as mesmas condições; senão, <i>Atualizar a escala</i>): o voo sai, e a escala refeita dá a vaga ao 1º da lista de espera daquele horário que couber nela, também na escala aprovada (sem fixar quem entrou); o Histórico diz quem saiu e quem entrou. A lista de espera vem antes de um pedido que estava em outro horário (ou sem horário exato, ou na lista de espera de outro horário) e iria para a vaga: o 1º dela que couber entra e fica fixo no lugar, e os dela que entraram nas outras vagas do mesmo cancelamento ficam fixos também; só quando ninguém da lista cabe a vaga pode ir a esse pedido, e o Histórico diz de onde ele veio. O voo atrasado ou que já decolou fica até o status ser conferido; o que tem o status Cancelado ou o resultado registrado fica na escala, e o aviso diz por quê, sem <i>Tirar da escala</i>. O pedido do voo que já decolou (<i>Em Voo</i> ou <i>Pousou</i>) já saiu: ele não é cancelado, não tem a aprovação retirada e não muda (em Pedidos e no Processamento, os botões ficam desligados, com o motivo, e as <i>Restrições</i> dele ficam só para ler). Reverter no Histórico uma mudança de antes não põe de volta o voo de um pedido que saiu da escala.</p>
-      <p><b>O pedido escolhido</b> é só de leitura: a data, a missão e a missão do curso, o recurso, a 1ª e a 2ª preferência, a duração, a observação, quem registrou (e por qual conta), a exceção, o 7º voo local confirmado, a aprovação e a retirada dela, e onde ele está na escala.
-      Embaixo ficam as ações: <i>Aprovar pedido</i>, <i>Retirar aprovação</i> (dois cliques: o pedido volta a aguardar, e o voo dele sai da escala; o lugar dorme, e aprovar de novo o devolve), <i>Cancelar pedido</i> (dois cliques) e <i>Registrar de novo…</i>, que leva os campos do pedido para o formulário, para um pedido registrado errado (o novo é outro pedido, no fim da ordem de registro).
-      O pedido não muda depois de registrado: o recurso e o instrutor do voo mudam nas restrições dele (Processamento) e na Escala, e o horário, na Escala.</p>
+      <p><b>Na escala:</b> o pedido registrado ou editado na data aberta entra (ou muda) na escala na hora quando a escala dessa data já está gravada (a data que ninguém mexeu ainda não é criada por um pedido: as horas dos aviões e o rodízio dela continuariam os de hoje), os resultados e os cursos foram lidos e ninguém mudou a escala dela em outro computador; o aviso diz onde ele ficou (<i>na escala 08:20</i>, <i>em espera às 08:20 · 1º</i>).
+      Senão, <i>Atualizar a escala</i>, no Processamento, o põe lá; quando a escala mudou em outro computador, o aviso pede <i>Atualizar</i> antes. A secretaria registra e edita; quem opera a escala a atualiza.
+      O horário do pedido é a preferência do aluno: quem pediu primeiro fica com o horário pedido, e o pedido que não coube nele (os 6 voos locais, os aviões ou os instrutores do horário já ocupados, ou o horário fechado) vai para outro horário que as limitações do aluno (em Alunos) deixam, com um aviso na escala dizendo o horário pedido e o da escala. Só o pedido que não coube em nenhum horário (o aluno que as limitações prendem ao horário cheio, ou o dia cheio) entra na lista de espera do horário pedido.
+      Cancelar o pedido também se aplica sozinho (com as mesmas condições; senão, <i>Atualizar a escala</i>): o voo sai, e a escala refeita dá a vaga ao 1º da lista de espera daquele horário que couber nela, também na escala aprovada (sem fixar quem entrou); o Histórico diz quem saiu e quem entrou. A lista de espera vem antes de um pedido que estava em outro horário (ou sem horário exato, ou na lista de espera de outro horário) e iria para a vaga: o 1º dela que couber entra e fica fixo no lugar, e os dela que entraram nas outras vagas do mesmo cancelamento ficam fixos também; só quando ninguém da lista cabe a vaga pode ir a esse pedido, e o Histórico diz de onde ele veio. O voo atrasado ou que já decolou fica até o status ser conferido; o que tem o status Cancelado ou o resultado registrado fica na escala, e o aviso diz por quê, sem <i>Tirar da escala</i>. O pedido do voo que já decolou (<i>Em Voo</i> ou <i>Pousou</i>) já saiu: ele não é cancelado nem editado (em Pedidos e no Processamento, os botões ficam desligados, com o motivo, e as <i>Restrições</i> dele ficam só para ler). Reverter no Histórico uma mudança de antes não põe de volta o voo de um pedido que saiu da escala.</p>
+      <p><b>O pedido escolhido</b> é só de leitura: a data, a missão e a missão do curso, o recurso, a 1ª e a 2ª preferência, a duração, a observação, quem registrou (e por qual conta) e quem editou por último, a exceção, o 7º voo local confirmado, e onde ele está na escala.
+      Embaixo ficam as ações: <i>Editar pedido</i>, <i>Cancelar pedido</i> (dois cliques) e <i>Registrar de novo…</i>, que leva os campos do pedido para o formulário (o novo é outro pedido, no fim da ordem de registro).
+      <i>Editar pedido</i> leva o pedido para o formulário, com o título <i>Editar o pedido de…</i>: a missão, o recurso, as preferências, a duração e a observação mudam, e a data e o aluno ficam (para outra data, cancele e use <i>Registrar de novo…</i>). <i>Salvar alterações</i> grava com as mesmas regras do registro (o prazo, o 7º voo local) e com o nome de <i>Registrado por</i> como quem editou; o pedido continua o mesmo, no mesmo lugar da ordem de registro. <i>Cancelar edição</i> volta ao pedido novo sem salvar. O voo do pedido editado muda na escala como o pedido novo entra nela (na hora, ou com <i>Atualizar a escala</i>): a missão, o recurso, o horário pedido e a duração passam a ser os do pedido, e o instrutor escolhido fica.
+      O recurso e o instrutor do voo também mudam nas restrições dele (Processamento) e na Escala, e o horário, na Escala.</p>
       <p><b>O formulário:</b> cada pedido é registrado para a <i>Data do pedido</i>, um campo dele: ela começa na data aberta, ou na primeira que ainda aceita pedidos, e não muda a data aberta no app.
       Para ver os pedidos de outro dia, escolha o dia no calendário, que mostra quantos cada um tem.
       Cada pedido tem o aluno, a missão, o recurso, a 1ª preferência, a 2ª (opcional), a duração (fracionada, até 5 h; o Ground tem 01h30) e quem anotou, escolhidos nesta ordem.
@@ -685,31 +684,30 @@
       A <i>1ª preferência</i> só abre depois do aluno, da missão e do recurso, e diz quantos horários a lista tem; a <i>2ª preferência</i> é outro horário exato da mesma lista, para quando o da 1ª não couber. O 7º voo local confirmado vale só para a 1ª preferência (o horário em que o pedido foi registrado): na 2ª, o pedido entra só se houver vaga entre os seis voos locais.
       Ao trocar a missão ou o recurso, o horário que a lista nova não tem sai, e o app diz (também a 2ª, e a que passou a ser a 1ª).
       O Noturno sai sempre às 17:30, e o Voo Solo, às 06:30: um horário só, sem 2ª preferência.
-      Quem aprova registra com <i>Registrar e aprovar</i> (o pedido nasce aprovado) ou <i>Registrar sem aprovar</i>; a secretaria, com <i>Registrar pedido</i>, e o pedido dela aguarda a aprovação.
+      Todos registram com <i>Registrar pedido</i>.
       Depois do registro, o aviso diz como o pedido ficou, a linha embaixo do formulário repete (“Último pedido: …”), e a linha dele aparece marcada na lista.
       No máximo 6 voos locais (Voo Local, Voo Solo e TGL) saem no mesmo horário (determinação da diretoria): no 7º, o app avisa, com o próximo horário com vaga, e oferece dois caminhos.
       Com <i>Registrar mesmo assim</i>, o pedido guarda quem confirmou e quando, e voa naquele horário sem tomar a vaga dos outros seis (a Escala mostra o aviso do limite nele).
-      Com <i>Registrar na lista de espera</i>, ele entra na lista de espera daquele horário: espera a vaga que abrir, na ordem do registro.
+      Com <i>Sem confirmar o 7º</i>, ele é registrado sem a confirmação: a escala o põe em outro horário que as limitações do aluno deixam, e só o aluno preso a esse horário entra na lista de espera dele, na ordem do registro.
       Se o aluno já tem voo marcado na data, o app também avisa (pode ser um reagendamento feito por outra pessoa) e só registra mais um com “Registrar mesmo assim”.
       Quando o aluno já tem este mesmo pedido na data (a mesma missão, o mesmo recurso e os mesmos horários), o aviso diz que é igual e quem o registrou: um segundo igual também só com “Registrar mesmo assim”.
-      Se a conexão cai durante o registro, o app lê os pedidos da data de novo. Achando o pedido que você acabou de registrar, o aviso diz “A resposta do servidor não chegou, mas o pedido foi registrado”, e ele não é registrado duas vezes. Quando não dá para saber (a leitura também falhou), o aviso pede: confira a lista de pedidos antes de registrar de novo. Registrar de novo o mesmo pedido, sem mudar o formulário, não o repete: o servidor reconhece o envio. Se ele foi cancelado ou aprovado em outro computador enquanto isso, o aviso diz “Este pedido já foi registrado e mudou depois”.
+      Se a conexão cai durante o registro, o app lê os pedidos da data de novo. Achando o pedido que você acabou de registrar, o aviso diz “A resposta do servidor não chegou, mas o pedido foi registrado”, e ele não é registrado duas vezes. Quando não dá para saber (a leitura também falhou), o aviso pede: confira a lista de pedidos antes de registrar de novo. Registrar de novo o mesmo pedido, sem mudar o formulário, não o repete: o servidor reconhece o envio. Se ele foi cancelado em outro computador enquanto isso, o aviso diz “Este pedido já foi registrado e mudou depois”.
       A confirmação vale para aquele pedido: trocar o aluno, a data, a missão, o recurso ou o horário a desfaz. Depois do prazo, quem vira “Registrar mesmo assim” é a <i>Exceção da Coordenação</i>.
       Cada pedido vira um voo na escala, com o recurso, o horário e a duração dele, e a missão do curso escolhida (o pedido de antes de a agenda guardar o recurso entra no recurso padrão da missão).
       O pedido para o dia seguinte só pode ser registrado até as 13:00 (horário de Brasília); depois disso, só para os próximos dias.
-      Quem aprova vê, no alto da lista, as outras datas com pedidos aguardando aprovação (de hoje em diante), como <i>ter 01/12 (1)</i>: o botão de cada uma abre a data, como o dia no calendário.
       O aeroclube não opera aos domingos: domingo não tem escala nem pedidos (no calendário, o domingo não abre), e os voos de segunda são agendados até sábado às 10:00.
-      Operadores e Administradores podem registrar fora do prazo com a <i>Exceção da Coordenação</i>, que fica marcada no pedido, e ele nasce aprovado: para eles, as datas fechadas aparecem na <i>Data do pedido</i> com “prazo encerrado”.</p>
+      Operadores e Administradores podem registrar fora do prazo com a <i>Exceção da Coordenação</i>, que fica marcada no pedido: para eles, as datas fechadas aparecem na <i>Data do pedido</i> com “prazo encerrado”. Editar um pedido depois do prazo também é com ela.</p>
 
       <h4>Processamento</h4>
       <p>Os pedidos da data e os voos sem pedido, numa lista com o detalhe ao lado (no celular, a lista e depois o detalhe), um por linha: o aluno, a missão (com o código da missão do curso), o recurso, a duração e, à direita, o horário; embaixo, a situação dele.
-      Os grupos: <i>Para atualizar a escala</i> (o aprovado que ainda não entrou, o cancelado ou sem aprovação que ainda voa, o voo para conferir, o que voa sem aprovação), <i>Fora da escala</i>, <i>Na escala</i>, <i>Aguardando aprovação</i> e <i>Cancelados</i>.
-      A situação diz onde ele está: <i>Na escala 08:20–09:20 · PP-LJV · Instrutor 01</i>; <i>Em espera às 08:20 · 1º</i>, o pedido que espera o horário cheio (os 6 voos locais, os aviões ou os instrutores do horário), também o local registrado na lista de espera, que entra quando um lugar dele abrir; <i>Não coube na escala</i>, com o motivo; <i>Tirado da escala nesta data</i>; <i>Aprovado, tirado desta data antes</i>; <i>Aguardando aprovação</i>; e o que entra ou sai com <i>Atualizar a escala</i>.
-      O detalhe é só de leitura: a situação, o voo, a lista de espera do horário (<i>1º Aluno 1003; 2º Aluno 1004</i>), o motivo de não caber e onde se resolve, e o pedido (a missão, a missão do curso no voo, as preferências, a duração, quem registrou e quem aprovou), com <i>Abrir em Pedidos</i> e <i>Abrir na Escala</i>.
-      A busca acha o aluno e a missão; os filtros são a situação (sem nenhuma marcada, todas menos as canceladas), o curso do aluno (com as marcas dele, não as de Alunos) e a missão; a contagem do alto diz quantos estão na escala, fora e aguardando aprovação.</p>
-      <p><i>Atualizar a escala</i>, no aviso do alto (ele diz quantos aprovados estão fora da escala, quantos cancelados ou sem aprovação ainda estão nela e quantas missões do curso trocam), põe os aprovados na escala, tira os cancelados e os sem aprovação (a vaga vai ao 1º da lista de espera do horário) e troca a missão do curso que o programa passou (a do voo foi aprovada em outro voo depois de o pedido entrar: o voo passa à que o programa dá agora, no mesmo tipo e recurso).
+      Os grupos: <i>Para atualizar a escala</i> (o pedido que ainda não entrou, o editado, o cancelado que ainda voa, o voo para conferir), <i>Fora da escala</i>, <i>Na escala</i> e <i>Cancelados</i>.
+      A situação diz onde ele está: <i>Na escala 08:20–09:20 · PP-LJV · Instrutor 01</i>; <i>Em espera às 08:20 · 1º</i>, o pedido que espera o horário cheio (os 6 voos locais, os aviões ou os instrutores do horário), que entra quando um lugar dele abrir (só o aluno que as limitações prendem ao horário, ou com o dia cheio: o outro vai para outro horário); <i>Não coube na escala</i>, com o motivo; <i>Tirado da escala nesta data</i>; <i>Tirado desta data antes</i>; e o que entra, muda ou sai com <i>Atualizar a escala</i>.
+      O detalhe é só de leitura: a situação, o voo, a lista de espera do horário (<i>1º Aluno 1003; 2º Aluno 1004</i>), o motivo de não caber e onde se resolve, e o pedido (a missão, a missão do curso no voo, as preferências, a duração, quem registrou e quem editou), com <i>Abrir em Pedidos</i> e <i>Abrir na Escala</i>.
+      A busca acha o aluno e a missão; os filtros são a situação (sem nenhuma marcada, todas menos as canceladas), o curso do aluno (com as marcas dele, não as de Alunos) e a missão; a contagem do alto diz quantos estão na escala e fora dela.</p>
+      <p><i>Atualizar a escala</i>, no aviso do alto (ele diz quantos pedidos estão fora da escala, quantos foram editados, quantos cancelados ainda estão nela e quantas missões do curso trocam), põe os pedidos na escala, leva aos voos os pedidos editados, tira os cancelados (a vaga vai ao 1º da lista de espera do horário) e troca a missão do curso que o programa passou (a do voo foi aprovada em outro voo depois de o pedido entrar: o voo passa à que o programa dá agora, no mesmo tipo e recurso).
       Antes, ele confere se a escala mudou em outro computador: mudou, ela é lida de novo, e nada é gravado dessa vez. O voo que já começou, que tem resultado ou que está agendado fica com a missão dele.
-      Nas outras ações, cada uma no detalhe ou na linha: <i>Trazer de volta</i> (o pedido aprovado tirado desta data antes entra de novo), <i>Pôr de volta na escala</i> (o voo tirado da escala volta; na escala aprovada, para o lugar fixo dele, sem refazer a escala; o pedido cancelado ou sem aprovação, não), <i>Tirar da escala</i> (o voo que voa sem aprovação) e, no <i>Mais</i>, <i>Recomeçar pelos pedidos</i>: dois cliques, com a frase do que vai acontecer; cada pedido aprovado volta ao que ele pede, no mesmo voo, sem as restrições nem o lugar fixo; os voos sem pedido e os dos pedidos que aguardam ou foram cancelados saem; o voo em andamento ou com resultado fica; o tirado da escala continua fora; e a escala aprovada é reaberta.
-      Cada ação responde na linha embaixo do aviso e num aviso que some, com o aluno e a data (e onde o voo ficou, quando ele espera na lista de espera ou não coube), e o foco vai para a linha do pedido, marcada pela barra à esquerda e por “agora”; em outra data, a linha e a marca saem. <i>Aprovar pedido</i> é o de Pedidos, que no detalhe responde do mesmo jeito. Quem só consulta lê tudo, sem as ações; a secretaria não vê o Processamento.</p>
+      Nas outras ações, cada uma no detalhe ou na linha: <i>Trazer de volta</i> (o pedido tirado desta data antes entra de novo), <i>Pôr de volta na escala</i> (o voo tirado da escala volta; na escala aprovada, para o lugar fixo dele, sem refazer a escala; o do pedido cancelado, não) e, no <i>Mais</i>, <i>Recomeçar pelos pedidos</i>: dois cliques, com a frase do que vai acontecer; cada pedido volta ao que ele pede, no mesmo voo, sem as restrições nem o lugar fixo; os voos sem pedido e os dos pedidos cancelados saem; o voo em andamento ou com resultado fica; o tirado da escala continua fora; e a escala aprovada é reaberta.
+      Cada ação responde na linha embaixo do aviso e num aviso que some, com o aluno e a data (e onde o voo ficou, quando ele espera na lista de espera ou não coube), e o foco vai para a linha do pedido, marcada pela barra à esquerda e por “agora”; em outra data, a linha e a marca saem. Quem só consulta lê tudo, sem as ações; a secretaria não vê o Processamento.</p>
       <p id="manual-restricoes"><b>Restrições</b> é o painel com o que o app lê para encaixar o pedido na escala. Pelo <i>Restrições</i> do detalhe do pedido no Processamento, ele abre na própria tela, embaixo do pedido escolhido (escolher outro pedido o fecha); pelo do editor do voo (na Escala; na turma de Ground, um por aluno) e do aviso da missão que não entrou (no trilho), numa gaveta ao lado.
       Em cima, ela diz onde o pedido está: <i>Na escala</i>, com o horário, o recurso e o instrutor (o lugar, o recurso e o instrutor do voo mudam no editor do voo: <i>Editar o voo</i>), ou <i>Fora da escala</i>, com o motivo.
       Cada mudança é gravada com uma entrada no Histórico, e a escala é refeita em volta dos voos fixos: na escala aprovada, os voos aprovados não mudam, e o pedido que não entrou pode entrar no lugar que couber.
@@ -861,7 +859,7 @@
       Um clique escolhe o aluno, e as setas ↑ ↓ andam pela lista escolhendo; Enter vai ao detalhe, e o Esc volta à linha.
       O aluno escolhido fica no endereço da página (por exemplo, <i>#/alu/1000</i>): recarregar, trocar de data ou de tela e voltar mantém ele aberto.
       No celular, a lista e o aluno aparecem um de cada vez: <i>‹ Alunos</i> (ou o Voltar do aparelho) volta à lista.</p>
-      <p>O detalhe tem, de cima para baixo: <b>Nesta data</b> (os voos do aluno na escala da data aberta, com o horário, a missão, o recurso, o instrutor e o status<span data-funcionalidade="progresso">, e o resultado da missão do curso, como na Escala</span>; sem voo, <i>Sem voo nesta data.</i>), <b>Curso e missões</b>, <b>Cadastro</b> e <b>Dados pessoais</b>.
+      <p>O detalhe tem, de cima para baixo: <b>Nesta data</b> (os voos do aluno na escala da data aberta, com o horário, a missão, o recurso, o instrutor e o status<span data-funcionalidade="progresso">, e o resultado da missão do curso, como na Escala</span>; sem voo, <i>Sem voo nesta data.</i>), <b>Curso e missões</b>, <b>ANAC e CIV</b> (no app publicado, para quem vê os dados pessoais), <b>Cadastro</b> e <b>Dados pessoais</b>.
       Em <b>Curso e missões</b> fica o <i>Curso matriculado</i><span data-funcionalidade="progresso">, o progresso, a <i>Missão anterior</i> (o último resultado do aluno no curso, aprovado ou reprovado, com a data, quem registrou e <i>sem voo</i> quando não veio de um voo) e a <i>Missão atual</i> (a primeira liberada pelas regras do programa; as outras liberadas ao mesmo tempo vêm em <i>Também liberadas</i>)</span>.</p>
       <p data-funcionalidade="progresso"><b>Registrar resultado sem voo</b> (Operador e Administrador): escolha a missão (as liberadas, as fora da ordem, que pedem o segundo clique, e as já aprovadas), o resultado (<i>Pendente (desfaz)</i> desfaz um engano) e a data, que começa na data aberta, ou em hoje quando ela é depois de hoje, e vai até hoje.
       A missão que tem voo nesta data é registrada no voo, em <i>Nesta data</i>: o app diz o horário e o avião.
@@ -913,6 +911,11 @@
       Eles ficam fora da escala e não vão para o CSV, o PDF, o Excel, a Análise nem o Gestor, e o Histórico registra só quais campos mudaram, nunca os valores.
       Excluir um aluno ou instrutor apaga os dados pessoais dele; do aluno inativo, <i>Apagar os dados pessoais</i>, no rodapé (dois cliques), apaga só os dados pessoais e deixa o aluno no cadastro.
       Se outra pessoa alterou os dados enquanto você editava, o app avisa em vez de gravar por cima e mostra a versão atual: refaça a alteração.</p>
+      <p><b>ANAC e CIV</b> (no app publicado; operadores, administradores e a secretaria): arraste para a seção a CIV do aluno exportada do SACI (o arquivo <i>LANCAMENTO_CIV_ANAC…</i>, em Excel, até 5 MB), ou use <i>Escolher arquivo</i>, e clique em <i>Analisar</i>.
+      O servidor consulta a ANAC com o CPF, o CANAC e o nascimento dos <b>Dados pessoais</b> do aluno (o CMA, as licenças, as habilitações e os exames teóricos) e confere a experiência da CIV pelo RBAC 61; a resposta vem em até meio minuto.
+      Ela mostra quem a ANAC achou (o nome e a idade), os avisos (o nascimento que não confere, o CANAC não encontrado), um cartão por licença (PPA, PCA, PLA, IFRA, MLTE) com o que já está cumprido e o que falta, o do curso do aluno primeiro, e o CMA, as licenças e habilitações, os exames teóricos e os voos de cheque.
+      <i>Curso homologado</i> começa no curso do aluno (PP ou PC): com ele, as horas exigidas são as do curso do CIAC; escolha <i>Nenhum</i> para as horas feitas fora de curso.
+      Sem a CIV, só a situação na ANAC. A CIV e a resposta não são gravadas: ficam nesta página até ela ser fechada.</p>
 
       <h4>INVAs</h4>
       <p>A lista dos instrutores fica à esquerda e o instrutor escolhido à direita, como em Alunos (as setas, Enter, o Esc, <i>Anterior</i> e <i>Próximo</i>, o endereço da página, como <i>#/ins/7</i>, e, no celular, a lista e o instrutor um de cada vez, com <i>‹ INVAs</i>); sem nenhum escolhido, o detalhe diz <i>Escolha um instrutor na lista.</i> (e, para quem cadastra, <i>ou use + Novo instrutor</i>).
@@ -1051,7 +1054,7 @@
         <li>Para cada pedido, tenta a 1ª preferência, depois a 2ª e depois o horário livre mais perto da 1ª, entre os horários de decolagem da categoria, sempre no horário do pedido (quando o pedido tem um), nos horários do aluno (as <i>Limitações</i>, em Alunos: a missão começa dentro de um deles) e fora dos horários fechados nesta data.
         O pedido num tipo em que o aluno não voa (as <i>Limitações</i>) é recusado, com o motivo; a escala nunca muda o tipo do pedido.
         No máximo 6 voos locais (Voo Local, Voo Solo e TGL) saem no mesmo horário, e o Voo Solo sai sempre às 06:30; o 7º confirmado em Pedidos voa no horário dele, a mais, com o aviso.
-        O pedido com um horário exato que não coube nele só por falta de lugar (os 6 voos locais, sem a confirmação; os aviões; os instrutores) fica na <b>lista de espera</b> desse horário, na ordem da fila: a recusa diz o lugar (<i>1º na lista de espera das 08:20</i>). Depois da compactação, cada um tenta de novo o horário dele, e o lugar que ela liberou vai para o primeiro que cabe; na escala aprovada, as Sugestões do voo cancelado nesse horário oferecem <i>Dar a vaga</i> ao primeiro da lista que cabe nele, só com o seu clique (o motivo do cancelamento pode valer para o horário inteiro).</li>
+        O horário exato do pedido é a 1ª preferência: primeiro, cada pedido tenta só o horário dele, na ordem da fila (quem pediu primeiro fica com ele); depois, o que não coube vai para outro horário que as limitações do aluno deixam, com o aviso <i>Pedido às 08:20, escalado às 09:10</i>. Só o que não coube em nenhum, e que no horário pedido ficou de fora por falta de lugar (os 6 voos locais, sem a confirmação; os aviões; os instrutores), fica na <b>lista de espera</b> desse horário, na ordem da fila: a recusa diz o lugar (<i>1º na lista de espera das 08:20</i>). Depois da compactação, cada um tenta de novo o horário dele, e o lugar que ela liberou vai para o primeiro que cabe; na escala aprovada, as Sugestões do voo cancelado nesse horário oferecem <i>Dar a vaga</i> ao primeiro da lista que cabe nele, só com o seu clique (o motivo do cancelamento pode valer para o horário inteiro).</li>
         <li>O <b>avião</b>: o instrutor fica no mesmo avião durante o dia; fora isso, o voo vai para um avião que já saiu (o de menor folga até o voo, para não deixar buraco no meio do dia) e, quando precisa de outro, <span data-funcionalidade="hangar">sai o da frente do <i>hangar</i> (a ordem em Recursos)</span><span data-sem-funcionalidade="hangar">sai o primeiro livre na ordem da frota</span>.</li>
       </ol>
       <p>Um voo só entra na escala quando tudo isto vale ao mesmo tempo:</p>
@@ -1201,8 +1204,8 @@
         Na escala, essa aba fica só para consulta: recarregue a página para ver a versão atual e continuar, e edite numa aba só.
         No cadastro, ela lê a data de novo e diz o que não foi gravado, como no aviso de outra pessoa acima.</dd>
         <dt>Onde foram a Demanda, o botão de importar os pedidos e as Janelas de operação?</dt>
-        <dd>A Demanda saiu: os pedidos ficam em Pedidos, onde são aprovados, e o que vai para a escala fica no Processamento.
-        O botão que importava os pedidos da agenda virou <i>Atualizar a escala</i>, no aviso do alto do Processamento: ele põe na escala os pedidos aprovados.
+        <dd>A Demanda saiu: os pedidos ficam em Pedidos, onde são registrados e editados, e o que vai para a escala fica no Processamento.
+        O botão que importava os pedidos da agenda virou <i>Atualizar a escala</i>, no aviso do alto do Processamento: ele põe na escala os pedidos.
         As janelas de operação viraram os <i>Horários fechados nesta data</i>, em <i>Restrições do operador</i>, na Escala, que valem só para a data deles; a disponibilidade dos aviões, dos simuladores e da Sala Ground fica em Recursos (<i>Disponível</i>, na linha de cada um).</dd>
         <dt>Onde ficam Minha conta e Sair?</dt>
         <dd>No menu da conta: clique no seu nome (no celular, nas suas iniciais), no canto direito do topo.</dd>
@@ -1361,6 +1364,8 @@
 
 <div id="toast-box" aria-live="polite"></div>
 <div id="anuncio" class="sr" role="status"></div>
+<!-- O campo do arquivo da CIV de "ANAC e CIV" (js/eventos/analise-anac.js): fora do detalhe, que se redesenha, para a escolha feita com a janela do sistema aberta não se perder; "Escolher arquivo" o abre -->
+<input type="file" id="anac-arquivo" class="sr" accept=".xls,.xlt,.htm,.html" tabindex="-1" aria-hidden="true">
 
 <script type="module" src="js/main.js"></script>
 </body>
