@@ -98,7 +98,7 @@ describe('Os endereços do Auth (supabase/config.toml)', () => {
   it('nenhum endereço de retorno é de um subdomínio que a conta não tem mais', async () => {
     const { readFileSync } = await import('node:fs');
     const config = readFileSync(new URL('../../supabase/config.toml', import.meta.url), 'utf8');
-    const enderecos = [...config.matchAll(/^(?:site_url|additional_redirect_urls)s*=s*(.+)$/gm)].flatMap(([, v]) => [...v.matchAll(/"([^"]+)"/g)].map(m => m[1]));
+    const enderecos = [...config.matchAll(/^(?:site_url|additional_redirect_urls)\s*=\s*(.+)$/gm)].flatMap(([, v]) => [...v.matchAll(/"([^"]+)"/g)].map(m => m[1]));
     assert.ok(enderecos.includes('https://autoescala.altiv.workers.dev/'), 'o controle: a lista foi lida');
     for (const host of ["autoescala.autoescala-acpm.workers.dev","autoescala-previa.autoescala-acpm.workers.dev","autoescala.autoescala.workers.dev","autoescala-previa.autoescala.workers.dev"]) assert.deepEqual(enderecos.filter(e => new URL(e).hostname === host), [], host);
   });
