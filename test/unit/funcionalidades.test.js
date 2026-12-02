@@ -26,7 +26,7 @@ const janela = (endereco, lista) => {
 };
 
 describe('Funcionalidades: o padrão e a escolha do localhost', () => {
-  const SITES = ['https://autoescala.autoescala-acpm.workers.dev/', 'https://autoescala-previa.autoescala-acpm.workers.dev/', 'https://gdruumond.github.io/ACPM/',
+  const SITES = ['https://autoescala.altiv.workers.dev/', 'https://autoescala-previa.altiv.workers.dev/', 'https://gdruumond.github.io/ACPM/',
     'https://thephfernandes.github.io/ACPM/', 'https://localhost.example.com/', 'https://outro.example.com/'];
 
   it('o hangar, o progresso e a prioridade ficam desligados', () => {
@@ -36,12 +36,12 @@ describe('Funcionalidades: o padrão e a escolha do localhost', () => {
   // Os valores (o dinheiro da Análise, #116): desligados na produção, ligados na prévia, pelo projeto do endereço
   // (js/config-supabase.js); no localhost, a escolha dele vale; sem ela, o projeto de ?supabase= (o dos testes, desligado)
   it('os valores: desligados nos endereços da produção, ligados nos da prévia', () => {
-    for (const site of ['https://autoescala.autoescala-acpm.workers.dev/', 'https://gdruumond.github.io/ACPM/']) {
+    for (const site of ['https://autoescala.altiv.workers.dev/', 'https://gdruumond.github.io/ACPM/']) {
       assert.equal(ligada('valores', janela(site)), false, site);
       assert.equal(ligada('valores', janela(`${site}?funcionalidades=valores&supabase=previa`)), false, `${site}: nem o endereço liga`);
       assert.equal(ligada('valores', janela(site, 'valores')), false, `${site}: nem a janela liga`);
     }
-    for (const site of ['https://autoescala-previa.autoescala-acpm.workers.dev/', 'https://thephfernandes.github.io/ACPM/']) {
+    for (const site of ['https://autoescala-previa.altiv.workers.dev/', 'https://thephfernandes.github.io/ACPM/']) {
       assert.equal(ligada('valores', janela(site)), true, site);
       assert.equal(ligada('valores', janela(`${site}?funcionalidades=`)), true, `${site}: nem o endereço desliga`);
     }
@@ -50,7 +50,7 @@ describe('Funcionalidades: o padrão e a escolha do localhost', () => {
     assert.equal(ligada('valores', {}), false);
     assert.equal(ligada('valores'), false);
     // As outras continuam desligadas na prévia
-    assert.deepEqual(['hangar', 'progresso', 'prioridade'].map(f => ligada(f, janela('https://autoescala-previa.autoescala-acpm.workers.dev/'))), [false, false, false]);
+    assert.deepEqual(['hangar', 'progresso', 'prioridade'].map(f => ligada(f, janela('https://autoescala-previa.altiv.workers.dev/'))), [false, false, false]);
   });
 
   it('os valores no localhost: a escolha dele vale; sem ela, o projeto de ?supabase= (o dos testes e o modo local, desligados)', () => {

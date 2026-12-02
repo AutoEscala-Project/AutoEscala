@@ -25,13 +25,16 @@ describe('Projeto Supabase por endereço', () => {
     assert.equal(projetoSupabase(endereco('https://autoescala.altiv.workers.dev/')).nome, 'producao');
     assert.equal(projetoSupabase(endereco('https://autoescala-previa.altiv.workers.dev/')).nome, 'previa');
     assert.equal(projetoSupabase(endereco('https://outro.altiv.workers.dev/')), null);
-    assert.equal(projetoSupabase(endereco('https://autoescala.autoescala-acpm.workers.dev/')).nome, 'producao');
-    assert.equal(projetoSupabase(endereco('https://autoescala.autoescala-acpm.workers.dev/painel')).nome, 'producao');
-    assert.equal(projetoSupabase(endereco('https://autoescala-previa.autoescala-acpm.workers.dev/')).nome, 'previa');
-    // O subdomínio novo (autoescala) vale junto com o antigo durante a troca
-    assert.equal(projetoSupabase(endereco('https://autoescala.autoescala.workers.dev/')).nome, 'producao');
-    assert.equal(projetoSupabase(endereco('https://autoescala-previa.autoescala.workers.dev/painel')).nome, 'previa');
-    assert.equal(projetoSupabase(endereco('https://outro.autoescala.workers.dev/')), null);
+    assert.equal(projetoSupabase(endereco('https://autoescala.altiv.workers.dev/painel')).nome, 'producao');
+  });
+
+  // Os subdomínios do Cloudflare que a conta deixou (autoescala-acpm, e autoescala, que nunca foi dela): qualquer um pode
+  // registrá-los, e um Worker de outra pessoa ali não é o app. Nenhum deles escolhe um banco
+  it('os subdomínios que a conta não tem mais não escolhem banco nenhum', () => {
+    for (const host of ["autoescala.autoescala-acpm.workers.dev","autoescala-previa.autoescala-acpm.workers.dev","autoescala.autoescala.workers.dev","autoescala-previa.autoescala.workers.dev"]) {
+      assert.equal(projetoSupabase(endereco(`https://${host}/`)), null, host);
+      assert.equal(enderecoSemBanco(endereco(`https://${host}/`)), true, host);
+    }
   });
 
   it('um endereço que não é o do app nunca abre a produção', () => {
@@ -76,7 +79,7 @@ describe('Endereço sem banco', () => {
   });
 
   it('os endereços do app (produção e prévia, no Cloudflare e no GitHub Pages) têm o banco', () => {
-    for (const href of ['https://autoescala.autoescala-acpm.workers.dev/', 'https://autoescala-previa.autoescala-acpm.workers.dev/painel',
+    for (const href of ['https://autoescala.altiv.workers.dev/', 'https://autoescala-previa.altiv.workers.dev/painel',
       'https://gdruumond.github.io/ACPM/', 'https://thephfernandes.github.io/ACPM/']) {
       assert.equal(enderecoSemBanco(endereco(href)), false, href);
     }
@@ -86,5 +89,17 @@ describe('Endereço sem banco', () => {
     for (const href of ['http://localhost:4173/', 'http://127.0.0.1:4173/', 'http://[::1]:4173/', 'http://localhost:4173/?supabase=teste']) {
       assert.equal(enderecoSemBanco(endereco(href)), false, href);
     }
+  });
+});
+
+// O Auth manda o link de entrar e o de trocar a senha (com a sessão no endereço) só para os endereços da lista: um
+// subdomínio que a conta deixou ali entregaria a sessão a quem o registrar
+describe('Os endereços do Auth (supabase/config.toml)', () => {
+  it('nenhum endereço de retorno é de um subdomínio que a conta não tem mais', async () => {
+    const { readFileSync } = await import('node:fs');
+    const config = readFileSync(new URL('../../supabase/config.toml', import.meta.url), 'utf8');
+    const enderecos = [...config.matchAll(/^(?:site_url|additional_redirect_urls)s*=s*(.+)$/gm)].flatMap(([, v]) => [...v.matchAll(/"([^"]+)"/g)].map(m => m[1]));
+    assert.ok(enderecos.includes('https://autoescala.altiv.workers.dev/'), 'o controle: a lista foi lida');
+    for (const host of ["autoescala.autoescala-acpm.workers.dev","autoescala-previa.autoescala-acpm.workers.dev","autoescala.autoescala.workers.dev","autoescala-previa.autoescala.workers.dev"]) assert.deepEqual(enderecos.filter(e => new URL(e).hostname === host), [], host);
   });
 });
