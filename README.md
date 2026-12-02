@@ -30,12 +30,11 @@ a escala juntos. O manual de uso está no botão "Manual", no topo do app.
 O `gdruumond.github.io`, ainda ligado à produção em `js/config-supabase.js`, não existe mais (responde 404): o
 mapeamento fica sem efeito enquanto aquele endereço não voltar.
 
-**Troca do subdomínio (autoescala-acpm → autoescala).** O app já aceita os dois: `autoescala.autoescala.workers.dev`
-(produção) e `autoescala-previa.autoescala.workers.dev` (prévia) escolhem os mesmos bancos, as funções do Supabase
-respondem às duas origens e o Auth aceita os dois endereços. A ordem: (1) este código no ar (prévia, depois produção);
-(2) `supabase config push` (prévia e produção) com os redirects novos; (3) trocar o subdomínio no Cloudflare (Workers &
-Pages › Account details › Subdomain); (4) `site_url` do Auth para o endereço novo; (5) tirar os endereços antigos. O
-Cloudflare não redireciona o subdomínio antigo: favoritos e links da TV precisam do endereço novo.
+**Os subdomínios antigos não valem mais.** O subdomínio da conta no Cloudflare passou a ser `altiv` em 01/12. O
+`autoescala-acpm` de antes (e o `autoescala`, que chegou a ser planejado) ficou livre: qualquer um pode registrá-lo. Por
+isso nenhum deles escolhe um banco (`js/config-supabase.js`), é origem das funções (`supabase/functions/_shared/origens.js`)
+ou endereço de retorno do Auth (`supabase/config.toml` e, na produção e na prévia, o painel do Supabase: Authentication ›
+URL Configuration). Um endereço de retorno de outra pessoa receberia a sessão de quem clicasse no link do e-mail.
 
 Um endereço fora desta tabela (e fora do localhost) abre o app no modo local, sem banco: `js/config-supabase.js` só
 liga a produção ou a prévia pelo nome exato do site. Ali o app mostra no alto um aviso que não se fecha (`#aviso-endereco`): o que se
