@@ -14,6 +14,8 @@ export function criarDados(backend, organizacao) {
       return dados;
     },
     tabela: nome => atual.tabelas[nome],
+    // As tabelas e as referências inteiras, para as regras (js/gestao/regras/)
+    todas: () => atual,
     referencia: nome => atual.referencias[nome],
     porId(nome, id) {
       if (!indices.has(nome)) indices.set(nome, new Map(atual.tabelas[nome].map(linha => [linha.id, linha])));
@@ -22,6 +24,16 @@ export function criarDados(backend, organizacao) {
     async escalarTripulante(escala) {
       await backend.escalarTripulante(escala);
       return dados.carregar();
+    },
+    // As escalas de "Escalar tripulação", uma depois da outra, e uma leitura no fim. Se uma falha, as anteriores ficam
+    // gravadas (cada uma é válida sozinha) e a leitura mostra o que entrou
+    async escalarVarios(escalas) {
+      try {
+        for (const escala of escalas) await backend.escalarTripulante(escala);
+      } finally {
+        await dados.carregar();
+      }
+      return dados;
     },
     async removerTripulante(escala) {
       await backend.removerTripulante(escala);

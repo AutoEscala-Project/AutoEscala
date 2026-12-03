@@ -10,6 +10,8 @@ import { FORNECEDORES, FROTA, PILOTOS, PROPRIETARIOS } from '../../../js/gestao/
 import { REFERENCIAS } from '../../../js/gestao/referencias.js';
 import { diaDaSemana, minutosEntre, somarDias } from '../../../js/gestao/datas.js';
 import { colunasDasTabelas } from './esquema.js';
+import { cenariosDaDemonstracao } from '../../../js/gestao/gerador/cenarios.js';
+import { primeiroDoMes } from '../../../js/gestao/datas.js';
 
 const DATAS = ['2026-11-10', '2026-12-16', '2027-02-28', '2027-03-01'];
 const geradas = new Map(DATAS.map(d => [d, gerarDemonstracao(d)]));
@@ -109,7 +111,8 @@ for (const [hoje, tabelas] of geradas) {
       }
     });
 
-    test('a tripulação: a mínima de cada aeronave, um comandante, habilitada, com o CMA em dia e fora das folgas', () => {
+    test('a tripulação: a mínima de cada aeronave (as viagens abertas são só as dos cenários), um comandante, habilitada, com o CMA em dia e fora das folgas', () => {
+      const abertas = new Set(cenariosDaDemonstracao(hoje).viagens.filter(v => v.aberta).map(v => `${v.matricula}:${v.data}`));
       const aeronaves = porId('aeronaves');
       const exigidas = REFERENCIAS.habilitacoes_exigidas_por_modelo;
       const habilitado = new Set(tabelas.habilitacoes_do_piloto.map(h => `${h.piloto_id}:${h.habilitacao}`));
@@ -119,6 +122,7 @@ for (const [hoje, tabelas] of geradas) {
         const crew = tabelas.tripulantes.filter(t => t.viagem_id === v.id);
         if (v.situacao === 'cancelado') { assert.equal(crew.length, 0); continue; }
         const aeronave = aeronaves.get(v.aeronave_id);
+        if (abertas.has(`${aeronave.matricula}:${pernasDa.get(v.id)[0].partida_prevista.slice(0, 10)}`)) { assert.equal(crew.length, 0); continue; }
         assert.equal(crew.length, aeronave.tripulacao_minima, v.id);
         assert.equal(crew.filter(t => t.funcao === 'comandante').length, 1);
         const dia = pernasDa.get(v.id)[0].partida_prevista.slice(0, 10);
@@ -160,9 +164,10 @@ for (const [hoje, tabelas] of geradas) {
         for (const a of tabelas.ausencias_do_piloto.filter(x => x.piloto_id === piloto.id)) {
           for (let d = a.de; d <= a.ate; d = somarDias(d, 1)) livres.add(d);
         }
+        // Os meses antes do de hoje: os cenários tiram folgas do mês de hoje em diante (o que a escala confere lá é a regra)
         let seguidos = 0;
         const porMes = {};
-        for (let d = inicio; d <= fim; d = somarDias(d, 1)) {
+        for (let d = inicio; d < primeiroDoMes(hoje) && d <= fim; d = somarDias(d, 1)) {
           seguidos = livres.has(d) ? 0 : seguidos + 1;
           assert.ok(seguidos <= 6, `${piloto.nome}: 7 dias sem folga até ${d}`);
           if (livres.has(d)) {
@@ -171,8 +176,8 @@ for (const [hoje, tabelas] of geradas) {
             if (diaDaSemana(d) === 6 && livres.has(somarDias(d, 1))) m.fimDeSemana++;
           }
         }
-        // Os meses inteiros do período (o primeiro e o último podem estar cortados)
-        const meses = Object.keys(porMes).sort().slice(1, -1);
+        // Os meses inteiros (o primeiro do período pode estar cortado)
+        const meses = Object.keys(porMes).sort().slice(1);
         for (const mes of meses) {
           assert.ok(porMes[mes].folgas >= 8, `${piloto.nome} em ${mes}: ${porMes[mes].folgas} folgas`);
           assert.ok(porMes[mes].fimDeSemana >= 1, `${piloto.nome} em ${mes}: sem sábado e domingo seguidos`);

@@ -44,12 +44,12 @@ test.describe('A gestão de aeronaves', () => {
     await expect(page.locator('#gestao-conta')).toHaveText('Demonstração — Gestão de Aeronaves · Administrador');
     const links = page.locator('#navegacao-lista a');
     await expect(links).toHaveText(['Voos', 'Pilotos', 'Aeronaves', 'Documentos', 'FinanceiroProtótipo', 'FornecedoresProtótipo', 'Análise']);
-    await expect(page.locator('#s-voo .gestao-resumo')).toHaveText(/^\d+ viagens, \d+ pernas\.$/);
+    await expect(page.locator('#voos-semana .voos-grade tbody tr')).toHaveCount(10);
 
     await links.filter({ hasText: 'Pilotos' }).click();
     await expect(page).toHaveURL(/#\/pil$/);
     await expect(page.locator('#s-pil')).toBeVisible();
-    await expect(page.locator('#s-pil .gestao-resumo')).toHaveText('14 pilotos.');
+    await expect(page.locator('#pil .lista-linha')).toHaveCount(14);
     await expect(links.filter({ hasText: 'Pilotos' })).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('#s-voo')).toBeHidden();
 

@@ -11,15 +11,15 @@ import { criarDados } from './dados.js';
 import { hojeEmSaoPaulo } from './datas.js';
 import { modoDaGestao } from './modo.js';
 import { entrarNoBanco, sair } from './sessao.js';
+import { criarTelaDePilotos } from './views/pilotos.js';
+import { criarTelaDeVoos } from './views/voos.js';
 
 const plural = (n, um, varios) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
 
-// O resumo de cada tela, enquanto as telas não chegam: o que a organização tem
+// O resumo das telas que ainda não chegaram: o que a organização tem
 function resumir(dados) {
   const t = nome => dados.tabela(nome).length;
   return {
-    voo: `${plural(t('viagens'), 'viagem', 'viagens')}, ${plural(t('pernas'), 'perna', 'pernas')}.`,
-    pil: `${plural(t('pilotos'), 'piloto', 'pilotos')}.`,
     aer: `${plural(t('aeronaves'), 'aeronave', 'aeronaves')}.`,
     doc: `${plural(t('documentos_da_aeronave') + t('documentos_do_piloto'), 'documento', 'documentos')}.`,
     fin: `${plural(t('lancamentos'), 'lançamento', 'lançamentos')}.`,
@@ -33,11 +33,15 @@ function recusar(texto) {
   mostrarSecao('s-recusado');
 }
 
-async function abrir(backend, organizacao, { faixa, reiniciar = null, aoSair = null }) {
+async function abrir(backend, organizacao, { hoje, faixa, reiniciar = null, aoSair = null }) {
   const dados = await criarDados(backend, organizacao).carregar();
   if (faixa) mostrarFaixa({ texto: faixa, reiniciar });
   const resumos = resumir(dados);
-  quandoAbrir(({ tela }) => { $(`[data-resumo="${tela}"]`).textContent = resumos[tela]; });
+  const telas = { voo: criarTelaDeVoos({ dados, hoje }), pil: criarTelaDePilotos({ dados, hoje }) };
+  quandoAbrir(({ tela, item }) => {
+    if (telas[tela]) telas[tela].mostrar({ item });
+    else $(`[data-resumo="${tela}"]`).textContent = resumos[tela];
+  });
   montarCasca({ organizacao, papel: organizacao.papel, sair: aoSair });
 }
 
@@ -45,9 +49,11 @@ async function iniciar() {
   const modo = modoDaGestao(location);
   if (modo.modo === 'recusado') return recusar(modo.motivo);
   if (modo.modo === 'local') {
-    const backend = criarBackendLocal({ hoje: modo.hoje || hojeEmSaoPaulo() });
+    const hoje = modo.hoje || hojeEmSaoPaulo();
+    const backend = criarBackendLocal({ hoje });
     const [organizacao] = await backend.organizacoes();
     return abrir(backend, organizacao, {
+      hoje,
       faixa: 'As mudanças ficam só neste navegador.',
       async reiniciar() {
         await backend.reiniciar();
@@ -60,6 +66,7 @@ async function iniciar() {
   const organizacao = await entrarNoBanco(cliente, backend);
   if (!organizacao) return undefined;
   return abrir(backend, organizacao, {
+    hoje: hojeEmSaoPaulo(),
     faixa: organizacao.demonstracao ? 'Organização de demonstração no banco da prévia.' : null,
     aoSair: () => sair(cliente)
   });

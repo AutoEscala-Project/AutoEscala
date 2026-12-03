@@ -87,5 +87,7 @@ test('o JavaScript da gestão não carrega o app da escola: só os módulos comu
     }
   }
   const daEscola = [...visitados].filter(m => !m.startsWith('js/gestao/'));
-  assert.deepEqual(daEscola.sort(), ['js/config-supabase.js', 'js/config.js', 'js/dom.js', 'js/format.js', 'js/funcionalidades.js', 'js/sem-falhar.js', 'js/tempos.js', 'js/views/navegacao.js'].sort());
+  // Os comuns: a configuração, o DOM, o formato e o componente de lista e detalhe (Pilotos)
+  assert.deepEqual(daEscola.sort(), ['js/config-supabase.js', 'js/config.js', 'js/detalhe.js', 'js/dom.js', 'js/format.js', 'js/funcionalidades.js',
+    'js/lista.js', 'js/sem-falhar.js', 'js/tempos.js', 'js/views/detalhe.js', 'js/views/lista.js', 'js/views/mestre-detalhe.js', 'js/views/navegacao.js'].sort());
 });
