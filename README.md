@@ -631,13 +631,24 @@ versão vai para o ar (veja "Publicação"; no fork, o `main` é servido pelo Gi
 
 O site é estático e vai para o Cloudflare (Workers com arquivos estáticos, a versão atual do Cloudflare Pages), pela
 configuração `wrangler.jsonc`. Depois de um push em `main` ou `previa` com os testes verdes, o workflow
-`.github/workflows/publicar.yml` monta a pasta `publicar/` (`scripts/pasta-publicada.mjs`: só `index.html`,
-`painel.html`, `planilha.html`, `css/`, `js/`, `img/` e `modelos/`) e a publica: `main` na produção, `previa` na prévia. Ele usa os
+`.github/workflows/publicar.yml` monta as pastas (`scripts/pasta-publicada.mjs`: só `index.html`, `painel.html`,
+`planilha.html`, `css/`, `js/`, `img/` e `modelos/`) e publica a de cada ambiente: `main` na produção, `previa` na prévia.
+
+**Duas pastas, duas marcas.** O mesmo comando monta `publicar/` (a produção: a cópia dos arquivos do repositório, byte a
+byte, com a marca do ACPM) e `publicar-previa/` (a prévia: "AutoEscala", sem a águia, sem "ACPM" e sem "Pará de Minas"),
+e o `wrangler.jsonc` aponta cada ambiente para a sua (`deploy` publica `publicar/`; `deploy --env previa`,
+`publicar-previa/`). As trocas ficam numa tabela só, `scripts/marcas.mjs`: as páginas (título, descrição, ícones e o
+logo) e `js/marca.js` (o título da aba, o PDF da escala, a aba da planilha e o logo do painel), que no repositório é o do
+ACPM. O servidor local (`npm run serve`, também o dos testes E2E) serve a marca neutra, como a prévia; a da produção é
+conferida por `test/unit/pasta-publicada.test.js` (a cópia byte a byte) e `test/e2e/marca-da-producao.spec.js` (o
+endereço da produção com os arquivos do disco). Só as marcas mudam: o texto da escola fica como está. O ícone neutro sai
+de `scripts/icones-neutros.mjs` (o avião dos ícones do app, desenhado em SVG e passado a PNG). Ele usa os
 segredos `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID` do repositório e só roda em `AutoEscala-Project/AutoEscala` (o nome antigo, `AutoEscala-Project/ACPM`, deixava o job sempre de fora): no
 fork `thephfernandes/ACPM`, o `main` é a prévia do redesenho, servida pelo GitHub Pages (no banco da prévia).
 
 À mão (com `npx wrangler login` feito): `node scripts/pasta-publicada.mjs && npx --yes wrangler@4.165.0 deploy`
-(produção) ou `... deploy --env previa`. Nunca publique a raiz do repositório.
+(produção) ou `... deploy --env previa`. Nunca publique a raiz do repositório. Um arquivo da marca de um ambiente só
+(os ícones e a águia) entra em `SO_NA_PRODUCAO` ou `SO_NA_PREVIA`, em `scripts/marcas.mjs`.
 
 `test/unit/pasta-publicada.test.js` monta a pasta e confere que tudo o que as páginas carregam (as tags, os módulos, o
 CSS, os caminhos que o JS pede) está nela, e nada além do app: os testes E2E servem o repositório inteiro e não pegariam

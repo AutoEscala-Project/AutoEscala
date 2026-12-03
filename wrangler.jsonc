@@ -3,6 +3,8 @@
 // repositório: ela tem testes, migrações, documentos e arquivos fora do git, que iriam para o ar.
 //   produção: node scripts/pasta-publicada.mjs && npx --yes wrangler@4.165.0 deploy
 //   prévia:   node scripts/pasta-publicada.mjs && npx --yes wrangler@4.165.0 deploy --env previa
+// O script monta as duas pastas: publicar/ (a produção, com a marca do ACPM) e publicar-previa/ (a prévia, com a marca
+// neutra; scripts/marcas.mjs). Cada ambiente publica a sua, e o mesmo comando serve aos dois
 // O GitHub Actions faz isso sozinho (.github/workflows/publicar.yml). O endereço escolhe o banco (js/config-supabase.js).
 {
   "name": "autoescala",
@@ -15,7 +17,7 @@
       "name": "autoescala-previa",
       "workers_dev": true,
       "preview_urls": false,
-      "assets": { "directory": "./publicar", "html_handling": "auto-trailing-slash", "not_found_handling": "none" }
+      "assets": { "directory": "./publicar-previa", "html_handling": "auto-trailing-slash", "not_found_handling": "none" }
     }
   }
 }

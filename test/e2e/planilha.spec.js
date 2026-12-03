@@ -63,7 +63,7 @@ test.describe('Planilha no modelo do aeroclube (Excel), numa aba nova', () => {
     const aba = await abrirPlanilhaNaAba(page);
     expect(new URL(aba.url()).pathname).toMatch(/\/planilha\.html$/);
     const data = AMANHA.split('-').reverse().join('/');
-    await expect(aba).toHaveTitle(`Planilha da escala — ${data} - AutoEscala - ACPM`);
+    await expect(aba).toHaveTitle(`Planilha da escala — ${data} - AutoEscala`);
     await expect(aba.locator('h1')).toHaveText(`Planilha da escala — ${data}`);
     await expect(tabelaDaPlanilha(aba).locator('caption')).toHaveText(`Aba ${nomeDaAba(AMANHA)}`);
     await expect(aba.locator('#validade')).toHaveText('Sem link: esta planilha está só nesta aba (o arquivo não foi enviado ao servidor). Baixar funciona normalmente.');

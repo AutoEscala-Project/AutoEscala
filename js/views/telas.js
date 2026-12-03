@@ -5,9 +5,10 @@ import { focarNoTitulo } from '../dom.js';
 import { empilharTela, substituirTela, escreverDataNoEndereco } from '../endereco.js';
 import { ApiClient } from '../storage.js';
 import { TELAS, podeVer, telaDeAbertura, destinoDoEndereco, enderecoDoDestino, ehDaEscala } from '../telas.js';
+import { MARCA } from '../marca.js';
 
 const aoMostrarDe = new Map();
-const TITULO_DO_APP = 'AutoEscala - ACPM';
+const TITULO_DO_APP = MARCA.nome;
 let aberta = 'esc';
 let escolhida = false;
 let navegacao = 0;

@@ -7,8 +7,8 @@ test.describe('Aplicação', () => {
   // a linha das etapas embaixo dele, só na Escala; o título da página diz a tela
   test('abre na Escala, com a navegação do topo e a linha das etapas, na ordem de uso', async ({ page }) => {
     await abrir(page);
-    await expect(page).toHaveTitle('Escala · AutoEscala - ACPM');
-    await expect(page.locator('meta[name="application-name"]')).toHaveAttribute('content', 'AutoEscala - ACPM');
+    await expect(page).toHaveTitle('Escala · AutoEscala');
+    await expect(page.locator('meta[name="application-name"]')).toHaveAttribute('content', 'AutoEscala');
     await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute('content', 'AutoEscala');
     await expect(rotulosDasTelas(page)).toHaveText(['Escala', 'Alunos', 'INVAs', 'Recursos', 'Cursos', 'Rodízio', 'Análise', 'Pedidos', 'Processamento', 'Escala', 'Aprovar']);
     await expect(page.locator('#s-esc')).toBeVisible();
@@ -16,12 +16,14 @@ test.describe('Aplicação', () => {
     await expect(page.locator('#s-rec')).toBeHidden();
   });
 
-  test('o logo do ACPM no topo e como ícone da página; no topo, a águia e "AutoEscala", alinhados, sem a sigla', async ({ page }) => {
+  // O localhost mostra a marca neutra, como a prévia (scripts/marcas.mjs); a da produção, a do ACPM, é a dos arquivos do
+  // repositório (test/unit/marcas.test.js e test/unit/pasta-publicada.test.js)
+  test('a marca neutra no topo e como ícone da página; no topo, o avião e "AutoEscala", alinhados, sem a sigla', async ({ page }) => {
     await abrir(page);
     const icone = page.locator('link[rel="icon"]');
-    await expect(icone).toHaveAttribute('href', 'img/favicon-32.png');
+    await expect(icone).toHaveAttribute('href', 'img/autoescala-32.png');
     expect((await page.request.get(await icone.evaluate(l => l.href))).ok()).toBe(true);
-    await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', 'img/apple-touch-icon.png');
+    await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', 'img/autoescala-180.png');
     const logo = page.locator('.topo-marca img.topo-logo');
     await expect(logo).toBeVisible();
     await expect(logo).toHaveAttribute('alt', '');
@@ -82,7 +84,7 @@ test.describe('Aplicação', () => {
       await expect(page.locator('main#conteudo > section.on')).toHaveCount(1);
       await expect(page).toHaveURL(new RegExp(`#/${tela}$`));
     }
-    await expect(page).toHaveTitle('Recursos · AutoEscala - ACPM');
+    await expect(page).toHaveTitle('Recursos · AutoEscala');
     await expect(page.getByRole('button', { name: /^Próximo:/ })).toHaveCount(0);
     await expect(page.locator('main#conteudo a[href^="#/"]:not([href^="#/manual"]):not(#entrada-pedidos a)')).toHaveCount(0);
   });
