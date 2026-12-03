@@ -11,6 +11,7 @@ import { migrarCadastro, migrarDia } from '../../js/migracoes.js';
 import { criarAgenda, FUNCOES_DA_AGENDA } from './falso/agenda.js';
 import { criarDadosPessoais, veDadosPessoais, soAsColunas } from './falso/dados-pessoais.js';
 import { criarAnac } from './falso/anac.js';
+import { criarRab } from './falso/rab.js';
 import { criarArmazenamento } from './falso/armazenamento.js';
 import { criarValores } from './falso/valores.js';
 import { quadroDoDia } from '../../js/quadro.js';
@@ -160,6 +161,7 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
   const { dadosPessoais } = pessoais;
   // A função anac (a consulta à ANAC e a análise da CIV de um aluno): test/e2e/falso/anac.js
   const anac = criarAnac({ dadosPessoais });
+  const rab = criarRab();
   // Os valores por hora da Análise (valoresIniciais: as linhas já gravadas, inventadas)
   const valoresPorHora = criarValores({ agora, iniciais: valoresIniciais });
   // O Storage: o bucket das planilhas temporárias (o Excel aberto numa aba nova), no relógio do servidor
@@ -331,6 +333,8 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
     }
     // A função anac: só com a sessão de uma conta (o gateway confere o JWT); o resto, test/e2e/falso/anac.js
     if (url.pathname === '/functions/v1/anac') return responder(...await anac.atender(req, url, conta || null));
+    // A função rab: só com a sessão de uma conta; cada matrícula em dia no RAB (test/e2e/falso/rab.js)
+    if (url.pathname === '/functions/v1/rab') return responder(...await rab.atender(req, conta || null));
     if (url.pathname === '/auth/v1/logout') {
       saidas.push(url.searchParams.get('scope'));
       const saiu = (req.headers().authorization || '').replace(/^Bearer /, '');
