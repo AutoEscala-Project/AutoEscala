@@ -9,8 +9,9 @@
 //   7. uma aeronave com o CVA vencendo em 12 dias e uma viagem marcada depois disso (a viagem fica bloqueada)
 //   8. uma aeronave numa ordem de serviço aberta na Oficina Alfa por 3 dias (de ontem a amanhã), que bloqueia esses dias
 //   10. a aeronave dos cotistas C1 e C2, dividida em 60/40 (as cotas: js/gestao/gerador/parametros.js)
-// O cenário 9 (o orçamento estourado e a conta vencida) entra com o Financeiro.
-import { diaDaSemana, primeiroDoMes, somarDias } from '../datas.js';
+//   9. uma aeronave acima do orçamento no mês passado, por viagens extras (fora do programa do mês), e uma conta vencida
+// E a cotação da ordem de serviço do cenário 8: três propostas, a mais barata de um fornecedor sem RBAC 145.
+import { diaDaSemana, primeiroDoMes, somarDias, somarMeses } from '../datas.js';
 
 export const PILOTOS_DOS_CENARIOS = Object.freeze({
   repouso: 'Rafael Monteiro',
@@ -21,7 +22,9 @@ export const PILOTOS_DOS_CENARIOS = Object.freeze({
 
 export const AERONAVES_DOS_CENARIOS = Object.freeze({
   cva: 'PS-YAG',
-  manutencao: 'PS-YAC'
+  manutencao: 'PS-YAC',
+  orcamento: 'PS-YAA',
+  contaVencida: 'PS-YAE'
 });
 
 // O primeiro sábado a partir de uma data com o domingo no mesmo mês
@@ -96,7 +99,12 @@ export function cenariosDaDemonstracao(hoje) {
     cma: new Map([[PILOTOS_DOS_CENARIOS.cma, hoje]]),
     cva: { matricula: AERONAVES_DOS_CENARIOS.cva, validade: somarDias(hoje, 12) },
     manutencao: { matricula: AERONAVES_DOS_CENARIOS.manutencao, fornecedor: 'alfa', de: somarDias(hoje, -1), ate: somarDias(hoje, 1),
-      descricao: 'Troca do para-brisa e inspeção dos freios', valor: 48500 },
+      descricao: 'Troca do para-brisa e inspeção dos freios', valor: 48500,
+      // A cotação, pedida 12 dias antes: a escolhida é a da Oficina Alfa
+      propostas: [['alfa', 48500, 3, true], ['charlie', 52900, 5, false], ['bravo', 41000, 4, false]], pedidaEm: somarDias(hoje, -12) },
+    // 9: as viagens extras do mês passado (fora do programa, então fora do orçamento) e a conta do hangar que não foi paga
+    extras: { matricula: AERONAVES_DOS_CENARIOS.orcamento, mes: somarMeses(primeiroDoMes(hoje), -1), aCada: 2, maximo: 6 },
+    contaVencida: { matricula: AERONAVES_DOS_CENARIOS.contaVencida, categoria: 'hangaragem', mes: somarMeses(primeiroDoMes(hoje), -1) },
     datas: { amanha, segunda, sabado, longa, jato, turbo, depoisDoCva: somarDias(hoje, 13) }
   };
 }

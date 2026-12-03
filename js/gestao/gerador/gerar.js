@@ -228,8 +228,19 @@ export function gerarDemonstracao(hoje) {
   {
     const m = cenarios.manutencao;
     const a = aeronaves.find(x => x.matricula === m.matricula);
-    tabelas.ordens_de_servico.push({ id: id(`os:${a.matricula}:${m.de}`), organizacao_id: ORG, fornecedor_id: fornecedor.get(m.fornecedor).id,
-      aeronave_id: a.id, proposta_id: null, descricao: m.descricao, de: m.de, ate: m.ate, situacao: 'aberta', valor_previsto: m.valor });
+    // A cotação dela: três propostas, e a escolhida vira a ordem de serviço
+    const cotacao = { id: id(`cotacao:${a.matricula}:${m.pedidaEm}`), organizacao_id: ORG, aeronave_id: a.id, servico: 'manutencao',
+      descricao: m.descricao, pedida_em: m.pedidaEm };
+    tabelas.cotacoes.push(cotacao);
+    const propostas = m.propostas.map(([chave, valor, prazo, escolhida]) => ({ id: id(`proposta:${cotacao.id}:${chave}`), organizacao_id: ORG,
+      cotacao_id: cotacao.id, fornecedor_id: fornecedor.get(chave).id, valor, prazo_dias: prazo, escolhida }));
+    tabelas.propostas.push(...propostas);
+    const os = { id: id(`os:${a.matricula}:${m.de}`), organizacao_id: ORG, fornecedor_id: fornecedor.get(m.fornecedor).id,
+      aeronave_id: a.id, proposta_id: propostas.find(p => p.escolhida).id, descricao: m.descricao, de: m.de, ate: m.ate, situacao: 'aberta',
+      valor_previsto: m.valor };
+    tabelas.ordens_de_servico.push(os);
+    tabelas.lancamentos.push(lancamento(a, 'manutencao', m.ate, `${m.descricao} (${a.matricula})`, m.valor, somarDias(m.ate, 20), hoje,
+      { fornecedor_id: os.fornecedor_id, ordem_de_servico_id: os.id }));
     for (let d = m.de; d <= m.ate; d = somarDias(d, 1)) bloqueado.add(`${a.id}:${d}`);
     // 7: depois do fim do CVA, a aeronave só tem a viagem do cenário (as sorteadas não entram)
     const semCva = aeronaves.find(x => x.matricula === cenarios.cva.matricula);
@@ -247,14 +258,31 @@ export function gerarDemonstracao(hoje) {
   }
   const ultimoDia = cenarios.viagens.reduce((m, v) => (v.data > m ? v.data : m), fim);
 
-  function gravarViagem({ data, aeronave, desenho, tipo, dono, cancelada, sorteio, obrigatorios = [], aberta = false, guardados = new Set() }) {
+  // O que uma viagem custa (R$): o combustível pelo tempo de voo, as tarifas por perna e a comissaria das viagens do
+  // proprietário. O orçamento de cada mês é o programa do mês (as viagens marcadas, sem as extras) com 5% de folga
+  const custosDaViagem = (aeronave, pernas, minutos, tipo) => {
+    const desempenho = DESEMPENHO[aeronave.modelo];
+    const propulsao = PROPULSAO.get(aeronave.modelo);
+    return {
+      combustivel: (minutos / 60) * desempenho.litrosPorHora * PRECO_DO_LITRO[desempenho.combustivel],
+      tarifas: pernas * TARIFAS_POR_PERNA[propulsao],
+      ...(tipo === 'proprietario' && propulsao !== 'convencional' ? { comissaria: COMISSARIA_POR_VIAGEM } : {})
+    };
+  };
+  const programado = new Map();
+  const programar = (aeronave, mes, categoria, valor) => {
+    const chave = `${aeronave}:${mes}:${categoria}`;
+    programado.set(chave, (programado.get(chave) || 0) + valor);
+  };
+
+  function gravarViagem({ data, aeronave, desenho, tipo, dono, cancelada, sorteio, obrigatorios = [], aberta = false, guardados = new Set(), extra = false }) {
     const passado = data < hoje;
     const mes = data.slice(0, 7);
     const viagem = {
       id: id(`viagem:${aeronave.matricula}:${data}`), organizacao_id: ORG, aeronave_id: aeronave.id, proprietario_id: dono, tipo,
       situacao: cancelada ? 'cancelado' : passado ? 'realizado' : data <= somarDias(hoje, 7) ? 'confirmado' : 'planejado',
       motivo_do_cancelamento: cancelada ? pesado(sorteio, [['proprietario', 5], ['meteorologia', 3], ['manutencao', 1]]) : null,
-      observacao: null
+      observacao: extra ? 'Viagem extra, fora do programa do mês.' : null
     };
     const pernas = desenho.map((p, ordem) => {
       const atraso = passado && !cancelada ? sorteio.inteiro(-1, 3) * 5 : 0;
@@ -292,6 +320,8 @@ export function gerarDemonstracao(hoje) {
 
     tabelas.viagens.push(viagem);
     tabelas.pernas.push(...pernas);
+    const custos = custosDaViagem(aeronave, pernas.length, voados, tipo);
+    if (!extra) for (const [categoria, valor] of Object.entries(custos)) programar(aeronave.id, primeiroDoMes(data), categoria, valor);
     if (!cancelada && !aberta) {
       tripulacao.forEach((piloto, i) => {
         tabelas.tripulantes.push({ organizacao_id: ORG, viagem_id: viagem.id, piloto_id: piloto.id, funcao: i === 0 ? 'comandante' : 'copiloto',
@@ -302,18 +332,14 @@ export function gerarDemonstracao(hoje) {
       });
       viagensDoDia.set(data, doDia);
     }
-    // Os custos de cada viagem feita: o combustível (FBO Bravo), as tarifas e a comissaria das viagens do proprietário
+    // Os custos de cada viagem feita: o combustível (FBO Bravo), as tarifas e a comissaria (Comissaria Echo)
     if (passado && !cancelada) {
-      const horas = voados / 60;
-      const desempenho = DESEMPENHO[aeronave.modelo];
       tabelas.lancamentos.push(lancamento(aeronave, 'combustivel', data, `Combustível ${pernas.map(p => p.origem).join('-')}-${BASE}`,
-        horas * desempenho.litrosPorHora * PRECO_DO_LITRO[desempenho.combustivel], somarDias(data, 15), hoje,
-        { fornecedor_id: fornecedor.get('bravo').id, viagem_id: viagem.id }));
-      tabelas.lancamentos.push(lancamento(aeronave, 'tarifas', data, 'Tarifas aeroportuárias e de navegação',
-        pernas.length * TARIFAS_POR_PERNA[PROPULSAO.get(aeronave.modelo) === 'jato' ? 'jato' : PROPULSAO.get(aeronave.modelo) === 'turbo_helice' ? 'turbo_helice' : 'convencional'],
+        custos.combustivel, somarDias(data, 15), hoje, { fornecedor_id: fornecedor.get('bravo').id, viagem_id: viagem.id }));
+      tabelas.lancamentos.push(lancamento(aeronave, 'tarifas', data, 'Tarifas aeroportuárias e de navegação', custos.tarifas,
         somarDias(data, 20), hoje, { viagem_id: viagem.id }));
-      if (tipo === 'proprietario' && PROPULSAO.get(aeronave.modelo) !== 'convencional') {
-        tabelas.lancamentos.push(lancamento(aeronave, 'comissaria', data, 'Comissaria de bordo', COMISSARIA_POR_VIAGEM, somarDias(data, 10), hoje,
+      if (custos.comissaria) {
+        tabelas.lancamentos.push(lancamento(aeronave, 'comissaria', data, 'Comissaria de bordo', custos.comissaria, somarDias(data, 10), hoje,
           { fornecedor_id: fornecedor.get('echo').id, viagem_id: viagem.id, pago_pelo_proprietario: sorteio.chance(0.3) }));
       }
     }
@@ -331,6 +357,7 @@ export function gerarDemonstracao(hoje) {
   }
 
   const porMatricula = new Map(aeronaves.map(a => [a.matricula, a]));
+  let diasLivresDoCenario = 0, extrasDoCenario = 0;
   for (let data = inicio; data <= ultimoDia; data = somarDias(data, 1)) {
     const sorteio = sorteador(`gestao-demonstracao:${data}`);
     const usadas = new Set();
@@ -343,34 +370,46 @@ export function gerarDemonstracao(hoje) {
     }
     if (data > fim) continue;
     for (const aeronave of aeronaves) {
-      if (!sorteio.chance(DESEMPENHO[aeronave.modelo].viagensPorDia) || bloqueado.has(`${aeronave.id}:${data}`) || usadas.has(aeronave.id)) continue;
+      const sorteada = sorteio.chance(DESEMPENHO[aeronave.modelo].viagensPorDia);
+      // 9: no mês passado, a aeronave do cenário tem uma viagem extra a cada dois dias livres (sem viagem sorteada nem
+      // bloqueio), até seis
+      const livreNoMesDoCenario = !sorteada && aeronave.matricula === cenarios.extras.matricula && primeiroDoMes(data) === cenarios.extras.mes
+        && !bloqueado.has(`${aeronave.id}:${data}`) && !usadas.has(aeronave.id);
+      if (livreNoMesDoCenario) diasLivresDoCenario++;
+      const extra = livreNoMesDoCenario && diasLivresDoCenario % cenarios.extras.aCada === 0 && extrasDoCenario < cenarios.extras.maximo;
+      if (extra) extrasDoCenario++;
+      if ((!sorteada && !extra) || bloqueado.has(`${aeronave.id}:${data}`) || usadas.has(aeronave.id)) continue;
       const desenho = desenharViagem(sorteio, aeronave);
       if (!desenho) continue;
       const tipo = pesado(sorteio, [['proprietario', 85], ['translado', 9], ['treinamento', 6]]);
       const donos = FROTA.find(f => f.matricula === aeronave.matricula).donos;
       const dono = tipo === 'proprietario' ? proprietario.get(pesado(sorteio, donos)).id : null;
-      gravarViagem({ data, aeronave, desenho, tipo, dono, cancelada: data < hoje && sorteio.chance(0.06), sorteio, guardados: guardadosEm.get(data) || new Set() });
+      gravarViagem({ data, aeronave, desenho, tipo, dono, cancelada: !extra && data < hoje && sorteio.chance(0.06), sorteio,
+        guardados: guardadosEm.get(data) || new Set(), extra });
     }
   }
 
-  // Os custos fixos de cada mês e o orçamento de cada categoria: do primeiro mês do período ao mês que vem
+  // Os custos fixos de cada mês (os contratos: o orçamento é o próprio valor) e o orçamento de cada categoria, do primeiro
+  // mês do período ao mês que vem. As variáveis: nos meses fechados, o programa do mês com 5% de folga; do mês de hoje em
+  // diante, a média dos meses fechados. A manutenção: as ordens de serviço que começam no mês, com 8% de folga
   const meses = [];
   for (let mes = inicio; mes <= primeiroDoMes(somarMeses(hoje, 1)); mes = somarMeses(mes, 1)) meses.push(mes);
+  const fechados = meses.filter(m => m < primeiroDoMes(hoje));
+  const centenas = valor => centavos(Math.round(valor / 100) * 100);
   for (const aeronave of aeronaves) {
     const fixos = CUSTOS_DO_MES[aeronave.modelo];
-    const desempenho = DESEMPENHO[aeronave.modelo];
-    const horasPrevistas = desempenho.viagensPorDia * 30 * 2.6;
-    const variaveis = {
-      combustivel: horasPrevistas * desempenho.litrosPorHora * PRECO_DO_LITRO[desempenho.combustivel],
-      tarifas: desempenho.viagensPorDia * 30 * 2.1 * TARIFAS_POR_PERNA[PROPULSAO.get(aeronave.modelo) === 'jato' ? 'jato' : PROPULSAO.get(aeronave.modelo) === 'turbo_helice' ? 'turbo_helice' : 'convencional'],
-      comissaria: PROPULSAO.get(aeronave.modelo) === 'convencional' ? 0 : desempenho.viagensPorDia * 30 * 0.85 * COMISSARIA_POR_VIAGEM * 0.7,
-      manutencao: 4000
-    };
     for (const mes of meses) {
-      for (const [categoria, valor] of Object.entries({ ...fixos, ...variaveis })) {
+      const variaveis = Object.fromEntries(['combustivel', 'tarifas', 'comissaria'].map(categoria => {
+        const doMes = m => programado.get(`${aeronave.id}:${m}:${categoria}`) || 0;
+        const base = mes < primeiroDoMes(hoje) ? doMes(mes) : fechados.reduce((s, m) => s + doMes(m), 0) / Math.max(1, fechados.length);
+        return [categoria, base * 1.05];
+      }));
+      const manutencao = tabelas.ordens_de_servico.filter(o => o.aeronave_id === aeronave.id && o.situacao !== 'cancelada' && primeiroDoMes(o.de) === mes)
+        .reduce((s, o) => s + o.valor_previsto, 0) * 1.08;
+      for (const [categoria, valor] of Object.entries({ ...fixos, ...variaveis, manutencao })) {
         if (valor <= 0) continue;
         tabelas.orcamentos.push({ id: id(`orcamento:${aeronave.matricula}:${categoria}:${mes}`), organizacao_id: ORG, aeronave_id: aeronave.id,
-          categoria, competencia: mes, valor: centavos(Math.round(valor * 1.08 / 100) * 100) });
+          categoria, competencia: mes, valor: centenas(valor) });
       }
       if (mes > primeiroDoMes(hoje)) continue;
       const vencimento = somarDias(mes, 9);
@@ -380,6 +419,14 @@ export function gerarDemonstracao(hoje) {
           valor, vencimento, hoje, { fornecedor_id: deQuem[categoria] || null }));
       }
     }
+  }
+  // 9: a conta do hangar do mês passado que ninguém pagou (vencida)
+  {
+    const c = cenarios.contaVencida;
+    const a = aeronaves.find(x => x.matricula === c.matricula);
+    const conta = tabelas.lancamentos.find(l => l.aeronave_id === a.id && l.categoria === c.categoria && l.competencia === c.mes);
+    conta.pago_em = null;
+    conta.reembolsado_em = null;
   }
   tabelas.lancamentos.forEach((l, i) => { l.id = id(`lancamento:${i}:${l.aeronave_id}:${l.competencia}:${l.categoria}:${l.descricao}`); });
   return tabelas;
