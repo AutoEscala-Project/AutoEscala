@@ -415,6 +415,10 @@ verify_jwt = true
 [functions.anac]
 verify_jwt = true
 
+# O RAB (ANAC) dos aviões da frota, pela rab-api (supabase/functions/rab): só com a sessão de uma conta do app
+[functions.rab]
+verify_jwt = true
+
 [analytics]
 enabled = true
 port = 54327

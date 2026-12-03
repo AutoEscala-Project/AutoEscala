@@ -66,3 +66,13 @@
   .horarios-nome { flex-basis: 100%; }
   .horarios-lista { flex-basis: 100%; }
 }
+
+/* "RAB · ANAC" no detalhe de um avião (js/views/rab.js): os alertas da rab-api, do mais grave ao informativo */
+.rab-alertas { display: grid; gap: 4px; margin: 6px 0; padding: 0; list-style: none; }
+.rab-alertas li { padding: 6px 8px; border-radius: 6px; font-size: 13px; background: var(--info-bg); }
+.rab-alertas li.critico { background: var(--er-bg); color: var(--er); }
+.rab-alertas li.atencao { background: var(--wa-bg); color: var(--wa); }
+.rab-estado { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--mu); }
+.rab-estado:empty { display: none; }
+.rab-estado.erro { color: var(--er); }
+.rab-fonte { margin: 4px 0 0; font-size: 12px; }

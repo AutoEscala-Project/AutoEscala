@@ -2,7 +2,7 @@
 
 Planejamento da escala diária de voo, simulador e Ground School do ACPM.
 Publicada no Cloudflare em https://autoescala.altiv.workers.dev/ (branch `main`, sem etapa de build; veja
-"Publicação"). Código em https://github.com/AutoEscala-Project/ACPM.
+"Publicação"). Código em https://github.com/AutoEscala-Project/AutoEscala.
 
 A escala é automática: cada alteração refaz a escala da data na hora (o motor leva milissegundos) e grava os dados e
 a escala juntos. O manual de uso está no botão "Manual", no topo do app.
@@ -384,6 +384,37 @@ Os segredos ficam só no Supabase (como o `REDEMET_API_KEY`); nunca os escreva n
 mensagens de commit. Sem eles, a função responde 503. `verify_jwt = true` está em `supabase/config.toml` (veja a nota
 da meteorologia sobre `--no-verify-jwt`: a função continua exigindo a sessão, que o banco confere).
 
+## Consulta ao RAB (função `rab`)
+
+A situação de cada avião da frota no RAB (Registro Aeronáutico Brasileiro, da ANAC) vem da
+[rab-api](https://github.com/thephfernandes/rab-api) (um Worker do Cloudflare, que lê os dados abertos do RAB uma vez
+por dia), pela Edge Function `supabase/functions/rab` (Deno). O navegador manda as matrículas (`{ "matriculas": [...] }`,
+até 30); a função chama o `POST /frota` da rab-api com o token de API do AutoEscala só no cabeçalho
+`Authorization: Bearer` e devolve a resposta dela: por matrícula, se está aeronavegável, a situação de
+aeronavegabilidade, as validades do CVA e do CA, as autorizações (instrução pelo RBAC 141, táxi-aéreo) e os alertas. O
+RAB é público e a rab-api não devolve nomes de proprietários e operadores; o token fica no servidor porque o
+repositório e o app são públicos.
+
+Respostas: 401 sem sessão, 400 pedido inválido, 503 sem os segredos (ou token recusado pela rab-api), 502 rab-api fora
+do ar; os erros da rab-api (503 com a base ainda vazia, por exemplo) passam com o status dela. O atendimento
+(`atendimento.js`) é JavaScript puro, testado no Node (`test/unit/rab-funcao.test.js`).
+
+**No app: Recursos.** No modo compartilhado, o desenho de Recursos consulta a frota inteira uma vez (e de novo quando a
+frota muda ou em "Consultar de novo"); a resposta fica só na memória da página. A linha de cada avião ganha a etiqueta
+do que pede ação no RAB (CVA vencido ou vencendo em até 30 dias, situação irregular, matrícula fora do RAB), quando não
+há outra (manutenção, revisão de 50 horas); o detalhe ganha a seção "RAB · ANAC". O texto, sem DOM, está em `js/rab.js`
+(`test/unit/rab.test.js`); a consulta e a seção, em `js/views/rab.js`.
+
+### Publicar
+
+```sh
+# Os segredos da função (os mesmos na prévia e na produção): o endereço da rab-api e o token de API do AutoEscala nela
+# (criado na rab-api com `npm run token -- criar autoescala-frota`; um token por cliente, revogável sozinho)
+supabase secrets set RAB_API_URL=https://rab-api.altiv.workers.dev RAB_API_TOKEN=<o token> --project-ref <ref da prévia>
+supabase functions deploy rab --project-ref <ref da prévia>
+# conferida a prévia, o mesmo com o ref de produção
+```
+
 ## A sessão da TV da recepção
 
 A TV fica ligada dias seguidos, sem ninguém por perto, e nunca mostra um quadro velho como se fosse o de agora
@@ -602,7 +633,7 @@ O site é estático e vai para o Cloudflare (Workers com arquivos estáticos, a 
 configuração `wrangler.jsonc`. Depois de um push em `main` ou `previa` com os testes verdes, o workflow
 `.github/workflows/publicar.yml` monta a pasta `publicar/` (`scripts/pasta-publicada.mjs`: só `index.html`,
 `painel.html`, `planilha.html`, `css/`, `js/`, `img/` e `modelos/`) e a publica: `main` na produção, `previa` na prévia. Ele usa os
-segredos `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID` do repositório e só roda em `AutoEscala-Project/ACPM`: no
+segredos `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID` do repositório e só roda em `AutoEscala-Project/AutoEscala` (o nome antigo, `AutoEscala-Project/ACPM`, deixava o job sempre de fora): no
 fork `thephfernandes/ACPM`, o `main` é a prévia do redesenho, servida pelo GitHub Pages (no banco da prévia).
 
 À mão (com `npx wrangler login` feito): `node scripts/pasta-publicada.mjs && npx --yes wrangler@4.165.0 deploy`
