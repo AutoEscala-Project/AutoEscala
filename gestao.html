@@ -145,13 +145,33 @@
     </div>
     <div id="doc-matrizes"></div>
   </section>
+  <!-- FINANCEIRO (Protótipo; js/gestao/views/financeiro.js): o mês, as contas vencidas, a frota e a aeronave escolhida
+       (#/fin/<id>); os valores ilustrativos de onde saem os números -->
   <section class="tela" id="s-fin">
     <h2>Financeiro <span class="gestao-prototipo">Protótipo</span></h2>
-    <p class="gestao-resumo" data-resumo="fin"></p>
+    <p class="h fin-aviso">Protótipo: os lançamentos e os orçamentos são da demonstração, calculados de valores ilustrativos.</p>
+    <div class="bar fin-barra-mes"><label class="doc-filtro">Mês <select id="fin-mes"></select></label></div>
+    <div id="fin-vencidas"></div>
+    <div id="fin-frota"></div>
+    <div class="pn fin-detalhe" id="fin-aeronave" role="region" aria-label="Aeronave escolhida"></div>
+    <div id="fin-parametros"></div>
   </section>
-  <section class="tela" id="s-for">
-    <h2>Fornecedores <span class="gestao-prototipo">Protótipo</span></h2>
-    <p class="gestao-resumo" data-resumo="for"></p>
+
+  <!-- FORNECEDORES (Protótipo; js/gestao/views/fornecedores.js): a lista e o detalhe (js/views/mestre-detalhe.js) -->
+  <section class="tela" id="s-for" data-forma="lista-detalhe" data-vendo="lista">
+    <div class="md-lista" data-regiao="lista">
+      <h2>Fornecedores <span class="gestao-prototipo">Protótipo</span></h2>
+      <div class="bar lista-barra">
+        <span class="lista-busca"><svg class="ico" aria-hidden="true"><use href="#i-busca"/></svg><input type="search" class="flt-ctrl" data-flt="for" placeholder="Buscar fornecedor ou serviço…" aria-label="Buscar fornecedor pelo nome ou pelo serviço"></span>
+        <div class="lista-filtros">
+          <button type="button" class="btn quiet lista-inativos" id="for-inativos" aria-pressed="false" hidden>Mostrar inativos</button>
+        </div>
+        <span class="contagem" id="for-contagem" role="status"></span>
+      </div>
+      <p class="lista-aviso" id="for-aviso" role="status" hidden></p>
+      <ul class="lista" id="for" role="list" aria-label="Fornecedores" data-lista="for"></ul>
+    </div>
+    <div class="md-detalhe" id="det-for" data-regiao="detalhe" role="region" aria-label="Fornecedor escolhido" tabindex="-1"></div>
   </section>
   <section class="tela" id="s-ana">
     <h2>Análise</h2>

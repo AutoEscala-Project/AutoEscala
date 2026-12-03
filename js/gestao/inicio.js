@@ -13,6 +13,8 @@ import { modoDaGestao } from './modo.js';
 import { entrarNoBanco, sair } from './sessao.js';
 import { criarTelaDeAeronaves } from './views/aeronaves.js';
 import { criarTelaDeDocumentos } from './views/documentos.js';
+import { criarTelaDeFinanceiro } from './views/financeiro.js';
+import { criarTelaDeFornecedores } from './views/fornecedores.js';
 import { criarTelaDePilotos } from './views/pilotos.js';
 import { criarTelaDeVoos } from './views/voos.js';
 
@@ -22,8 +24,6 @@ const plural = (n, um, varios) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um :
 function resumir(dados) {
   const t = nome => dados.tabela(nome).length;
   return {
-    fin: `${plural(t('lancamentos'), 'lançamento', 'lançamentos')}.`,
-    for: `${plural(t('fornecedores'), 'fornecedor', 'fornecedores')}.`,
     ana: `${plural(t('proprietarios'), 'proprietário', 'proprietários')}.`
   };
 }
@@ -39,7 +39,8 @@ async function abrir(backend, organizacao, { hoje, faixa, reiniciar = null, aoSa
   const resumos = resumir(dados);
   const telas = {
     voo: criarTelaDeVoos({ dados, hoje }), pil: criarTelaDePilotos({ dados, hoje }),
-    aer: criarTelaDeAeronaves({ dados, hoje }), doc: criarTelaDeDocumentos({ dados, hoje })
+    aer: criarTelaDeAeronaves({ dados, hoje }), doc: criarTelaDeDocumentos({ dados, hoje }),
+    fin: criarTelaDeFinanceiro({ dados, hoje }), for: criarTelaDeFornecedores({ dados, hoje })
   };
   quandoAbrir(({ tela, item }) => {
     if (telas[tela]) telas[tela].mostrar({ item });

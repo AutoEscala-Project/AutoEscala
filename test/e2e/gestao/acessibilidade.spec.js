@@ -21,7 +21,7 @@ test.describe('Acessibilidade da gestão de aeronaves', () => {
     expect(await semNome(page, '#dlg-fora-da-regra'), 'o diálogo').toEqual([]);
     await page.getByRole('button', { name: 'Voltar' }).click();
 
-    for (const [tela, lista] of [['pil', '#pil'], ['aer', '#aer']]) {
+    for (const [tela, lista] of [['pil', '#pil'], ['aer', '#aer'], ['for', '#for']]) {
       await page.goto(`${ENDERECO}#/${tela}`);
       await page.locator(`${lista} .lista-botao`).first().click();
       await expect(page.locator(`#det-${tela} .det`)).toBeVisible();
@@ -31,11 +31,19 @@ test.describe('Acessibilidade da gestão de aeronaves', () => {
     await page.goto(`${ENDERECO}#/doc`);
     await expect(page.locator('.doc-matriz').first()).toBeVisible();
     expect(await semNome(page, CASCA), 'Documentos').toEqual([]);
+
+    await page.goto(`${ENDERECO}#/fin`);
+    await page.locator('.fin-aeronave').first().click();
+    await expect(page.locator('.fin-categorias')).toBeVisible();
+    await page.locator('.fin-parametros summary').click();
+    expect(await semNome(page, CASCA), 'Financeiro').toEqual([]);
   });
 
   test('cada tela tem um título (h2) e as tabelas têm legenda para o leitor de tela', async ({ page }) => {
-    for (const tela of ['voo', 'pil', 'aer', 'doc']) {
+    for (const tela of ['voo', 'pil', 'aer', 'doc', 'fin', 'for']) {
       await page.goto(`${ENDERECO}#/${tela}`);
+      if (tela === 'fin') await page.locator('.fin-aeronave').first().click();
+      if (tela === 'for') await page.locator('#for .lista-botao', { hasText: 'Oficina Alfa' }).click();
       const secao = page.locator(`#s-${tela}`);
       await expect(secao.locator('h2')).toHaveCount(1);
       for (const tabela of await secao.locator('table').all()) await expect(tabela.locator('caption')).toHaveCount(1);

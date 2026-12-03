@@ -122,3 +122,59 @@
   .doc-filtro { width: 100%; }
   .doc-filtro select { width: 100%; min-width: 0; }
 }
+
+/* --- Financeiro (Protótipo) --- */
+.fin-aviso { margin: -4px 0 10px; }
+.fin-barra-mes { margin-bottom: 10px; }
+.fin-vencidas { color: var(--er); background: var(--er-bg); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; }
+.fin-vencidas ul { margin: 4px 0 0; padding-left: 18px; }
+.fin-vencidas a { color: inherit; font-weight: 600; }
+.fin-frota, .fin-categorias, .fin-lancamentos, .fin-param, .for-propostas { min-width: 560px; }
+.fin-frota th, .fin-categorias th, .fin-lancamentos th, .fin-param th, .for-propostas th { position: static; }
+.fin-frota th[scope="row"], .fin-categorias th[scope="row"], .fin-param th[scope="row"], .for-propostas th[scope="row"] { background: var(--pn); border-bottom: 0; border-top: 1px solid var(--ln); }
+.fin-frota th[scope="row"] .h { display: block; font-weight: 500; }
+.fin-frota tr[aria-current="true"] th, .fin-frota tr[aria-current="true"] td { background: var(--sel); }
+.fin-aeronave { background: none; border: 0; padding: 0; color: var(--ac); font: 700 14px 'Barlow', system-ui, sans-serif; cursor: pointer; text-decoration: underline; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.fin-detalhe { padding: 14px 16px; margin: 14px 0; }
+.fin-detalhe h3 { margin: 0 0 4px; font-size: 17px; }
+.fin-detalhe h4 { margin: 14px 0 6px; font-size: 15px; }
+.fin-categorias tr.acima td { color: var(--er); font-weight: 600; }
+.fin-categorias tfoot th, .fin-categorias tfoot td { font-weight: 700; border-top: 2px solid var(--ln2); background: var(--pn); }
+.fin-barras { display: grid; gap: 2px; min-width: 120px; }
+.fin-barra { display: block; height: 7px; width: var(--parte); border-radius: 3px; }
+.fin-barra.realizado { background: var(--ac); }
+.fin-barra.orcado { background: var(--ln2); }
+.fin-divisao { margin: 0; padding-left: 18px; }
+.fin-barra-lancamentos { display: flex; align-items: end; gap: 12px; }
+.fin-parametros { margin-top: 10px; }
+.fin-parametros summary { cursor: pointer; font-weight: 600; color: var(--ac); }
+
+/* --- Fornecedores (Protótipo) --- */
+.for-certificacoes, .for-ordens { margin: 6px 0; padding-left: 18px; display: grid; gap: 4px; }
+.for-propostas tr.este th, .for-propostas tr.este td { background: var(--sel); }
+.for-notas { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.for-notas li > span:first-child { display: inline-block; min-width: 110px; color: var(--mu); }
+.for-gasto { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 3px; }
+.for-gasto li { display: grid; grid-template-columns: 56px 1fr 120px; align-items: center; gap: 8px; font-size: 13px; }
+.for-gasto-barra { display: block; height: 8px; background: var(--neutro-bg); border-radius: 4px; overflow: hidden; }
+.for-gasto-barra > span { display: block; height: 100%; width: var(--parte); background: var(--ac); }
+.for-gasto-valor { text-align: right; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 599px) {
+  .for-gasto li { grid-template-columns: 48px 1fr 96px; }
+  .fin-detalhe { padding: 12px; }
+}
+
+/* As tabelas do Financeiro e as propostas, no celular: um cartão por linha, cada valor com o rótulo da coluna */
+.fin-lancamentos th[scope="row"] { font-weight: 400; background: none; border-top: 1px solid var(--ln); }
+@media (max-width: 599px) {
+  .fin-frota, .fin-categorias, .fin-lancamentos, .for-propostas { min-width: 0; }
+  :is(.fin-frota, .fin-categorias, .fin-lancamentos, .for-propostas) thead { display: none; }
+  :is(.fin-frota, .fin-categorias, .fin-lancamentos, .for-propostas) tr { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--ln); padding: 6px 0; }
+  :is(.fin-frota, .fin-categorias, .fin-lancamentos, .for-propostas) th[scope="row"] { grid-column: 1 / -1; border: 0; padding: 4px 6px; }
+  :is(.fin-frota, .fin-categorias, .fin-lancamentos, .for-propostas) td { border: 0; padding: 2px 6px; text-align: left; }
+  :is(.fin-frota, .fin-categorias, .fin-lancamentos, .for-propostas) td::before { content: attr(data-rotulo); display: block; color: var(--mu); font-size: 12px; font-weight: 600; }
+  .fin-param { min-width: 640px; }
+}
+.fin-frota tr[aria-current="true"] { background: var(--sel); }

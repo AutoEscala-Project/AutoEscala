@@ -185,14 +185,17 @@ for (const [hoje, tabelas] of geradas) {
       }
     });
 
-    test('os custos: competência no dia 1º; o que venceu antes de hoje está pago; o reembolso só do que o operador pagou', () => {
+    test('os custos: competência no dia 1º; o que venceu antes de hoje está pago (fora a conta vencida do cenário 9); o reembolso só do que o operador pagou', () => {
+      const vencidas = [];
       for (const l of tabelas.lancamentos) {
         assert.match(l.competencia, /^\d{4}-\d{2}-01$/);
         assert.ok(l.valor > 0);
-        if (l.vencimento < hoje) assert.ok(l.pago_em && l.pago_em < hoje, l.descricao);
+        if (l.vencimento < hoje && !l.pago_em) vencidas.push(l);
+        else if (l.vencimento < hoje) assert.ok(l.pago_em < hoje, l.descricao);
         else assert.equal(l.pago_em, null);
         if (l.reembolsado_em) assert.ok(!l.pago_pelo_proprietario && l.reembolsado_em > l.pago_em && l.reembolsado_em < hoje);
       }
+      assert.equal(vencidas.length, 1);
     });
   });
 }
