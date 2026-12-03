@@ -387,7 +387,7 @@ da meteorologia sobre `--no-verify-jwt`: a função continua exigindo a sessão,
 ## Consulta ao RAB (função `rab`)
 
 A situação de cada avião da frota no RAB (Registro Aeronáutico Brasileiro, da ANAC) vem da
-[rab-api](https://github.com/thephfernandes/rab-api) (um Worker do Cloudflare, que lê os dados abertos do RAB uma vez
+[rab-api](https://github.com/AutoEscala-Project/rab-api) (um Worker do Cloudflare, que lê os dados abertos do RAB uma vez
 por dia), pela Edge Function `supabase/functions/rab` (Deno). O navegador manda as matrículas (`{ "matriculas": [...] }`,
 até 30); a função chama o `POST /frota` da rab-api com o token de API do AutoEscala só no cabeçalho
 `Authorization: Bearer` e devolve a resposta dela: por matrícula, se está aeronavegável, a situação de

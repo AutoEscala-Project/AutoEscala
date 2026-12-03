@@ -1,7 +1,7 @@
 // O atendimento da função rab (index.ts): JavaScript puro, que o Deno do Supabase roda e os testes de unidade (Node)
 // importam, com a rede trocável.
 // - O app manda as matrículas da frota ({ matriculas: ['PR-BTB', ...] }, até 30); a função chama o POST /frota da rab-api
-//   (https://github.com/thephfernandes/rab-api), que responde com os dados abertos do RAB da ANAC (situação de
+//   (https://github.com/AutoEscala-Project/rab-api), que responde com os dados abertos do RAB da ANAC (situação de
 //   aeronavegabilidade, validades do CVA e do CA, autorizações e alertas), e devolve a resposta dela. Nomes e documentos
 //   de proprietários e operadores não vêm: a rab-api não os guarda
 // - O RAB é público, mas a rab-api pede o token de API do AutoEscala (o segredo RAB_API_TOKEN), que vai só no cabeçalho
