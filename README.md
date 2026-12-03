@@ -118,6 +118,10 @@ npm run test:e2e       # aplicação no navegador (Playwright)
   `supabase/templates/`): `SUPABASE_AUTH_SMTP_USER=<gmail> SUPABASE_AUTH_SMTP_PASS=<senha de app> supabase config push`
   (prévia) ou com `--remote=<ref de produção>`. Confira antes com `supabase config diff`.
 - Dados fictícios na prévia (só num banco sem dados): `node scripts/semear-previa.mjs`.
+- A gestão de aeronaves tem um esquema próprio, `gestao`, só na prévia: as migrações em `supabase/gestao/migracoes/`
+  (nunca pelo `supabase db push`), aplicadas por `node scripts/aplicar-gestao.mjs`, e os testes por
+  `npm run test:db:gestao`. Os dois vão pelo login do CLI, sem a senha do banco, e recusam o projeto de produção. O
+  `node scripts/testar-banco.mjs --via-cli` roda os testes da escola pelo mesmo caminho. Veja `docs/GESTAO-BANCO.md`.
 - Escalas fictícias nas próximas datas da prévia (só nas datas sem escala; usa o Supabase CLI autenticado, sem a
   senha do banco): `node scripts/semear-dias-previa.mjs [dias de operação] [data inicial]` (`SECO=1` só mostra). Com cada
   data, os pedidos da agenda (`scripts/pedidos-da-previa.mjs`): um aprovado para cada aluno com voo, ligado ao registro dele
