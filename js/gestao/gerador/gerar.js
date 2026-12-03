@@ -11,6 +11,7 @@
 import { AERODROMOS, HABILITACOES_EXIGIDAS_POR_MODELO, MODELOS } from '../referencias.js';
 import { diaDaSemana, instante, minutosEntre, primeiroDoMes, somarDias, somarMeses } from '../datas.js';
 import { sorteador, uuidDe } from './aleatorio.js';
+import { PILOTOS_DOS_CENARIOS, cenariosDaDemonstracao } from './cenarios.js';
 import {
   ALCANCE_DO_PISTAO, BASE, COMISSARIA_POR_VIAGEM, CUSTOS_DO_MES, DESEMPENHO, DESTINOS, FORNECEDORES, FROTA,
   MINUTOS_ALEM_DO_CRUZEIRO, ORGANIZACAO_DA_DEMONSTRACAO, PILOTOS, PRECO_DO_LITRO, PROPRIETARIOS, TARIFAS_POR_PERNA
@@ -57,8 +58,8 @@ const minutosDaPerna = (modelo, de, para) =>
   arredondar5((milhas(de, para) / DESEMPENHO[modelo].cruzeiro) * 60 + MINUTOS_ALEM_DO_CRUZEIRO);
 
 // As folgas de cada piloto: dois dias úteis por semana e o fim de semana inteiro (sábado e domingo) semana sim, semana
-// não. Nunca mais de 6 dias seguidos sem folga, ao menos 8 folgas e 2 sábados e domingos seguidos por mês (art. 50,
-// § 1º, e art. 52)
+// não: ao menos 8 folgas no mês, com sábado e domingo seguidos (art. 52), e nunca mais de 6 dias seguidos sem folga. Os
+// cenários (js/gestao/gerador/cenarios.js) tiram a folga de alguns dias, do mês de hoje em diante
 const semanaDe = data => Math.floor((Date.parse(`${data}T12:00:00Z`) / 864e5 + 3) / 7);
 function deFolga(indice, data) {
   const dia = diaDaSemana(data);
@@ -67,11 +68,11 @@ function deFolga(indice, data) {
 }
 
 // As folgas como linhas de ausência: os dias seguidos de folga numa linha só
-function folgasDoPiloto(indice, piloto, inicio, fim) {
+function folgasDoPiloto(folga, piloto, inicio, fim) {
   const linhas = [];
   let aberta = null;
   for (let data = inicio; data <= fim; data = somarDias(data, 1)) {
-    if (deFolga(indice, data)) {
+    if (folga(piloto, data)) {
       if (aberta && aberta.ate === somarDias(data, -1)) aberta.ate = data;
       else linhas.push(aberta = { id: id(`folga:${piloto.id}:${data}`), organizacao_id: ORG, piloto_id: piloto.id, de: data, ate: data, motivo: 'folga' });
     }
@@ -118,6 +119,8 @@ export function gerarDemonstracao(hoje) {
   const consultadoEm = instante(hoje, 7 * 60 + 12);
   const tabelas = Object.fromEntries(ORDEM_DAS_TABELAS.map(t => [t, []]));
   const fixo = sorteador('gestao-demonstracao');
+  const cenarios = cenariosDaDemonstracao(hoje);
+  const trabalha = new Set(cenarios.trabalha.flatMap(([data, nomes]) => nomes.map(nome => `${nome}:${data}`)));
 
   tabelas.organizacoes.push({ id: ORG, nome: ORGANIZACAO_DA_DEMONSTRACAO.nome, demonstracao: true });
 
@@ -156,6 +159,9 @@ export function gerarDemonstracao(hoje) {
   // Os pilotos, as habilitações (informadas pelo operador), os documentos e as folgas
   const pilotos = PILOTOS.map(p => ({ id: id(`piloto:${p.nome}`), organizacao_id: ORG, nome: p.nome, nome_curto: p.curto, base: BASE, ativo: true }));
   tabelas.pilotos.push(...pilotos);
+  const indiceDo = new Map(pilotos.map((p, i) => [p.id, i]));
+  const porNome = new Map(pilotos.map(p => [p.nome, p]));
+  const folga = (piloto, data) => !trabalha.has(`${piloto.nome}:${data}`) && deFolga(indiceDo.get(piloto.id), data);
   const validadeDa = new Map();
   PILOTOS.forEach((p, i) => {
     const piloto = pilotos[i];
@@ -164,7 +170,8 @@ export function gerarDemonstracao(hoje) {
       validadeDa.set(`${piloto.id}:${habilitacao}`, validade);
       tabelas.habilitacoes_do_piloto.push({ organizacao_id: ORG, piloto_id: piloto.id, habilitacao, validade, fonte: 'operador', consultado_em: null });
     }
-    const cma = somarDias(hoje, fixo.inteiro(60, 330));
+    const sorteado = somarDias(hoje, fixo.inteiro(60, 330));
+    const cma = cenarios.cma.get(p.nome) || sorteado;
     validadeDa.set(`${piloto.id}:cma`, cma);
     const doc = (tipo, validade, extra = {}) => tabelas.documentos_do_piloto.push({
       id: id(`doc-piloto:${piloto.id}:${tipo}`), organizacao_id: ORG, piloto_id: piloto.id, tipo, numero: null, classe: null,
@@ -172,7 +179,7 @@ export function gerarDemonstracao(hoje) {
     doc('cma', cma, { classe: 1 });
     doc('licenca', null);
     if (i % 3 !== 2) doc('passaporte', somarDias(hoje, fixo.inteiro(400, 2800)), { emissao: null });
-    tabelas.ausencias_do_piloto.push(...folgasDoPiloto(i, piloto, inicio, fim));
+    tabelas.ausencias_do_piloto.push(...folgasDoPiloto(folga, piloto, inicio, fim));
   });
   // Férias no passado, para dois pilotos (duas semanas)
   for (const [i, dias] of [[7, 40], [12, 75]]) {
@@ -216,84 +223,120 @@ export function gerarDemonstracao(hoje) {
       horas_restantes: fixo.inteiro(40, 300) / 2, informada_em: somarDias(hoje, -fixo.inteiro(5, 40)) });
   });
 
-  // As viagens, dia a dia, e a tripulação. Por piloto: a liberação da última viagem e os minutos voados em cada mês
+  // As viagens, dia a dia, e a tripulação: primeiro as dos cenários, depois as sorteadas. Por piloto: a liberação da última
+  // viagem e os minutos voados em cada mês
   const ultimaLiberacao = new Map();
   const minutosNoMes = new Map();
   const viagensDoDia = new Map();
-  for (let data = inicio; data <= fim; data = somarDias(data, 1)) {
-    const sorteio = sorteador(`gestao-demonstracao:${data}`);
+  const guardadosEm = new Map();
+  for (const [data, nomes] of [...cenarios.guardados, ...cenarios.viagens.filter(v => v.obrigatorios).map(v => [v.data, v.obrigatorios])]) {
+    for (const d of [somarDias(data, -1), data]) guardadosEm.set(d, new Set([...(guardadosEm.get(d) || []), ...nomes]));
+  }
+  const ultimoDia = cenarios.viagens.reduce((m, v) => (v.data > m ? v.data : m), fim);
+
+  function gravarViagem({ data, aeronave, desenho, tipo, dono, cancelada, sorteio, obrigatorios = [], aberta = false, guardados = new Set() }) {
     const passado = data < hoje;
     const mes = data.slice(0, 7);
+    const viagem = {
+      id: id(`viagem:${aeronave.matricula}:${data}`), organizacao_id: ORG, aeronave_id: aeronave.id, proprietario_id: dono, tipo,
+      situacao: cancelada ? 'cancelado' : passado ? 'realizado' : data <= somarDias(hoje, 7) ? 'confirmado' : 'planejado',
+      motivo_do_cancelamento: cancelada ? pesado(sorteio, [['proprietario', 5], ['meteorologia', 3], ['manutencao', 1]]) : null,
+      observacao: null
+    };
+    const pernas = desenho.map((p, ordem) => {
+      const atraso = passado && !cancelada ? sorteio.inteiro(-1, 3) * 5 : 0;
+      return {
+        id: id(`perna:${viagem.id}:${ordem + 1}`), organizacao_id: ORG, viagem_id: viagem.id, ordem: ordem + 1,
+        origem: p.origem, destino: p.destino, partida_prevista: instante(data, p.partida), chegada_prevista: instante(data, p.chegada),
+        calco_saida: passado && !cancelada ? instante(data, p.partida + atraso) : null,
+        calco_chegada: passado && !cancelada ? instante(data, p.chegada + atraso + sorteio.inteiro(-1, 1) * 5) : null
+      };
+    });
+    const apresentacao = minutosEntre(`${data}T00:00:00-03:00`, pernas[0].partida_prevista) - APRESENTACAO;
+    const liberacao = minutosEntre(`${data}T00:00:00-03:00`, pernas[pernas.length - 1].chegada_prevista) + LIBERACAO;
+    const voados = pernas.reduce((s, p) => s + minutosEntre(p.partida_prevista, p.chegada_prevista), 0);
+
+    // A tripulação: os habilitados, em dia, fora da folga, sem outra viagem no dia e descansados; os obrigatórios (os dos
+    // cenários) primeiro, depois quem voou menos no mês. Sem tripulação possível, a viagem sorteada não acontece
+    const doDia = viagensDoDia.get(data) || new Set();
+    const instanteDe = minuto => Date.parse(`${data}T00:00:00-03:00`) / 6e4 + minuto;
+    const apto = piloto => !folga(piloto, data) && !ausente(piloto, data) && !doDia.has(piloto.id)
+      && (EXIGIDAS.get(aeronave.modelo) || []).every(h => (validadeDa.get(`${piloto.id}:${h}`) || '') >= data)
+      && validadeDa.get(`${piloto.id}:cma`) >= data
+      && instanteDe(apresentacao) - (ultimaLiberacao.get(piloto.id) ?? -Infinity) >= REPOUSO_MINIMO
+      && (minutosNoMes.get(`${piloto.id}:${mes}`) || 0) + voados <= HORAS_NO_MES_GERADAS;
+    const deles = obrigatorios.map(nome => porNome.get(nome));
+    for (const piloto of deles) if (!apto(piloto)) throw new Error(`O cenário da viagem do ${aeronave.matricula} em ${data}: ${piloto.nome} não pode voar.`);
+    const ordem = p => ((indiceDo.get(p.id) + data.length * Number(data.slice(8))) % 14);
+    const outros = pilotos.filter(p => !deles.includes(p) && !guardados.has(p.nome) && apto(p)
+      && !(p.nome === PILOTOS_DOS_CENARIOS.jatoETurbo && PROPULSAO.get(aeronave.modelo) === 'convencional'))
+      .sort((a, b) => ((minutosNoMes.get(`${a.id}:${mes}`) || 0) - (minutosNoMes.get(`${b.id}:${mes}`) || 0)) || ordem(a) - ordem(b));
+    const tripulacao = [...deles, ...outros].slice(0, aeronave.tripulacao_minima);
+    if (!aberta && tripulacao.length < aeronave.tripulacao_minima) {
+      if (deles.length) throw new Error(`O cenário da viagem do ${aeronave.matricula} em ${data} ficou sem tripulação.`);
+      return;
+    }
+
+    tabelas.viagens.push(viagem);
+    tabelas.pernas.push(...pernas);
+    if (!cancelada && !aberta) {
+      tripulacao.forEach((piloto, i) => {
+        tabelas.tripulantes.push({ organizacao_id: ORG, viagem_id: viagem.id, piloto_id: piloto.id, funcao: i === 0 ? 'comandante' : 'copiloto',
+          escalado_em: instante([somarDias(data, -3), somarDias(hoje, -1)].sort()[0], 10 * 60), fora_da_regra: null });
+        doDia.add(piloto.id);
+        ultimaLiberacao.set(piloto.id, instanteDe(liberacao));
+        minutosNoMes.set(`${piloto.id}:${mes}`, (minutosNoMes.get(`${piloto.id}:${mes}`) || 0) + voados);
+      });
+      viagensDoDia.set(data, doDia);
+    }
+    // Os custos de cada viagem feita: o combustível (FBO Bravo), as tarifas e a comissaria das viagens do proprietário
+    if (passado && !cancelada) {
+      const horas = voados / 60;
+      const desempenho = DESEMPENHO[aeronave.modelo];
+      tabelas.lancamentos.push(lancamento(aeronave, 'combustivel', data, `Combustível ${pernas.map(p => p.origem).join('-')}-${BASE}`,
+        horas * desempenho.litrosPorHora * PRECO_DO_LITRO[desempenho.combustivel], somarDias(data, 15), hoje,
+        { fornecedor_id: fornecedor.get('bravo').id, viagem_id: viagem.id }));
+      tabelas.lancamentos.push(lancamento(aeronave, 'tarifas', data, 'Tarifas aeroportuárias e de navegação',
+        pernas.length * TARIFAS_POR_PERNA[PROPULSAO.get(aeronave.modelo) === 'jato' ? 'jato' : PROPULSAO.get(aeronave.modelo) === 'turbo_helice' ? 'turbo_helice' : 'convencional'],
+        somarDias(data, 20), hoje, { viagem_id: viagem.id }));
+      if (tipo === 'proprietario' && PROPULSAO.get(aeronave.modelo) !== 'convencional') {
+        tabelas.lancamentos.push(lancamento(aeronave, 'comissaria', data, 'Comissaria de bordo', COMISSARIA_POR_VIAGEM, somarDias(data, 10), hoje,
+          { fornecedor_id: fornecedor.get('echo').id, viagem_id: viagem.id, pago_pelo_proprietario: sorteio.chance(0.3) }));
+      }
+    }
+  }
+
+  // O desenho de uma viagem plantada: a rota, a partida e as esperas, com o tempo de cada perna pelo modelo
+  function desenhoPlantado(aeronave, { rota, partida, esperas }) {
+    let minuto = partida;
+    return rota.slice(0, -1).map((origem, i) => {
+      const chegada = minuto + minutosDaPerna(aeronave.modelo, origem, rota[i + 1]);
+      const perna = { origem, destino: rota[i + 1], partida: minuto, chegada };
+      minuto = chegada + (esperas[i] || 0);
+      return perna;
+    });
+  }
+
+  const porMatricula = new Map(aeronaves.map(a => [a.matricula, a]));
+  for (let data = inicio; data <= ultimoDia; data = somarDias(data, 1)) {
+    const sorteio = sorteador(`gestao-demonstracao:${data}`);
+    const usadas = new Set();
+    for (const plantada of cenarios.viagens.filter(v => v.data === data)) {
+      const aeronave = porMatricula.get(plantada.matricula);
+      usadas.add(aeronave.id);
+      const [chave] = FROTA.find(f => f.matricula === aeronave.matricula).donos[0];
+      gravarViagem({ data, aeronave, desenho: desenhoPlantado(aeronave, plantada), tipo: 'proprietario', dono: proprietario.get(chave).id,
+        cancelada: false, sorteio, obrigatorios: plantada.obrigatorios || [], aberta: Boolean(plantada.aberta), guardados: guardadosEm.get(data) || new Set() });
+    }
+    if (data > fim) continue;
     for (const aeronave of aeronaves) {
-      if (!sorteio.chance(DESEMPENHO[aeronave.modelo].viagensPorDia) || bloqueado.has(`${aeronave.id}:${data}`)) continue;
+      if (!sorteio.chance(DESEMPENHO[aeronave.modelo].viagensPorDia) || bloqueado.has(`${aeronave.id}:${data}`) || usadas.has(aeronave.id)) continue;
       const desenho = desenharViagem(sorteio, aeronave);
       if (!desenho) continue;
       const tipo = pesado(sorteio, [['proprietario', 85], ['translado', 9], ['treinamento', 6]]);
       const donos = FROTA.find(f => f.matricula === aeronave.matricula).donos;
       const dono = tipo === 'proprietario' ? proprietario.get(pesado(sorteio, donos)).id : null;
-      const cancelada = passado && sorteio.chance(0.06);
-      const viagem = {
-        id: id(`viagem:${aeronave.matricula}:${data}`), organizacao_id: ORG, aeronave_id: aeronave.id, proprietario_id: dono, tipo,
-        situacao: cancelada ? 'cancelado' : passado ? 'realizado' : data <= somarDias(hoje, 7) ? 'confirmado' : 'planejado',
-        motivo_do_cancelamento: cancelada ? pesado(sorteio, [['proprietario', 5], ['meteorologia', 3], ['manutencao', 1]]) : null,
-        observacao: null
-      };
-      const pernas = desenho.map((p, ordem) => {
-        const atraso = passado && !cancelada ? sorteio.inteiro(-1, 3) * 5 : 0;
-        const saida = instante(data, p.partida + atraso);
-        return {
-          id: id(`perna:${viagem.id}:${ordem + 1}`), organizacao_id: ORG, viagem_id: viagem.id, ordem: ordem + 1,
-          origem: p.origem, destino: p.destino, partida_prevista: instante(data, p.partida), chegada_prevista: instante(data, p.chegada),
-          calco_saida: passado && !cancelada ? saida : null,
-          calco_chegada: passado && !cancelada ? instante(data, p.chegada + atraso + sorteio.inteiro(-1, 1) * 5) : null
-        };
-      });
-      const apresentacao = minutosEntre(`${data}T00:00:00-03:00`, pernas[0].partida_prevista) - APRESENTACAO;
-      const liberacao = minutosEntre(`${data}T00:00:00-03:00`, pernas[pernas.length - 1].chegada_prevista) + LIBERACAO;
-      const voados = pernas.reduce((s, p) => s + minutosEntre(p.partida_prevista, p.chegada_prevista), 0);
-
-      // A tripulação: os habilitados, em dia, fora da folga, sem outra viagem no dia e descansados; quem voou menos no mês
-      // primeiro. Sem tripulação possível, a viagem não acontece
-      const doDia = viagensDoDia.get(data) || new Set();
-      const instanteDe = minuto => Date.parse(`${data}T00:00:00-03:00`) / 6e4 + minuto;
-      const aptos = pilotos
-        .map((piloto, indice) => ({ piloto, indice }))
-        .filter(({ piloto, indice }) => !deFolga(indice, data) && !ausente(piloto, data) && !doDia.has(piloto.id)
-          && (EXIGIDAS.get(aeronave.modelo) || []).every(h => (validadeDa.get(`${piloto.id}:${h}`) || '') >= data)
-          && validadeDa.get(`${piloto.id}:cma`) >= data
-          && instanteDe(apresentacao) - (ultimaLiberacao.get(piloto.id) ?? -Infinity) >= REPOUSO_MINIMO
-          && (minutosNoMes.get(`${piloto.id}:${mes}`) || 0) + voados <= HORAS_NO_MES_GERADAS)
-        .sort((a, b) => ((minutosNoMes.get(`${a.piloto.id}:${mes}`) || 0) - (minutosNoMes.get(`${b.piloto.id}:${mes}`) || 0))
-          || ((a.indice + data.length * Number(data.slice(8))) % 14) - ((b.indice + data.length * Number(data.slice(8))) % 14));
-      if (aptos.length < aeronave.tripulacao_minima) continue;
-
-      tabelas.viagens.push(viagem);
-      tabelas.pernas.push(...pernas);
-      if (!cancelada) {
-        aptos.slice(0, aeronave.tripulacao_minima).forEach(({ piloto }, i) => {
-          tabelas.tripulantes.push({ organizacao_id: ORG, viagem_id: viagem.id, piloto_id: piloto.id, funcao: i === 0 ? 'comandante' : 'copiloto',
-            escalado_em: instante([somarDias(data, -3), somarDias(hoje, -1)].sort()[0], 10 * 60), fora_da_regra: null });
-          doDia.add(piloto.id);
-          ultimaLiberacao.set(piloto.id, instanteDe(liberacao));
-          minutosNoMes.set(`${piloto.id}:${mes}`, (minutosNoMes.get(`${piloto.id}:${mes}`) || 0) + voados);
-        });
-        viagensDoDia.set(data, doDia);
-      }
-      // Os custos de cada viagem feita: o combustível (FBO Bravo), as tarifas e a comissaria das viagens do proprietário
-      if (passado && !cancelada) {
-        const horas = voados / 60;
-        const desempenho = DESEMPENHO[aeronave.modelo];
-        tabelas.lancamentos.push(lancamento(aeronave, 'combustivel', data, `Combustível ${pernas.map(p => p.origem).join('-')}-${BASE}`,
-          horas * desempenho.litrosPorHora * PRECO_DO_LITRO[desempenho.combustivel], somarDias(data, 15), hoje,
-          { fornecedor_id: fornecedor.get('bravo').id, viagem_id: viagem.id }));
-        tabelas.lancamentos.push(lancamento(aeronave, 'tarifas', data, 'Tarifas aeroportuárias e de navegação',
-          pernas.length * TARIFAS_POR_PERNA[PROPULSAO.get(aeronave.modelo) === 'jato' ? 'jato' : PROPULSAO.get(aeronave.modelo) === 'turbo_helice' ? 'turbo_helice' : 'convencional'],
-          somarDias(data, 20), hoje, { viagem_id: viagem.id }));
-        if (tipo === 'proprietario' && PROPULSAO.get(aeronave.modelo) !== 'convencional') {
-          tabelas.lancamentos.push(lancamento(aeronave, 'comissaria', data, 'Comissaria de bordo', COMISSARIA_POR_VIAGEM, somarDias(data, 10), hoje,
-            { fornecedor_id: fornecedor.get('echo').id, viagem_id: viagem.id, pago_pelo_proprietario: sorteio.chance(0.3) }));
-        }
-      }
+      gravarViagem({ data, aeronave, desenho, tipo, dono, cancelada: data < hoje && sorteio.chance(0.06), sorteio, guardados: guardadosEm.get(data) || new Set() });
     }
   }
 

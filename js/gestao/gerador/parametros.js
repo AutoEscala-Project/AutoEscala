@@ -79,7 +79,7 @@ export const PILOTOS = Object.freeze([
   { nome: 'Thiago Bastos', curto: 'Thiago', habilitacoes: ['tipo_pc12', 'mnte', 'mlte', 'ifr'] },
   { nome: 'Renata Falcão', curto: 'Renata', habilitacoes: ['tipo_e50p', 'tipo_e55p', 'mlte', 'ifr'] },
   { nome: 'Diego Quintela', curto: 'Diego', habilitacoes: ['tipo_c25b', 'tipo_be20', 'mlte', 'ifr'] },
-  { nome: 'Patrícia Lemos', curto: 'Patrícia', habilitacoes: ['tipo_e55p', 'tipo_e50p', 'mlte', 'ifr'] },
+  { nome: 'Patrícia Lemos', curto: 'Patrícia', habilitacoes: ['tipo_e55p', 'tipo_e50p', 'tipo_be20', 'mlte', 'ifr'] },
   { nome: 'Gustavo Rangel', curto: 'Gustavo', habilitacoes: ['tipo_be20', 'mlte', 'mnte', 'ifr'] },
   { nome: 'Eduardo Sampaio', curto: 'Eduardo', habilitacoes: ['tipo_e50p', 'tipo_c25b', 'tipo_e55p', 'mlte', 'ifr'] }
 ]);

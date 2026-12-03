@@ -20,7 +20,9 @@
 <link rel="stylesheet" href="css/casca.css">
 <link rel="stylesheet" href="css/lista.css">
 <link rel="stylesheet" href="css/toque.css">
+<link rel="stylesheet" href="css/dialogos.css">
 <link rel="stylesheet" href="css/gestao/gestao.css">
+<link rel="stylesheet" href="css/gestao/telas.css">
 <script type="module" src="js/gestao/inicio.js"></script>
 </head>
 <body data-operacao="gestao">
@@ -32,6 +34,9 @@
   <symbol id="i-sair" viewBox="0 0 24 24"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></symbol>
   <symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/></symbol>
   <symbol id="i-aviso" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></symbol>
+  <symbol id="i-busca" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></symbol>
+  <symbol id="i-baixo" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-cima" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
 </svg>
 
 <header class="topo" data-regiao="topo">
@@ -82,13 +87,35 @@
     <p class="pn" id="sem-organizacao" hidden>Sua conta ainda não está em nenhuma organização. Peça ao administrador para incluí-la.</p>
   </section>
 
+  <!-- VOOS (js/gestao/views/voos.js): o resumo de hoje e os alertas, a semana por aeronave e a viagem escolhida
+       (#/voo/<id>), com os candidatos. "Escalar tripulação" só para quem grava a operação -->
   <section class="tela" id="s-voo">
     <h2>Voos</h2>
-    <p class="gestao-resumo" data-resumo="voo"></p>
+    <div class="voos-topo" id="voos-resumo"></div>
+    <div class="bar voos-barra">
+      <h3 class="voos-semana-titulo">Próximos 7 dias</h3>
+      <button type="button" class="btn" id="btn-escalar" hidden>Escalar tripulação</button>
+    </div>
+    <div class="pn voos-status" id="voos-status" role="status" hidden></div>
+    <div class="voos-semana" id="voos-semana"></div>
+    <div class="pn voos-detalhe" id="voos-detalhe" role="region" aria-label="Viagem escolhida"></div>
   </section>
-  <section class="tela" id="s-pil">
-    <h2>Pilotos</h2>
-    <p class="gestao-resumo" data-resumo="pil"></p>
+
+  <!-- PILOTOS (js/gestao/views/pilotos.js): a lista e o detalhe (js/views/mestre-detalhe.js), só de leitura -->
+  <section class="tela" id="s-pil" data-forma="lista-detalhe" data-vendo="lista">
+    <div class="md-lista" data-regiao="lista">
+      <h2>Pilotos</h2>
+      <div class="bar lista-barra">
+        <span class="lista-busca"><svg class="ico" aria-hidden="true"><use href="#i-busca"/></svg><input type="search" class="flt-ctrl" data-flt="pil" placeholder="Buscar piloto…" aria-label="Buscar piloto"></span>
+        <div class="lista-filtros">
+          <button type="button" class="btn quiet lista-inativos" id="pil-inativos" aria-pressed="false" hidden>Mostrar inativos</button>
+        </div>
+        <span class="contagem" id="pil-contagem" role="status"></span>
+      </div>
+      <p class="lista-aviso" id="pil-aviso" role="status" hidden></p>
+      <ul class="lista" id="pil" role="list" aria-label="Pilotos" data-lista="pil"></ul>
+    </div>
+    <div class="md-detalhe" id="det-pil" data-regiao="detalhe" role="region" aria-label="Piloto escolhido" tabindex="-1"></div>
   </section>
   <section class="tela" id="s-aer">
     <h2>Aeronaves</h2>
@@ -114,5 +141,17 @@
 
 <div id="toast-box" aria-live="polite"></div>
 <div id="anuncio" class="sr" role="status"></div>
+<!-- Escalar fora da regra (Voos): o operador confirma e escreve o motivo, que fica gravado na escala -->
+<dialog class="dlg" id="dlg-fora-da-regra" aria-labelledby="dlg-fora-titulo" aria-describedby="dlg-fora-texto">
+  <form method="dialog">
+    <h2 id="dlg-fora-titulo">Escalar fora da regra?</h2>
+    <p id="dlg-fora-texto"></p>
+    <label class="campo">Motivo <input type="text" id="dlg-fora-motivo" maxlength="300" required></label>
+    <div class="dlg-acoes">
+      <button type="submit" class="btn sec" value="voltar" formnovalidate>Voltar</button>
+      <button type="submit" class="btn" value="confirmar">Escalar fora da regra</button>
+    </div>
+  </form>
+</dialog>
 </body>
 </html>

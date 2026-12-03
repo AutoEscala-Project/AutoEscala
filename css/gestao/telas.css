@@ -1,0 +1,75 @@
+/* As telas da gestão de aeronaves (Voos, Pilotos): por cima das tabelas, da lista e do detalhe do app (css/componentes.css,
+   css/lista.css). Só as cores dos tokens de css/base.css */
+
+/* --- Voos --- */
+.voos-topo { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.voos-topo .pn { padding: 12px 16px; }
+.voos-topo h3 { margin: 0 0 6px; font-size: 15px; }
+.voos-topo p { margin: 0 0 6px; }
+.voos-lista { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.voos-lista .h { margin-left: 4px; }
+.alerta.erro, .alerta.erro a { color: var(--er); font-weight: 600; }
+.alerta.aviso { color: var(--wa); }
+.voos-barra { display: flex; align-items: center; gap: 12px; margin: 4px 0 8px; }
+.voos-semana-titulo { margin: 0; font-size: 15px; }
+.voos-status { padding: 10px 14px; margin-bottom: 10px; }
+.voos-status p { margin: 0 0 4px; }
+.voos-status ul { margin: 0; padding-left: 18px; }
+
+/* A semana: as aeronaves nas linhas, os dias nas colunas; a tabela rola de lado no celular */
+.voos-semana { margin-bottom: 16px; }
+.voos-grade { min-width: 860px; table-layout: fixed; }
+.voos-grade th[scope="row"] { position: static; width: 132px; background: var(--pn); border-bottom: 0; border-top: 1px solid var(--ln); vertical-align: top; }
+.voos-grade thead th:first-child { width: 132px; }
+.voos-grade th.hoje { color: var(--ac); }
+.voos-grade td { vertical-align: top; padding: 4px; }
+.voos-matricula { display: block; color: var(--ink); font-size: 14px; }
+.voos-grade th[scope="row"] .h { display: block; font-weight: 500; }
+.voo-barra {
+  display: block; width: 100%; text-align: left; margin: 0 0 4px; padding: 4px 6px; cursor: pointer;
+  border: 1px solid var(--ln2); border-left: 4px solid var(--ok); border-radius: 6px; background: var(--ok-bg); color: var(--ink);
+  font: 500 13px/1.3 'Barlow', system-ui, sans-serif;
+}
+.voo-barra.aberta { border-left-color: var(--er); background: var(--er-bg); }
+.voo-barra[aria-current="true"] { outline: 2px solid var(--ac); outline-offset: 1px; }
+.voo-hora { display: block; font-weight: 700; font-variant-numeric: tabular-nums; }
+.voo-crew { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voo-barra.aberta .voo-crew { color: var(--er); font-weight: 600; }
+
+/* A viagem escolhida */
+.voos-detalhe { padding: 14px 16px; }
+.voos-dica { margin: 0; }
+.voo-det h3 { margin: 0 0 2px; font-size: 17px; }
+.voo-det h4 { margin: 16px 0 6px; font-size: 15px; }
+.voo-pernas, .pil-validades { min-width: 0; margin: 10px 0; }
+.voo-pernas th, .pil-validades th { position: static; }
+.voo-tripulacao { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.voo-tripulacao li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.voo-fora { color: var(--wa); background: var(--wa-bg); border-radius: 6px; padding: 1px 8px; font-size: 13px; }
+.voo-aberta { color: var(--er); background: var(--er-bg); border-radius: 8px; padding: 8px 12px; margin: 0 0 8px; }
+.voo-candidatos { margin: 8px 0 0; padding-left: 26px; display: grid; gap: 2px; }
+.voo-candidatos li { display: grid; grid-template-columns: minmax(180px, 260px) 1fr auto; align-items: center; gap: 4px 14px; padding: 5px 0; border-top: 1px solid var(--ln); }
+.voo-candidatos .cand-nome .h { display: block; font-size: 13px; }
+.cand-motivo { color: var(--mu); }
+.cand-motivo.ok { color: var(--ok); font-weight: 600; }
+.voo-candidatos li.inapto .cand-nome a { color: var(--mu); }
+
+/* --- Pilotos: o painel da Lei, as validades e as viagens no detalhe --- */
+.pil-lei { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.pil-barra { display: inline-block; vertical-align: middle; width: 90px; height: 8px; border-radius: 4px; background: var(--neutro-bg); overflow: hidden; margin: 0 4px; }
+.pil-barra > span { display: block; height: 100%; width: var(--parte); background: var(--ac); }
+.pil-validades td { white-space: normal; }
+.situacao { display: inline-block; border-radius: 6px; padding: 0 6px; font-weight: 600; }
+.situacao.ok { color: var(--ok); background: var(--ok-bg); }
+.situacao.aviso { color: var(--wa); background: var(--wa-bg); }
+.situacao.erro { color: var(--er); background: var(--er-bg); }
+.pil-viagens { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+
+@media (max-width: 599px) {
+  .voo-candidatos li { grid-template-columns: 1fr; }
+  .voos-detalhe { padding: 12px; }
+  /* As validades no celular: a fonte embaixo do nome */
+  .pil-validades thead { display: none; }
+  .pil-validades tr { display: grid; grid-template-columns: 1fr auto; padding: 6px 0; border-top: 1px solid var(--ln); }
+  .pil-validades td { border: 0; padding: 2px 6px; }
+}
