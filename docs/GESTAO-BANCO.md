@@ -53,6 +53,43 @@ a de outra organização (`estrutura.test.sql` confere todas).
 | Finanças | `orcamentos`, `lancamentos` |
 | Dados pessoais (só o administrador) | `dados_pessoais_dos_pilotos`, `dados_pessoais_dos_proprietarios` |
 
+As principais ligações (as referências e as tabelas de dados pessoais ficam de fora do desenho; toda seta leva o
+`organizacao_id` junto):
+
+```mermaid
+erDiagram
+  organizacoes ||--o{ membros : "papel de cada conta"
+  organizacoes ||--o{ proprietarios : ""
+  organizacoes ||--o{ aeronaves : ""
+  organizacoes ||--o{ pilotos : ""
+  organizacoes ||--o{ fornecedores : ""
+  proprietarios ||--o{ cotas : ""
+  aeronaves ||--o{ cotas : "somam 100"
+  aeronaves ||--o| consultas_rab : "a última"
+  aeronaves ||--o{ documentos_da_aeronave : ""
+  aeronaves ||--o{ indisponibilidades_da_aeronave : ""
+  aeronaves ||--o{ viagens : ""
+  proprietarios ||--o{ viagens : "de quem é"
+  viagens ||--|{ pernas : "em ordem"
+  viagens ||--o{ tripulantes : "um comandante"
+  pilotos ||--o{ tripulantes : ""
+  pilotos ||--o{ habilitacoes_do_piloto : ""
+  pilotos ||--o{ documentos_do_piloto : ""
+  pilotos ||--o{ ausencias_do_piloto : ""
+  fornecedores ||--o{ servicos_do_fornecedor : ""
+  fornecedores ||--o{ certificacoes_do_fornecedor : ""
+  cotacoes ||--o{ propostas : ""
+  fornecedores ||--o{ propostas : ""
+  propostas |o--o| ordens_de_servico : "a escolhida"
+  aeronaves ||--o{ ordens_de_servico : ""
+  ordens_de_servico ||--o{ avaliacoes : ""
+  aeronaves ||--o{ proximas_inspecoes : ""
+  aeronaves ||--o{ orcamentos : ""
+  aeronaves ||--o{ lancamentos : ""
+  viagens |o--o{ lancamentos : ""
+  ordens_de_servico |o--o{ lancamentos : ""
+```
+
 ### Cada fato uma vez
 
 - **Calculado, não gravado:** o "vence em" de um documento, a situação de um lançamento (pago, a pagar, vencido, a
@@ -104,4 +141,28 @@ gravados só pelos scripts.
 ## A API
 
 O esquema entra nos esquemas expostos do PostgREST pela API de gestão (`GET` e `PATCH /v1/projects/<ref>/postgrest`).
-O script faz isso depois das migrações e confere em seguida. O app o lê com `supabase.schema('gestao')`.
+O script faz isso depois das migrações e confere em seguida. O app cria o cliente com `db: { schema: 'gestao' }`.
+
+## Os dados da demonstração
+
+A organização da demonstração (`organizacoes.demonstracao = true`) é preenchida pelo mesmo gerador que serve o modo
+local (`js/gestao/gerador/`), com as datas contadas a partir do dia escolhido. O script de semeadura vem com o perfil
+gestão (`scripts/semear-gestao-previa.mjs`): ele recusa a produção, apaga e refaz **só** a organização da demonstração e
+inclui os membros pelos e-mails passados. Nada de dados reais: sem CPF, CNPJ, telefone ou e-mail nos dados.
+
+## Levar o esquema para um projeto da A2
+
+O esquema não depende de nada do `public` nem da escola: dá para levá-lo para um projeto Supabase só da A2.
+
+1. Crie o projeto (de preferência em São Paulo, `sa-east-1`) e anote o ref.
+2. `supabase login` com uma conta que tenha acesso a ele.
+3. Rode `SECO=1 node scripts/aplicar-gestao.mjs --ref <ref>` e, depois, sem o `SECO` (o script aceita qualquer projeto
+   que não seja o da produção). As mesmas migrações, a mesma ordem, a
+   mesma anotação em `gestao.migracoes_aplicadas`; o script também expõe o esquema na API.
+4. `node scripts/testar-banco.mjs --pasta supabase/gestao/testes --via-cli --ref <ref>`.
+5. Crie a organização da A2 e os membros (um `insert` como `service_role`, ou o script de semeadura adaptado a uma
+   organização sem `demonstracao`). Os dados da demonstração ficam na prévia.
+6. No app, o projeto novo entra em `js/config-supabase.js` e na política de segurança de `gestao.html` (`connect-src`).
+
+Ficam para essa hora: o Storage dos documentos (os PDFs do CA, do seguro), a autenticação da A2 (os convites e o
+domínio dos e-mails) e as cópias de segurança do plano do projeto.
