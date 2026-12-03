@@ -151,7 +151,8 @@ export function gerarDemonstracao(hoje) {
       id: id(`doc-aeronave:${a.matricula}:${tipo}`), organizacao_id: ORG, aeronave_id: a.id, tipo, numero,
       emissao: validade ? somarDias(validade, -365) : null, validade, fonte, consultado_em: fonte === 'rab' ? consultadoEm : null });
     doc('ca', somarDias(hoje, fixo.inteiro(240, 900)), 'rab');
-    doc('cva', somarDias(hoje, fixo.inteiro(40, 330)), 'rab');
+    const cva = somarDias(hoje, fixo.inteiro(40, 330));
+    doc('cva', a.matricula === cenarios.cva.matricula ? cenarios.cva.validade : cva, 'rab');
     doc('seguro_reta', somarDias(hoje, fixo.inteiro(30, 330)), 'operador');
     doc('licenca_de_estacao', null, 'operador');
   });
@@ -222,6 +223,18 @@ export function gerarDemonstracao(hoje) {
       descricao: i % 2 ? 'Inspeção de 100 horas' : 'Inspeção de fase', data_limite: somarDias(hoje, fixo.inteiro(25, 200)),
       horas_restantes: fixo.inteiro(40, 300) / 2, informada_em: somarDias(hoje, -fixo.inteiro(5, 40)) });
   });
+
+  // 8: a ordem de serviço aberta, de ontem a amanhã; os dias ficam bloqueados para as viagens sorteadas
+  {
+    const m = cenarios.manutencao;
+    const a = aeronaves.find(x => x.matricula === m.matricula);
+    tabelas.ordens_de_servico.push({ id: id(`os:${a.matricula}:${m.de}`), organizacao_id: ORG, fornecedor_id: fornecedor.get(m.fornecedor).id,
+      aeronave_id: a.id, proposta_id: null, descricao: m.descricao, de: m.de, ate: m.ate, situacao: 'aberta', valor_previsto: m.valor });
+    for (let d = m.de; d <= m.ate; d = somarDias(d, 1)) bloqueado.add(`${a.id}:${d}`);
+    // 7: depois do fim do CVA, a aeronave só tem a viagem do cenário (as sorteadas não entram)
+    const semCva = aeronaves.find(x => x.matricula === cenarios.cva.matricula);
+    for (let d = somarDias(cenarios.cva.validade, 1); d <= somarDias(hoje, 30); d = somarDias(d, 1)) bloqueado.add(`${semCva.id}:${d}`);
+  }
 
   // As viagens, dia a dia, e a tripulação: primeiro as dos cenários, depois as sorteadas. Por piloto: a liberação da última
   // viagem e os minutos voados em cada mês

@@ -98,7 +98,7 @@ test.describe('A gestão de aeronaves', () => {
     await servirComoSite(context, PREVIA);
     const pedidos = vigiarPedidos(context, `https://${PREVIA}`);
     await page.goto(`https://${PREVIA}/gestao?local=1&hoje=2026-12-16#/aer`);
-    await expect(page.locator('#s-aer .gestao-resumo')).toHaveText('10 aeronaves.');
+    await expect(page.locator('#aer .lista-linha')).toHaveCount(10);
     expect(pedidos.deFora).toEqual([]);
   });
 

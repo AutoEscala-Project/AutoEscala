@@ -117,13 +117,33 @@
     </div>
     <div class="md-detalhe" id="det-pil" data-regiao="detalhe" role="region" aria-label="Piloto escolhido" tabindex="-1"></div>
   </section>
-  <section class="tela" id="s-aer">
-    <h2>Aeronaves</h2>
-    <p class="gestao-resumo" data-resumo="aer"></p>
+  <!-- AERONAVES (js/gestao/views/aeronaves.js): a lista e o detalhe (js/views/mestre-detalhe.js), só de leitura -->
+  <section class="tela" id="s-aer" data-forma="lista-detalhe" data-vendo="lista">
+    <div class="md-lista" data-regiao="lista">
+      <h2>Aeronaves</h2>
+      <div class="bar lista-barra">
+        <span class="lista-busca"><svg class="ico" aria-hidden="true"><use href="#i-busca"/></svg><input type="search" class="flt-ctrl" data-flt="aer" placeholder="Buscar matrícula ou modelo…" aria-label="Buscar aeronave pela matrícula ou pelo modelo"></span>
+        <div class="lista-filtros">
+          <button type="button" class="btn quiet lista-inativos" id="aer-inativos" aria-pressed="false" hidden>Mostrar inativas</button>
+        </div>
+        <span class="contagem" id="aer-contagem" role="status"></span>
+      </div>
+      <p class="lista-aviso" id="aer-aviso" role="status" hidden></p>
+      <ul class="lista" id="aer" role="list" aria-label="Aeronaves" data-lista="aer"></ul>
+    </div>
+    <div class="md-detalhe" id="det-aer" data-regiao="detalhe" role="region" aria-label="Aeronave escolhida" tabindex="-1"></div>
   </section>
+
+  <!-- DOCUMENTOS (js/gestao/views/documentos.js): a matriz das aeronaves e dos pilotos, os filtros e o CSV -->
   <section class="tela" id="s-doc">
     <h2>Documentos</h2>
-    <p class="gestao-resumo" data-resumo="doc"></p>
+    <div class="bar doc-barra">
+      <label class="doc-filtro">Situação <select id="doc-situacao"></select></label>
+      <label class="doc-filtro">Documento <select id="doc-tipo"></select></label>
+      <span class="contagem" id="doc-contagem" role="status"></span>
+      <button type="button" class="btn sec" id="btn-exportar-csv">Exportar CSV</button>
+    </div>
+    <div id="doc-matrizes"></div>
   </section>
   <section class="tela" id="s-fin">
     <h2>Financeiro <span class="gestao-prototipo">Protótipo</span></h2>

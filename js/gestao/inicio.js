@@ -11,6 +11,8 @@ import { criarDados } from './dados.js';
 import { hojeEmSaoPaulo } from './datas.js';
 import { modoDaGestao } from './modo.js';
 import { entrarNoBanco, sair } from './sessao.js';
+import { criarTelaDeAeronaves } from './views/aeronaves.js';
+import { criarTelaDeDocumentos } from './views/documentos.js';
 import { criarTelaDePilotos } from './views/pilotos.js';
 import { criarTelaDeVoos } from './views/voos.js';
 
@@ -20,8 +22,6 @@ const plural = (n, um, varios) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um :
 function resumir(dados) {
   const t = nome => dados.tabela(nome).length;
   return {
-    aer: `${plural(t('aeronaves'), 'aeronave', 'aeronaves')}.`,
-    doc: `${plural(t('documentos_da_aeronave') + t('documentos_do_piloto'), 'documento', 'documentos')}.`,
     fin: `${plural(t('lancamentos'), 'lançamento', 'lançamentos')}.`,
     for: `${plural(t('fornecedores'), 'fornecedor', 'fornecedores')}.`,
     ana: `${plural(t('proprietarios'), 'proprietário', 'proprietários')}.`
@@ -37,7 +37,10 @@ async function abrir(backend, organizacao, { hoje, faixa, reiniciar = null, aoSa
   const dados = await criarDados(backend, organizacao).carregar();
   if (faixa) mostrarFaixa({ texto: faixa, reiniciar });
   const resumos = resumir(dados);
-  const telas = { voo: criarTelaDeVoos({ dados, hoje }), pil: criarTelaDePilotos({ dados, hoje }) };
+  const telas = {
+    voo: criarTelaDeVoos({ dados, hoje }), pil: criarTelaDePilotos({ dados, hoje }),
+    aer: criarTelaDeAeronaves({ dados, hoje }), doc: criarTelaDeDocumentos({ dados, hoje })
+  };
   quandoAbrir(({ tela, item }) => {
     if (telas[tela]) telas[tela].mostrar({ item });
     else $(`[data-resumo="${tela}"]`).textContent = resumos[tela];
