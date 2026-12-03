@@ -19,11 +19,16 @@ const TYPES = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
-  '.ico': 'image/x-icon'
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8'
 };
+// Como o Cloudflare (html_handling, wrangler.jsonc): /gestao é a página gestao.html
+const SEM_EXTENSAO = { '/gestao': '/gestao.html' };
 
 createServer(async (req, res) => {
-  const { pathname } = new URL(req.url, 'http://localhost');
+  const { pathname: pedido } = new URL(req.url, 'http://localhost');
+  const pathname = SEM_EXTENSAO[pedido] || pedido;
   let file = normalize(join(ROOT, decodeURIComponent(pathname)));
   if (file !== ROOT && !file.startsWith(ROOT.endsWith(sep) ? ROOT : ROOT + sep)) {
     res.writeHead(403).end();

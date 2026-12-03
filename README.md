@@ -445,6 +445,31 @@ A TV fica ligada dias seguidos, sem ninguém por perto, e nunca mostra um quadro
   "Configurar painel" chega a todas as TVs em até um minuto. Nada disso depende da migração nem da função: sem elas, a
   TV mostra o padrão e "Meteorologia indisponível", como antes.
 
+## Gestão de aeronaves (só na prévia)
+
+Uma página à parte, `gestao.html` (`/gestao`), para a gestão de aeronaves executivas: voos com a tripulação, pilotos,
+aeronaves, documentos, o financeiro e os fornecedores (protótipos) e a análise. Ela só vai para a pasta da prévia
+(`SO_NA_PREVIA` em `scripts/marcas.mjs`), e no endereço da produção recusa abrir, antes de criar qualquer cliente
+(`js/gestao/modo.js`). Não carrega o app da escola: só os módulos comuns (`dom`, `format`, a navegação do mestre-detalhe).
+
+| Endereço | O que abre |
+| --- | --- |
+| `/gestao?local=1` (`&hoje=AAAA-MM-DD`) | a demonstração sem rede: os dados do gerador (`js/gestao/gerador/`), o Administrador, "Reiniciar demonstração" |
+| `/gestao` na prévia, `/gestao?supabase=previa` no localhost | o esquema `gestao` da prévia, com login (docs/GESTAO-BANCO.md) |
+
+Os dados são fictícios e gerados no código (matrículas conferidas fora do RAB, nomes inventados, sem CPF, CNPJ, telefone
+ou e-mail), e a faixa "Demonstração · dados fictícios" fica no topo. As fontes (Barlow, OFL) e o jsPDF vêm do próprio
+endereço (`fontes/`, `bibliotecas/`, os mesmos arquivos que index.html pede aos CDNs, com a mesma integridade). A
+organização da demonstração na prévia é refeita por:
+
+```sh
+SECO=1 node scripts/semear-gestao-previa.mjs --hoje 2026-12-16 --administrador <e-mail>   # ensaio
+node scripts/semear-gestao-previa.mjs --hoje 2026-12-16 --administrador <e-mail> --gestor <e-mail>
+```
+
+A conta `demonstracao.a2@autoescala.invalid` (gestor) ganha uma senha nova a cada vez, gravada só em
+`~/AutoEscala-demonstracao/conta-demonstracao.txt` (modo 600). Os testes: `test/unit/gestao/` e `test/e2e/gestao/`.
+
 ## Formato dos dados
 
 O cadastro e cada dia guardam a versão do formato (campo `esquema`). Para mudar o formato, acrescente um passo em

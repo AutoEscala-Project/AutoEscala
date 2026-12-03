@@ -55,9 +55,12 @@ export const TROCAS = Object.freeze({
   ]
 });
 
-// Os arquivos de uma marca só: a pasta da outra fica sem eles
+// Os arquivos (e as pastas) de um ambiente só: a pasta do outro fica sem eles. Na prévia, além da marca neutra, a gestão
+// de aeronaves inteira (gestao.html e o que só ela carrega: js/gestao, css/gestao, as fontes e o jsPDF servidos do próprio
+// endereço). A produção nunca recebe nada dela
 export const SO_NA_PRODUCAO = Object.freeze(['img/acpm-aguia.png', 'img/favicon-32.png', 'img/apple-touch-icon.png']);
-export const SO_NA_PREVIA = Object.freeze(['img/autoescala.svg', 'img/autoescala-32.png', 'img/autoescala-180.png']);
+export const GESTAO = Object.freeze(['gestao.html', 'js/gestao', 'css/gestao', 'fontes', 'bibliotecas']);
+export const SO_NA_PREVIA = Object.freeze(['img/autoescala.svg', 'img/autoescala-32.png', 'img/autoescala-180.png', ...GESTAO]);
 
 const vezes = (texto, trecho) => texto.split(trecho).length - 1;
 

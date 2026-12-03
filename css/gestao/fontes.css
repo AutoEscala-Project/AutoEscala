@@ -1,0 +1,9 @@
+/* As fontes da gestão de aeronaves (gestao.html), servidas pelo próprio endereço: a demonstração sem rede não pede nada
+   ao Google. Barlow e Barlow Semi Condensed (SIL Open Font License 1.1: fontes/OFL-*.txt), o subconjunto latino, os
+   mesmos pesos que index.html pede ao Google Fonts */
+@font-face { font-family: 'Barlow'; font-style: normal; font-weight: 400; font-display: swap; src: url("../../fontes/barlow-400.woff2") format("woff2"); }
+@font-face { font-family: 'Barlow'; font-style: normal; font-weight: 500; font-display: swap; src: url("../../fontes/barlow-500.woff2") format("woff2"); }
+@font-face { font-family: 'Barlow'; font-style: normal; font-weight: 600; font-display: swap; src: url("../../fontes/barlow-600.woff2") format("woff2"); }
+@font-face { font-family: 'Barlow Semi Condensed'; font-style: normal; font-weight: 500; font-display: swap; src: url("../../fontes/barlow-semi-condensed-500.woff2") format("woff2"); }
+@font-face { font-family: 'Barlow Semi Condensed'; font-style: normal; font-weight: 600; font-display: swap; src: url("../../fontes/barlow-semi-condensed-600.woff2") format("woff2"); }
+@font-face { font-family: 'Barlow Semi Condensed'; font-style: normal; font-weight: 700; font-display: swap; src: url("../../fontes/barlow-semi-condensed-700.woff2") format("woff2"); }

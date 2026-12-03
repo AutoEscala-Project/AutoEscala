@@ -9,7 +9,7 @@ import { algumDialogoAberto, gavetaDoEsc, ponteiroApertado, depoisDoClique, anun
 import { vizinhoNaLista, teclaNaLista, primeiraDaBusca } from '../lista.js';
 import { criarLista } from './lista.js';
 import { criarDetalhe } from './detalhe.js';
-import { itemNoEndereco, telaAberta } from './telas.js';
+import { itemNoEndereco, telaAberta } from './navegacao.js';
 
 // Uma vista só: abaixo de 800 px de largura da janela (a moldura de altura fixa começa nos mesmos 800 px)
 const umaVista = () => typeof matchMedia === 'function' && matchMedia('(max-width: 799px)').matches;
