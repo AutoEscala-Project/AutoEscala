@@ -42,8 +42,9 @@ function arquivosCarregados(base = RAIZ, paginas = PAGINAS) {
   }
   while (fila.length) {
     const arquivo = fila.shift();
-    // Só o CSS e o JS carregam outros arquivos (imagens e planilhas não são lidas)
-    if (!/\.(css|js)$/.test(arquivo) || !existsSync(join(base, arquivo))) continue;
+    // Só o CSS e o JS carregam outros arquivos (imagens e planilhas não são lidas). As bibliotecas de terceiros
+    // (bibliotecas/, o jsPDF da gestão) não carregam arquivos do app: os nomes dentro delas ('generated.pdf') não são caminhos
+    if (!/\.(css|js)$/.test(arquivo) || arquivo.startsWith('bibliotecas/') || !existsSync(join(base, arquivo))) continue;
     const texto = ler(arquivo);
     if (arquivo.endsWith('.css')) {
       for (const m of texto.matchAll(/@import\s+(?:url\()?\s*["']?([^"')\s;]+)|url\(\s*["']?([^"')]+)/g)) {

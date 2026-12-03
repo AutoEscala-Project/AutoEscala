@@ -23,6 +23,10 @@
 <link rel="stylesheet" href="css/dialogos.css">
 <link rel="stylesheet" href="css/gestao/gestao.css">
 <link rel="stylesheet" href="css/gestao/telas.css">
+<!-- O jsPDF e o AutoTable do PDF do relatório (Análise): os mesmos arquivos e a mesma integridade de index.html, do mesmo
+     endereço (a demonstração sem rede exporta o PDF) -->
+<script defer src="bibliotecas/jspdf-4.2.1.umd.min.js" integrity="sha512-plOdviVmws4Y3JAvbnpfKb2hVxKM1lCwsi3vmElYRj+tiDLffZ4FVUj5a8vyKJ9pIgl8JCAHEJ4D1iUKBecswg=="></script>
+<script defer src="bibliotecas/jspdf.plugin.autotable-5.0.9.min.js" integrity="sha512-p73fJ+Q5sCDFsEa54+EWEEWYipUV2Dc7L+E+yp6jSud5Ht1zbEqiI3OuatH5EDdDLxnOW/UN+FwBu8l+4klwLQ=="></script>
 <script type="module" src="js/gestao/inicio.js"></script>
 </head>
 <body data-operacao="gestao">
@@ -173,9 +177,21 @@
     </div>
     <div class="md-detalhe" id="det-for" data-regiao="detalhe" role="region" aria-label="Fornecedor escolhido" tabindex="-1"></div>
   </section>
+  <!-- ANÁLISE (js/gestao/views/analise.js): o relatório do proprietário de um mês, com o PDF, e os indicadores da frota -->
   <section class="tela" id="s-ana">
     <h2>Análise</h2>
-    <p class="gestao-resumo" data-resumo="ana"></p>
+    <div class="pn ana-relatorio">
+      <div class="bar ana-barra">
+        <label class="doc-filtro">Proprietário <select id="ana-proprietario"></select></label>
+        <label class="doc-filtro">Mês <select id="ana-mes"></select></label>
+        <button type="button" class="btn" id="btn-exportar-pdf">Exportar PDF</button>
+      </div>
+      <article id="ana-relatorio" aria-label="Relatório do proprietário"></article>
+    </div>
+    <div class="pn ana-relatorio">
+      <h3 id="ana-frota-titulo">Indicadores da frota</h3>
+      <div id="ana-indicadores"></div>
+    </div>
   </section>
 </main>
 

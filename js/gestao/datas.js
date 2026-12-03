@@ -39,3 +39,7 @@ export function instante(data, minuto) {
 
 /** Os minutos entre dois instantes. */
 export const minutosEntre = (de, ate) => Math.round((new Date(ate) - new Date(de)) / 6e4);
+
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+/** O mês por extenso: "novembro de 2026". */
+export const nomeDoMes = data => `${MESES[Number(data.slice(5, 7)) - 1]} de ${data.slice(0, 4)}`;

@@ -12,21 +12,12 @@ import { hojeEmSaoPaulo } from './datas.js';
 import { modoDaGestao } from './modo.js';
 import { entrarNoBanco, sair } from './sessao.js';
 import { criarTelaDeAeronaves } from './views/aeronaves.js';
+import { criarTelaDeAnalise } from './views/analise.js';
 import { criarTelaDeDocumentos } from './views/documentos.js';
 import { criarTelaDeFinanceiro } from './views/financeiro.js';
 import { criarTelaDeFornecedores } from './views/fornecedores.js';
 import { criarTelaDePilotos } from './views/pilotos.js';
 import { criarTelaDeVoos } from './views/voos.js';
-
-const plural = (n, um, varios) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
-
-// O resumo das telas que ainda não chegaram: o que a organização tem
-function resumir(dados) {
-  const t = nome => dados.tabela(nome).length;
-  return {
-    ana: `${plural(t('proprietarios'), 'proprietário', 'proprietários')}.`
-  };
-}
 
 function recusar(texto) {
   $('#recusado-texto').textContent = texto;
@@ -36,16 +27,13 @@ function recusar(texto) {
 async function abrir(backend, organizacao, { hoje, faixa, reiniciar = null, aoSair = null }) {
   const dados = await criarDados(backend, organizacao).carregar();
   if (faixa) mostrarFaixa({ texto: faixa, reiniciar });
-  const resumos = resumir(dados);
   const telas = {
     voo: criarTelaDeVoos({ dados, hoje }), pil: criarTelaDePilotos({ dados, hoje }),
     aer: criarTelaDeAeronaves({ dados, hoje }), doc: criarTelaDeDocumentos({ dados, hoje }),
-    fin: criarTelaDeFinanceiro({ dados, hoje }), for: criarTelaDeFornecedores({ dados, hoje })
+    fin: criarTelaDeFinanceiro({ dados, hoje }), for: criarTelaDeFornecedores({ dados, hoje }),
+    ana: criarTelaDeAnalise({ dados, hoje })
   };
-  quandoAbrir(({ tela, item }) => {
-    if (telas[tela]) telas[tela].mostrar({ item });
-    else $(`[data-resumo="${tela}"]`).textContent = resumos[tela];
-  });
+  quandoAbrir(({ tela, item }) => telas[tela].mostrar({ item }));
   montarCasca({ organizacao, papel: organizacao.papel, sair: aoSair });
 }
 

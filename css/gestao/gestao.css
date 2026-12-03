@@ -22,7 +22,6 @@ main#conteudo > section > h2 { margin: 4px 0 12px; }
 }
 .topo-nav .gestao-prototipo { color: inherit; opacity: .8; margin-left: 6px; font-size: 11px; }
 
-.gestao-resumo { color: var(--mu); }
 .gestao-organizacoes { list-style: none; padding: 8px; margin: 0; max-width: 520px; }
 .gestao-organizacoes button { width: 100%; text-align: left; }
 
