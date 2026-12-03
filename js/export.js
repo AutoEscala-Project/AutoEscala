@@ -12,6 +12,7 @@ import { MODELO, nomeDaPlanilha, montarPlanilha } from './planilha.js';
 import { MIME } from './planilha-temporaria.js';
 import { ApiClient } from './storage.js';
 import { fechamentosDoEstado } from './fechamentos.js';
+import { MARCA } from './marca.js';
 
 // Baixa o arquivo pelo navegador; o navegador que não deixar recebe um aviso (o que é: "o CSV", "o PDF", "a planilha")
 function baixar(nome, dados, oQue) {
@@ -48,14 +49,14 @@ export function pdf() {
   const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const { out, al, tot } = RES;
   // O documento é a escala de voo do dia; o programa que o gerou, o AutoEscala (nos metadados do PDF)
-  doc.setProperties({ title: `Escala de Voo - ACPM - ${DATA.split('-').reverse().join('/')}`, creator: 'AutoEscala - ACPM' });
+  doc.setProperties({ title: `${MARCA.escalaDeVoo} - ${DATA.split('-').reverse().join('/')}`, creator: MARCA.nome });
   const rej = al.filter(a => a.t === 'err').length;
   const dt = DATA.split('-').reverse().join('/');
   const H = { fillColor: [18, 38, 58] };
   const Y = () => doc.lastAutoTable.finalY + 8;
   const hrs = a => fmtH(sumUniqueOperationalHours(a));
 
-  doc.setFontSize(18); doc.text('Escala de Voo - ACPM', 14, 15);
+  doc.setFontSize(18); doc.text(MARCA.escalaDeVoo, 14, 15);
   doc.setFontSize(11);
   doc.text(`Data da escala: ${dt}     Emitida em: ${new Date().toLocaleString('pt-BR')}`, 14, 22);
   doc.text(`Missões pedidas: ${tot}     Atendidas: ${tot - rej}     Horas escaladas: ${hrs(out)}     Alertas: ${al.length}`, 14, 28);
@@ -102,7 +103,7 @@ export function pdf() {
   const n = doc.getNumberOfPages(), pw = doc.internal.pageSize.getWidth(), ph = doc.internal.pageSize.getHeight();
   for (let i = 1; i <= n; i++) {
     doc.setPage(i); doc.setFontSize(8);
-    doc.text(`ACPM - Escala de ${dt} - Página ${i} de ${n}`, pw - 14, ph - 6, { align: 'right' });
+    doc.text(`${MARCA.sigla} - Escala de ${dt} - Página ${i} de ${n}`, pw - 14, ph - 6, { align: 'right' });
   }
 
   const ok = baixar(`escala-acpm-${dt.split('/').reverse().join('-')}.pdf`, doc.output('blob'), 'o PDF');

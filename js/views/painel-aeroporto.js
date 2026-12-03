@@ -12,6 +12,7 @@ import { quadroDeMissoes, quadroDePartidas, quadroDeChegadas, minutoDoQuadro, te
 import { QUADROS_DO_PAINEL, normalizarPainel, colunasVisiveis, rotuloDaColuna, quadroValido, listasNaLargura } from '../config-do-painel.js';
 import { estadoDaMeteorologia, pedirMeteorologia, aoMudarMeteorologia } from '../meteorologia.js';
 import { faixaDaMeteorologia, secaoDaMeteorologia } from './meteorologia.js';
+import { MARCA } from '../marca.js';
 
 const TROCA_MS = 10000;
 const POR_PAGINA = 12;
@@ -153,7 +154,7 @@ function quadroHtml() {
   const agora = new Date();
   const listas = tela.listas.map((_, n) => listaHtml(tela, n, { titulo, vazio, colunas, linhasPorLista })).join('');
   return `<div class="fids-topo">
-      <img class="fids-logo" src="img/acpm-aguia.png" alt="ACPM">
+      <img class="fids-logo" src="${MARCA.logo}" alt="${MARCA.textoDoLogo}">
       <div class="fids-nome"><h3 class="fids-titulo">${titulo}</h3>${data === hoje ? '' : `<small class="fids-data">${esc(rotuloDaData(data, hoje).dia)}</small>`}</div>
       <svg class="fids-aviao" aria-hidden="true"><use href="#${icone}"/></svg>
       <div class="fids-relogio"><b class="fids-hora">${hm(minutoDoDia(agora))}</b><small>página ${tela.pagina}/${tela.paginas}</small></div>
