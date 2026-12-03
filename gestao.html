@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- A gestão de aeronaves: uma página à parte do app da escola, só na prévia (scripts/marcas.mjs a deixa fora da pasta da
+     produção). A política só deixa conversar com o banco da prévia (e o servidor falso dos testes): o navegador recusa o da
+     produção. As fontes e o jsPDF vêm do próprio endereço (a demonstração sem rede); o supabase-js, só no modo com banco
+     (js/gestao/cliente.js). test/unit/gestao/pagina.test.js confere. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/; style-src 'self'; style-src-elem 'self'; style-src-attr 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self' https://llylkdgfuagzdaualvqa.supabase.co https://acpm-teste.supabase.invalid; object-src 'none'; base-uri 'self'; form-action 'self'">
+<title>AutoEscala · Gestão de aeronaves</title>
+<meta name="application-name" content="AutoEscala">
+<meta name="robots" content="noindex">
+<meta name="description" content="AutoEscala para a gestão de aeronaves: voos, pilotos, aeronaves, documentos e o relatório do proprietário.">
+<link rel="icon" type="image/png" sizes="32x32" href="img/autoescala-32.png">
+<link rel="apple-touch-icon" href="img/autoescala-180.png">
+<link rel="stylesheet" href="css/gestao/fontes.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/componentes.css">
+<link rel="stylesheet" href="css/casca.css">
+<link rel="stylesheet" href="css/lista.css">
+<link rel="stylesheet" href="css/toque.css">
+<link rel="stylesheet" href="css/gestao/gestao.css">
+<script type="module" src="js/gestao/inicio.js"></script>
+</head>
+<body data-operacao="gestao">
+<a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+<!-- Ícones de traço: <svg class="ico"><use href="#i-nome"/></svg> -->
+<svg xmlns="http://www.w3.org/2000/svg" hidden>
+  <symbol id="i-aviao" viewBox="0 0 24 24"><path d="M12 2.5c.8 0 1.5.7 1.5 1.5v5.5l7 4v2l-7-2v4.2l2 1.6V21L12 20l-3.5 1v-1.7l2-1.6v-4.2l-7 2v-2l7-4V4c0-.8.7-1.5 1.5-1.5z"/></symbol>
+  <symbol id="i-sair" viewBox="0 0 24 24"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/></symbol>
+  <symbol id="i-aviso" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></symbol>
+</svg>
+
+<header class="topo" data-regiao="topo">
+  <h1 class="topo-marca"><img class="topo-logo" src="img/autoescala.svg" alt="" width="24" height="24"><span class="topo-titulo">AutoEscala</span></h1>
+  <!-- As telas da gestão (js/gestao/telas.js): cada papel vê as dele (js/gestao/casca.js monta a lista) -->
+  <nav class="topo-nav" id="navegacao" aria-label="Telas" hidden>
+    <ul class="topo-nav-lista" id="navegacao-lista"></ul>
+  </nav>
+  <div class="hd-tools">
+    <span class="gestao-conta" id="gestao-conta" hidden><span id="gestao-organizacao"></span><span class="gestao-conta-sep"> · </span><span id="gestao-papel"></span></span>
+    <button class="hd-btn" type="button" id="btn-sair" hidden><svg class="ico" aria-hidden="true"><use href="#i-sair"/></svg><span class="hd-txt">Sair</span></button>
+  </div>
+</header>
+
+<!-- A faixa da demonstração: os dados são fictícios; sem rede, "Reiniciar demonstração" volta ao que o gerador fez -->
+<div class="faixa-demonstracao" id="faixa-demonstracao" role="note" hidden>
+  <strong>Demonstração · dados fictícios</strong>
+  <span id="faixa-demonstracao-texto"></span>
+  <button class="btn sec" type="button" id="btn-reiniciar" hidden>Reiniciar demonstração</button>
+</div>
+
+<main id="conteudo" data-regiao="tela">
+  <section id="s-abrindo" class="on">
+    <p class="h" role="status">Abrindo…</p>
+  </section>
+
+  <!-- O endereço que não abre a gestão (o da produção, ou sem ?local=1 nem ?supabase= no localhost) -->
+  <section id="s-recusado">
+    <h2>Gestão de aeronaves</h2>
+    <p class="pn" id="recusado-texto" role="alert"></p>
+  </section>
+
+  <!-- LOGIN (o banco da prévia: uma conta que é membro de uma organização) -->
+  <section id="s-login">
+    <h2>Entrar</h2>
+    <form class="pn login" id="form-login">
+      <label>E-mail <input type="email" id="login-email" autocomplete="username" required aria-describedby="login-erro"></label>
+      <label>Senha <input type="password" id="login-senha" autocomplete="current-password" required aria-describedby="login-erro"></label>
+      <button class="btn" type="submit" id="btn-entrar">Entrar</button>
+      <p id="login-erro" role="alert"></p>
+    </form>
+  </section>
+
+  <!-- A conta em mais de uma organização: escolher uma -->
+  <section id="s-organizacoes">
+    <h2>Escolha a organização</h2>
+    <ul class="pn gestao-organizacoes" id="lista-organizacoes"></ul>
+    <p class="pn" id="sem-organizacao" hidden>Sua conta ainda não está em nenhuma organização. Peça ao administrador para incluí-la.</p>
+  </section>
+
+  <section class="tela" id="s-voo">
+    <h2>Voos</h2>
+    <p class="gestao-resumo" data-resumo="voo"></p>
+  </section>
+  <section class="tela" id="s-pil">
+    <h2>Pilotos</h2>
+    <p class="gestao-resumo" data-resumo="pil"></p>
+  </section>
+  <section class="tela" id="s-aer">
+    <h2>Aeronaves</h2>
+    <p class="gestao-resumo" data-resumo="aer"></p>
+  </section>
+  <section class="tela" id="s-doc">
+    <h2>Documentos</h2>
+    <p class="gestao-resumo" data-resumo="doc"></p>
+  </section>
+  <section class="tela" id="s-fin">
+    <h2>Financeiro <span class="gestao-prototipo">Protótipo</span></h2>
+    <p class="gestao-resumo" data-resumo="fin"></p>
+  </section>
+  <section class="tela" id="s-for">
+    <h2>Fornecedores <span class="gestao-prototipo">Protótipo</span></h2>
+    <p class="gestao-resumo" data-resumo="for"></p>
+  </section>
+  <section class="tela" id="s-ana">
+    <h2>Análise</h2>
+    <p class="gestao-resumo" data-resumo="ana"></p>
+  </section>
+</main>
+
+<div id="toast-box" aria-live="polite"></div>
+<div id="anuncio" class="sr" role="status"></div>
+</body>
+</html>

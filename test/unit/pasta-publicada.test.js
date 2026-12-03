@@ -13,6 +13,8 @@ import { SO_NA_PRODUCAO, SO_NA_PREVIA } from '../../scripts/marcas.mjs';
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const PAGINAS = ['index.html', 'painel.html', 'planilha.html'];
+// A gestão de aeronaves (gestao.html) é só da prévia
+const PAGINAS_DA_PREVIA = [...PAGINAS, 'gestao.html'];
 
 // Um endereço do próprio site (relativo), sem a âncora e a busca; null para os de fora (https:, data:, #…)
 function local(ref) {
@@ -27,12 +29,12 @@ const junto = (base, ref) => posix.normalize(posix.join(posix.dirname(base), ref
 // Limites: um caminho montado em tempo de execução (import() com template, new URL('../x', import.meta.url)) não é
 // seguido; um texto com cara de arquivo que não é do site (o nome de um download como 'escala.pdf') seria tomado por um
 // arquivo e acusado como faltando (hoje esses nomes são montados com template e não entram)
-function arquivosCarregados(base = RAIZ) {
+function arquivosCarregados(base = RAIZ, paginas = PAGINAS) {
   const ler = caminho => readFileSync(join(base, caminho), 'utf8');
-  const achados = new Set(PAGINAS);
+  const achados = new Set(paginas);
   const fila = [];
   const incluir = caminho => { if (!achados.has(caminho)) { achados.add(caminho); fila.push(caminho); } };
-  for (const pagina of PAGINAS) {
+  for (const pagina of paginas) {
     for (const [, ref] of ler(pagina).matchAll(/\s(?:src|href)\s*=\s*["']([^"']+)["']/g)) {
       const caminho = local(ref);
       if (caminho) incluir(junto(pagina, caminho));
@@ -65,6 +67,9 @@ function arquivosCarregados(base = RAIZ) {
 }
 
 // Os arquivos de uma pasta, com '/' (relativos a ela)
+// Um caminho de scripts/marcas.mjs (um arquivo ou uma pasta inteira) está entre os arquivos
+const tem = (arquivos, caminho) => arquivos.some(a => a === caminho || a.startsWith(`${caminho}/`));
+
 const arquivosDe = (base, dentro = '') => readdirSync(join(base, dentro)).flatMap(nome => {
   const caminho = dentro ? `${dentro}/${nome}` : nome;
   return statSync(join(base, caminho)).isDirectory() ? arquivosDe(base, caminho) : [caminho];
@@ -103,22 +108,34 @@ describe('A pasta publicada', () => {
   // nova do app entra aqui e em scripts/pasta-publicada.mjs
   it('nada além do app vai para o ar', () => {
     assert.deepEqual(readdirSync(pasta).sort(), ['css', 'img', 'index.html', 'js', 'modelos', 'painel.html', 'planilha.html']);
-    assert.deepEqual(readdirSync(previa).sort(), ['css', 'img', 'index.html', 'js', 'modelos', 'painel.html', 'planilha.html']);
+    assert.deepEqual(readdirSync(previa).sort(), ['bibliotecas', 'css', 'fontes', 'gestao.html', 'img', 'index.html', 'js', 'modelos', 'painel.html', 'planilha.html']);
   });
 
   it('a produção é a cópia dos arquivos do repositório, byte a byte, sem os arquivos da marca neutra', () => {
     const arquivos = arquivosDe(pasta);
     for (const caminho of arquivos) assert.ok(readFileSync(join(pasta, caminho)).equals(readFileSync(join(RAIZ, caminho))), caminho);
-    for (const caminho of SO_NA_PREVIA) assert.ok(!arquivos.includes(caminho), caminho);
-    for (const caminho of SO_NA_PRODUCAO) assert.ok(arquivos.includes(caminho), caminho);
+    for (const caminho of SO_NA_PREVIA) assert.ok(!tem(arquivos, caminho), caminho);
+    for (const caminho of SO_NA_PRODUCAO) assert.ok(tem(arquivos, caminho), caminho);
+  });
+
+  it('a produção não tem nada da gestão de aeronaves: nem a página, nem os módulos, nem as fontes e as bibliotecas dela', () => {
+    const arquivos = arquivosDe(pasta);
+    assert.deepEqual(arquivos.filter(a => /gestao|^fontes\/|^bibliotecas\//.test(a)), []);
+    for (const caminho of arquivos.filter(a => /\.(js|html|css)$/.test(a))) {
+      const semComentarios = readFileSync(join(pasta, caminho), 'utf8').replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|^\s*\/\/.*$/gm, '');
+      assert.doesNotMatch(semComentarios, /gestao\.html|js\/gestao\/|\.\/gestao\//, caminho);
+    }
   });
 
   it('a prévia tem o que as páginas dela carregam, sem a águia e sem os ícones do ACPM', () => {
-    const faltando = arquivosCarregados(previa).filter(caminho => !existsSync(join(previa, caminho)));
-    assert.deepEqual(faltando, []);
+    const carregados = arquivosCarregados(previa, PAGINAS_DA_PREVIA);
+    assert.deepEqual(carregados.filter(caminho => !existsSync(join(previa, caminho))), []);
+    for (const esperado of ['gestao.html', 'js/gestao/inicio.js', 'js/gestao/gerador/gerar.js', 'css/gestao/gestao.css', 'fontes/barlow-400.woff2']) {
+      assert.ok(carregados.includes(esperado), esperado);
+    }
     const arquivos = arquivosDe(previa);
-    for (const caminho of SO_NA_PRODUCAO) assert.ok(!arquivos.includes(caminho), caminho);
-    for (const caminho of SO_NA_PREVIA) assert.ok(arquivos.includes(caminho), caminho);
+    for (const caminho of SO_NA_PRODUCAO) assert.ok(!tem(arquivos, caminho), caminho);
+    for (const caminho of SO_NA_PREVIA) assert.ok(tem(arquivos, caminho), caminho);
   });
 
   it('a prévia só muda as páginas e js/marca.js; o resto é a cópia do repositório', () => {

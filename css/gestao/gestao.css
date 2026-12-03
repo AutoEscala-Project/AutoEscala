@@ -1,0 +1,36 @@
+/* A gestão de aeronaves (gestao.html): o que é só dela, por cima das cores, dos componentes, do topo e da lista do app
+   (css/base.css, componentes.css, casca.css, lista.css). As telas têm as folhas delas em css/gestao/ */
+main#conteudo { max-width: 1280px; margin: 0 auto; padding: 16px 20px 40px; }
+main#conteudo > section > h2 { margin: 4px 0 12px; }
+
+/* A conta no topo: a organização e o papel */
+.gestao-conta { color: var(--hdT); font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
+
+/* A faixa da demonstração, logo abaixo do topo, em todas as telas */
+.faixa-demonstracao {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+  background: var(--wa-bg); color: var(--wa); border-bottom: 1px solid var(--ye);
+  padding: 8px 20px; font-size: 14px;
+}
+.faixa-demonstracao strong { font-weight: 700; }
+.faixa-demonstracao .btn { margin-left: auto; min-height: 32px; }
+
+/* O selo "Protótipo" no título e na navegação */
+.gestao-prototipo {
+  display: inline-block; vertical-align: middle; margin-left: 8px; padding: 1px 8px; border-radius: 10px;
+  border: 1px solid currentColor; font: 600 12px/1.5 'Barlow', system-ui, sans-serif; letter-spacing: .02em; color: var(--wa);
+}
+.topo-nav .gestao-prototipo { color: inherit; opacity: .8; margin-left: 6px; font-size: 11px; }
+
+.gestao-resumo { color: var(--mu); }
+.gestao-organizacoes { list-style: none; padding: 8px; margin: 0; max-width: 520px; }
+.gestao-organizacoes button { width: 100%; text-align: left; }
+
+@media (max-width: 599px) {
+  main#conteudo { padding: 12px 12px 32px; }
+  .faixa-demonstracao { padding: 8px 12px; }
+  .faixa-demonstracao .btn { margin-left: 0; }
+  .gestao-conta { max-width: 52vw; font-size: 13px; }
+  /* No celular, só o papel: o nome da organização não cabe ao lado da marca */
+  #gestao-organizacao, .gestao-conta-sep { display: none; }
+}

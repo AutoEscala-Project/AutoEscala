@@ -6,7 +6,7 @@ import globals from 'globals';
 
 export default [
   // publicar/, publicar-previa/ e .wrangler/: as cópias que vão para o Cloudflare (scripts/pasta-publicada.mjs) e os temporários do wrangler
-  { ignores: ['node_modules/', 'test-results/', 'playwright-report/', 'publicar/', 'publicar-previa/', '.wrangler/'] },
+  { ignores: ['node_modules/', 'test-results/', 'playwright-report/', 'publicar/', 'publicar-previa/', '.wrangler/', 'bibliotecas/'] },
   js.configs.recommended,
   { files: ['js/**/*.js'], languageOptions: { globals: globals.browser } },
   { files: ['scripts/**/*.mjs', '*.js', 'test/unit/**/*.js', 'test/helpers/**/*.js'], languageOptions: { globals: globals.node } },
