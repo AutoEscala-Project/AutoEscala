@@ -5,13 +5,11 @@
 import { $ } from '../../dom.js';
 import { esc } from '../../format.js';
 import { itemNoEndereco } from '../../views/navegacao.js';
-import { primeiroDoMes, somarMeses } from '../datas.js';
+import { nomeDoMes, primeiroDoMes, somarMeses } from '../datas.js';
 import { dataBr, duracao } from '../regras/lei-do-aeronauta.js';
 import { SITUACOES_DO_LANCAMENTO, centavosDe, dividirPelasCotas, reais, resumoDoMes, situacaoDoLancamento } from '../regras/financas.js';
 import { CUSTOS_DO_MES, DESEMPENHO, PRECO_DO_LITRO, TARIFAS_POR_PERNA, COMISSARIA_POR_VIAGEM } from '../gerador/parametros.js';
 
-const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-const nomeDoMes = mes => `${MESES[Number(mes.slice(5, 7)) - 1]} de ${mes.slice(0, 4)}`;
 const COMBUSTIVEL = { jet: 'Querosene (Jet A-1)', avgas: 'Gasolina de aviação (AvGas)' };
 const percentual = (realizado, orcado) => (orcado ? Math.round((realizado / orcado) * 100) : null);
 

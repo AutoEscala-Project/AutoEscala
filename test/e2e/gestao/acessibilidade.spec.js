@@ -37,10 +37,15 @@ test.describe('Acessibilidade da gestão de aeronaves', () => {
     await expect(page.locator('.fin-categorias')).toBeVisible();
     await page.locator('.fin-parametros summary').click();
     expect(await semNome(page, CASCA), 'Financeiro').toEqual([]);
+
+    await page.goto(`${ENDERECO}#/ana`);
+    await page.locator('.ana-viagens summary').click();
+    await expect(page.locator('.ana-lista-viagens')).toBeVisible();
+    expect(await semNome(page, CASCA), 'Análise').toEqual([]);
   });
 
   test('cada tela tem um título (h2) e as tabelas têm legenda para o leitor de tela', async ({ page }) => {
-    for (const tela of ['voo', 'pil', 'aer', 'doc', 'fin', 'for']) {
+    for (const tela of ['voo', 'pil', 'aer', 'doc', 'fin', 'for', 'ana']) {
       await page.goto(`${ENDERECO}#/${tela}`);
       if (tela === 'fin') await page.locator('.fin-aeronave').first().click();
       if (tela === 'for') await page.locator('#for .lista-botao', { hasText: 'Oficina Alfa' }).click();

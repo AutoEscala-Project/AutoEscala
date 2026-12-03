@@ -54,6 +54,15 @@ test('bibliotecas/: os arquivos têm a integridade que index.html exige dos CDNs
   assert.ok(existsSync(caminho('bibliotecas/LICENSE-jspdf.txt')) && existsSync(caminho('bibliotecas/LICENSE-jspdf-autotable.txt')));
 });
 
+test('gestao.html carrega o jsPDF e o AutoTable de bibliotecas/, com a integridade de index.html', () => {
+  const gestao = ler('gestao.html');
+  for (const [arquivo, nome] of [['jspdf-4.2.1.umd.min.js', 'jspdf/4.2.1/jspdf.umd.min.js'], ['jspdf.plugin.autotable-5.0.9.min.js', 'jspdf-autotable/5.0.9/jspdf.plugin.autotable.min.js']]) {
+    const [, integridade] = INDEX.match(new RegExp(`${nome.replace(/[./]/g, '\\$&')}" integrity="([^"]+)"`));
+    assert.ok(gestao.includes(`<script defer src="bibliotecas/${arquivo}" integrity="${integridade}"></script>`), arquivo);
+  }
+  assert.ok(!/cdnjs|jsdelivr\.net\/npm\/jspdf/.test(gestao));
+});
+
 test('as fontes: cada @font-face aponta para um WOFF2 de fontes/, e a licença OFL de cada família vai junto', () => {
   const css = ler('css/gestao/fontes.css');
   const urls = [...css.matchAll(/url\("\.\.\/\.\.\/(fontes\/[^"]+)"\)/g)].map(m => m[1]);
@@ -89,5 +98,5 @@ test('o JavaScript da gestão não carrega o app da escola: só os módulos comu
   const daEscola = [...visitados].filter(m => !m.startsWith('js/gestao/'));
   // Os comuns: a configuração, o DOM, o formato e o componente de lista e detalhe (Pilotos)
   assert.deepEqual(daEscola.sort(), ['js/config-supabase.js', 'js/config.js', 'js/detalhe.js', 'js/dom.js', 'js/format.js', 'js/funcionalidades.js',
-    'js/lista.js', 'js/sem-falhar.js', 'js/tempos.js', 'js/views/detalhe.js', 'js/views/lista.js', 'js/views/mestre-detalhe.js', 'js/views/navegacao.js'].sort());
+    'js/lista.js', 'js/marca.js', 'js/sem-falhar.js', 'js/tempos.js', 'js/views/detalhe.js', 'js/views/lista.js', 'js/views/mestre-detalhe.js', 'js/views/navegacao.js'].sort());
 });

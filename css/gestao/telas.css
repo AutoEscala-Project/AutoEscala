@@ -178,3 +178,36 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .fin-param { min-width: 640px; }
 }
 .fin-frota tr[aria-current="true"] { background: var(--sel); }
+
+/* --- Análise: o relatório do proprietário e os indicadores da frota --- */
+.ana-relatorio { padding: 14px 16px; margin-bottom: 14px; }
+.ana-barra { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 12px; }
+.ana-relatorio h3 { margin: 0 0 4px; font-size: 17px; }
+.ana-relatorio h4 { margin: 18px 0 6px; font-size: 15px; }
+.ana-numeros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 12px 0 4px; }
+.ana-numeros div { background: var(--pn); border: 1px solid var(--ln); border-radius: 8px; padding: 8px 10px; }
+.ana-numeros dt { color: var(--mu); font-size: 12px; font-weight: 600; }
+.ana-numeros dd { margin: 2px 0 0; font: 700 18px 'Barlow', system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.ana-aeronaves, .ana-lista-viagens, .ana-documentos, .ana-inspecoes, .ana-frota { min-width: 560px; }
+:is(.ana-aeronaves, .ana-lista-viagens, .ana-documentos, .ana-inspecoes, .ana-frota) th { position: static; }
+:is(.ana-aeronaves, .ana-lista-viagens, .ana-documentos, .ana-inspecoes, .ana-frota) th[scope="row"] { background: none; font-weight: 600; border-top: 1px solid var(--ln); }
+:is(.ana-aeronaves, .ana-frota) th[scope="row"] .h { display: block; font-weight: 500; }
+.ana-nota { margin: 4px 0 0; font-size: 13px; }
+.ana-viagens summary { cursor: pointer; font-weight: 600; color: var(--ac); margin: 6px 0; }
+.ana-ordens { margin: 6px 0 10px; padding-left: 18px; display: grid; gap: 4px; }
+.ana-motivos { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; max-width: 520px; }
+.ana-motivos li { display: grid; grid-template-columns: 190px 1fr 32px; align-items: center; gap: 8px; }
+.ana-motivos strong { text-align: right; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 599px) {
+  .ana-relatorio { padding: 12px; }
+  .ana-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ana-barra .doc-filtro, .ana-barra select, .ana-barra .btn { width: 100%; }
+  .ana-motivos li { grid-template-columns: 1fr 80px 28px; }
+  .ana-aeronaves, .ana-lista-viagens, .ana-documentos, .ana-inspecoes, .ana-frota { min-width: 0; }
+  :is(.ana-aeronaves, .ana-lista-viagens, .ana-documentos, .ana-inspecoes, .ana-frota) thead { display: none; }
+  :is(.ana-aeronaves, .ana-lista-viagens, .ana-documentos, .ana-inspecoes, .ana-frota) tr { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--ln); padding: 6px 0; }
+  :is(.ana-aeronaves, .ana-lista-viagens, .ana-documentos, .ana-inspecoes, .ana-frota) th[scope="row"] { grid-column: 1 / -1; border: 0; padding: 4px 6px; }
+  :is(.ana-aeronaves, .ana-lista-viagens, .ana-documentos, .ana-inspecoes, .ana-frota) td { border: 0; padding: 2px 6px; text-align: left; }
+  :is(.ana-aeronaves, .ana-lista-viagens, .ana-documentos, .ana-inspecoes, .ana-frota) td::before { content: attr(data-rotulo); display: block; color: var(--mu); font-size: 12px; font-weight: 600; }
+}
