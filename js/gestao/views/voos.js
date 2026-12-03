@@ -1,7 +1,8 @@
 // A tela Voos da gestão de aeronaves: o resumo de hoje (os voos e os alertas), a semana (as aeronaves nas linhas, as
 // viagens nos dias, as sem tripulação marcadas) e a viagem escolhida (#/voo/<id>): as pernas, a jornada, a tripulação e
 // os candidatos em ordem, os aptos primeiro e os outros com a primeira regra que a escala quebraria
-// (js/gestao/regras/). "Escalar tripulação" preenche as viagens futuras sem tripulação; o operador pode escalar à mão um
+// (js/gestao/regras/). Os dias em que uma aeronave não voa (a ordem de serviço, a indisponibilidade) aparecem na semana, e
+// a viagem de uma aeronave que não pode voar no dia (o CVA vencido, por exemplo) fica bloqueada, com o motivo. "Escalar tripulação" preenche as viagens futuras sem tripulação; o operador pode escalar à mão um
 // piloto fora da regra, com o motivo, que fica gravado. Quem só lê (o gestor, o proprietário) vê tudo, sem os botões.
 import { $, anunciar, focarNoTitulo, showToast } from '../../dom.js';
 import { esc } from '../../format.js';
@@ -10,7 +11,8 @@ import { diaDaSemana, somarDias } from '../datas.js';
 import { gravaAOperacao } from '../perfis.js';
 import { contextoDaLei, dataBr, duracao, horaEm, horasDoPiloto, jornadaDaViagem } from '../regras/lei-do-aeronauta.js';
 import { candidatos, escalarTripulacao, faltamNa, funcaoDe, motivoDaViagemAberta } from '../regras/escala.js';
-import { situacaoDoDocumento, vencendo } from '../regras/documentos.js';
+import { siglaDoTipo, situacaoDoDocumento, vencendo } from '../regras/documentos.js';
+import { ROTULO_DO_BLOQUEIO, bloqueiosNoDia, contextoDaFrota } from '../regras/aeronaves.js';
 
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const diaCurto = data => `${DIAS[diaDaSemana(data)]} ${data.slice(8, 10)}/${data.slice(5, 7)}`;
@@ -22,6 +24,7 @@ const SEMANA = 7;
 export function criarTelaDeVoos({ dados, hoje }) {
   let selecionada = null;
   let ctx = null;
+  let frota = null;
   let ultimaEscala = null;
   let pendente = null;
   const pode = () => gravaAOperacao(dados.papel);
@@ -37,7 +40,11 @@ export function criarTelaDeVoos({ dados, hoje }) {
   function recalcular() {
     const { tabelas: t, referencias: r } = dados.todas();
     ctx = contextoDaLei(t, r, hoje);
+    frota = contextoDaFrota(t);
   }
+  const bloqueiosDa = id => bloqueiosNoDia(frota, ctx.viagens.get(id).aeronave_id, ctx.jornadas.get(id).dia);
+  // Os dias da aeronave numa oficina ou indisponível (não os documentos: esses aparecem na viagem)
+  const foraDeOperacao = (aeronave, dia) => bloqueiosNoDia(frota, aeronave, dia).filter(b => b.regra === 'manutencao' || b.regra === 'indisponivel');
 
   // --- O resumo de hoje ---
   function resumoHtml() {
@@ -45,10 +52,15 @@ export function criarTelaDeVoos({ dados, hoje }) {
       .sort((a, b) => ctx.jornadas.get(a.id).inicio - ctx.jornadas.get(b.id).inicio);
     const semTripulacao = [...ctx.viagens.values()].filter(v => futura(v) && ctx.jornadas.get(v.id).dia < somarDias(hoje, SEMANA) && faltamNa(ctx, v.id) > 0);
     const docs = [
-      ...dados.tabela('documentos_da_aeronave').map(d => ({ ...d, rotulo: `${nomeDoTipo(d.tipo)} do ${ctx.aeronaves.get(d.aeronave_id).matricula}` })),
+      ...dados.tabela('documentos_da_aeronave').map(d => ({ ...d, rotulo: `${siglaDoTipo(nomeDoTipo(d.tipo))} do ${ctx.aeronaves.get(d.aeronave_id).matricula}` })),
       ...dados.tabela('documentos_do_piloto').filter(d => d.tipo === 'cma').map(d => ({ ...d, rotulo: `CMA de ${ctx.pilotos.get(d.piloto_id).nome}` }))
     ];
+    const naOficina = [...ctx.aeronaves.values()].flatMap(a => foraDeOperacao(a.id, hoje).map(b => ({ a, b })));
+    const bloqueadas = [...ctx.viagens.values()].filter(v => futura(v) && ctx.jornadas.get(v.id).dia <= somarDias(hoje, 14) && bloqueiosDa(v.id).length)
+      .sort((x, y) => ctx.jornadas.get(x.id).inicio - ctx.jornadas.get(y.id).inicio);
     const alertas = [
+      ...naOficina.map(({ a, b }) => `<li class="alerta aviso">${esc(a.matricula)} ${b.regra === 'manutencao' ? `em manutenção em ${esc(b.oficina)} até ${dataBr(b.ate).slice(0, 5)}` : esc(b.motivo)}</li>`),
+      ...bloqueadas.map(v => `<li class="alerta erro"><a href="#/voo/${esc(v.id)}">Viagem do ${esc(ctx.aeronaves.get(v.aeronave_id).matricula)} em ${dataBr(ctx.jornadas.get(v.id).dia).slice(0, 5)} bloqueada</a>: ${esc(bloqueiosDa(v.id)[0].motivo)}</li>`),
       ...(semTripulacao.length ? [`<li class="alerta erro"><a href="#/voo/${esc(semTripulacao[0].id)}">${semTripulacao.length} ${semTripulacao.length === 1 ? 'viagem' : 'viagens'} sem tripulação nos próximos ${SEMANA} dias</a></li>`] : []),
       ...vencendo(docs, hoje).map(d => {
         const s = situacaoDoDocumento(d.validade, hoje);
@@ -80,7 +92,9 @@ export function criarTelaDeVoos({ dados, hoje }) {
     const linhas = [...ctx.aeronaves.values()].map(a => {
       const celulas = dias.map(d => {
         const viagens = (porCelula.get(`${a.id}:${d}`) || []).sort((x, y) => ctx.jornadas.get(x.id).inicio - ctx.jornadas.get(y.id).inicio);
-        return `<td>${viagens.map(barraHtml).join('')}</td>`;
+        const fora = foraDeOperacao(a.id, d);
+        const marca = fora.length ? `<span class="voo-fora-de-operacao" title="${esc(fora[0].motivo)}">${esc(ROTULO_DO_BLOQUEIO[fora[0].regra])}${fora[0].oficina ? ` · ${esc(fora[0].oficina)}` : ''}</span>` : '';
+        return `<td${fora.length ? ' class="fora-de-operacao"' : ''}>${marca}${viagens.map(barraHtml).join('')}</td>`;
       }).join('');
       return `<tr><th scope="row"><span class="voos-matricula">${esc(a.matricula)}</span><span class="h">${esc(nomeDoModelo(a.modelo))}</span></th>${celulas}</tr>`;
     }).join('');
@@ -90,10 +104,12 @@ export function criarTelaDeVoos({ dados, hoje }) {
   function barraHtml(v) {
     const j = ctx.jornadas.get(v.id);
     const falta = faltamNa(ctx, v.id) > 0;
+    const bloqueio = bloqueiosDa(v.id)[0];
     const crew = falta ? 'Sem tripulação' : tripulacaoDa(v.id).map(t => nomeCurto(t.piloto_id)).join(', ');
     const destino = pernasDa(v.id)[0].destino;
-    return `<button type="button" class="voo-barra${falta ? ' aberta' : ''}" data-viagem="${esc(v.id)}"${v.id === selecionada ? ' aria-current="true"' : ''}>`
-      + `<span class="voo-hora">${horaEm(j.inicio + 30 * 6e4)} ${esc(destino)}</span><span class="voo-crew">${esc(crew)}</span></button>`;
+    return `<button type="button" class="voo-barra${bloqueio ? ' bloqueada' : falta ? ' aberta' : ''}" data-viagem="${esc(v.id)}"${v.id === selecionada ? ' aria-current="true"' : ''}>`
+      + `<span class="voo-hora">${horaEm(j.inicio + 30 * 6e4)} ${esc(destino)}</span><span class="voo-crew">${esc(crew)}</span>`
+      + `${bloqueio ? `<span class="voo-bloqueio">${esc(ROTULO_DO_BLOQUEIO[bloqueio.regra])}</span>` : ''}</button>`;
   }
 
   // --- A viagem escolhida ---
@@ -117,13 +133,15 @@ export function criarTelaDeVoos({ dados, hoje }) {
         + `${pode() && futura(v) ? `<button type="button" class="btn quiet" data-remover="${esc(t.piloto_id)}">Remover</button>` : ''}</li>`).join('')}</ul>`
       : '<p>Sem tripulação.</p>';
     const falta = faltamNa(ctx, v.id);
+    const bloqueios = futura(v) ? bloqueiosDa(v.id) : [];
     return `<div class="voo-det">`
       + `<h3 id="voo-titulo" tabindex="-1">${esc(a.matricula)} · ${esc(nomeDoModelo(a.modelo))} · ${diaCurto(j.dia)}</h3>`
       + `<p class="h">${esc(TIPO[v.tipo] || v.tipo)}${dono ? ` · ${esc(dono)}` : ''} · ${SITUACAO[v.situacao]}${v.motivo_do_cancelamento ? ` (${esc(v.motivo_do_cancelamento)})` : ''}</p>`
       + `<table class="voo-pernas"><caption class="sr">Pernas</caption><thead><tr><th scope="col">Perna</th><th scope="col">Rota</th><th scope="col">Partida</th><th scope="col">Chegada</th><th scope="col">Voo</th></tr></thead><tbody>${pernas}</tbody></table>`
       + `<p>Jornada ${horaEm(jornada.inicio)}–${horaEm(jornada.fim)} (${duracao(jornada.minutos)}) · voo ${duracao(jornada.voo)}${calcos} · tripulação mínima ${a.tripulacao_minima}</p>`
+      + (bloqueios.length ? `<div class="voo-bloqueada" role="note"><strong>A aeronave não pode voar nesse dia.</strong><ul>${bloqueios.map(b => `<li>${esc(b.motivo)}</li>`).join('')}</ul></div>` : '')
       + `<h4>Tripulação</h4>${crew}`
-      + (futura(v) ? candidatosHtml(v, falta) : '')
+      + (futura(v) ? candidatosHtml(v, bloqueios.length ? 0 : falta) : '')
       + `</div>`;
   }
 

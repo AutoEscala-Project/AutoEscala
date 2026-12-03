@@ -3,7 +3,8 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gerarDemonstracao } from '../../../js/gestao/gerador/gerar.js';
-import { PILOTOS_DOS_CENARIOS, cenariosDaDemonstracao } from '../../../js/gestao/gerador/cenarios.js';
+import { AERONAVES_DOS_CENARIOS, PILOTOS_DOS_CENARIOS, cenariosDaDemonstracao } from '../../../js/gestao/gerador/cenarios.js';
+import { bloqueiosNoDia, contextoDaFrota, podeVoar } from '../../../js/gestao/regras/aeronaves.js';
 import { avaliarPiloto, contextoDaLei, horasDoPiloto } from '../../../js/gestao/regras/lei-do-aeronauta.js';
 import { candidatos, escalarTripulacao } from '../../../js/gestao/regras/escala.js';
 import { REFERENCIAS } from '../../../js/gestao/referencias.js';
@@ -90,6 +91,41 @@ for (const hoje of DATAS) {
       const deNovo = escalarTripulacao(depois, REFERENCIAS, hoje);
       assert.deepEqual(deNovo.escalas, []);
       assert.deepEqual(escalarTripulacao(tabelas, REFERENCIAS, hoje), { escalas, abertas });
+    });
+
+    test('7. o CVA vence em 12 dias, e a viagem do dia seguinte fica bloqueada (com a tripulação que já tinha)', () => {
+      const frota = contextoDaFrota(tabelas);
+      const a = aeronave(AERONAVES_DOS_CENARIOS.cva);
+      const cva = tabelas.documentos_da_aeronave.find(d => d.aeronave_id === a && d.tipo === 'cva');
+      assert.equal(cva.validade, somarDias(hoje, 12));
+      assert.equal(cva.fonte, 'rab');
+      const depois = viagem(AERONAVES_DOS_CENARIOS.cva, datas.depoisDoCva);
+      assert.ok(depois && tripulacao(depois).length > 0);
+      assert.deepEqual(bloqueiosNoDia(frota, a, datas.depoisDoCva).map(b => b.regra), ['cva']);
+      assert.deepEqual(bloqueiosNoDia(frota, a, cva.validade), []);
+      // As outras aeronaves: o CVA passa do fim das viagens, e nenhuma viagem gerada fica bloqueada fora dos cenários
+      for (const outra of tabelas.aeronaves.filter(x => x.id !== a)) {
+        const doc = tabelas.documentos_da_aeronave.find(d => d.aeronave_id === outra.id && d.tipo === 'cva');
+        assert.ok(doc.validade > somarDias(hoje, 30), outra.matricula);
+      }
+      const bloqueadas = tabelas.viagens.filter(v => v.situacao !== 'cancelado' && bloqueiosNoDia(frota, v.aeronave_id, ctx.jornadas.get(v.id).dia).length);
+      assert.deepEqual(bloqueadas.map(v => v.id), [depois.id]);
+    });
+
+    test('8. a ordem de serviço aberta na Oficina Alfa, de ontem a amanhã: a aeronave não voa nesses dias', () => {
+      const frota = contextoDaFrota(tabelas);
+      const a = aeronave(AERONAVES_DOS_CENARIOS.manutencao);
+      const os = tabelas.ordens_de_servico.filter(o => o.aeronave_id === a && o.situacao === 'aberta');
+      assert.equal(os.length, 1);
+      assert.equal(tabelas.fornecedores.find(f => f.id === os[0].fornecedor_id).nome, 'Oficina Alfa');
+      assert.deepEqual([os[0].de, os[0].ate], [somarDias(hoje, -1), somarDias(hoje, 1)]);
+      const hojeNaoVoa = podeVoar(frota, a, hoje);
+      assert.equal(hojeNaoVoa.pode, false);
+      assert.match(hojeNaoVoa.motivos[0], /^Em manutenção em Oficina Alfa de .* \(ordem de serviço aberta: /);
+      assert.equal(podeVoar(frota, a, somarDias(hoje, 2)).pode, true);
+      for (let d = os[0].de; d <= os[0].ate; d = somarDias(d, 1)) {
+        assert.ok(!tabelas.viagens.some(v => v.aeronave_id === a && v.situacao !== 'cancelado' && ctx.jornadas.get(v.id).dia === d), d);
+      }
     });
 
     test('10. a aeronave dos cotistas C1 e C2, 60/40', () => {

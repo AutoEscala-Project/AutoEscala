@@ -2,9 +2,11 @@
 // (js/gestao/regras/lei-do-aeronauta.js). Os candidatos de uma viagem, em ordem: os aptos primeiro (quem voou menos no
 // mês, depois quem já voa a aeronave no mês, depois o nome); depois os outros, cada um com a primeira regra que a escala
 // quebraria. "Escalar tripulação" preenche as viagens futuras sem tripulação, da mais cedo para a mais tarde, sempre do
-// mesmo jeito: só com pilotos aptos, e uma viagem sem a tripulação inteira fica aberta, com o motivo. O operador pode
+// mesmo jeito: só com pilotos aptos, e uma viagem sem a tripulação inteira fica aberta, com o motivo; a de uma aeronave
+// que não pode voar no dia (js/gestao/regras/aeronaves.js) também fica aberta, com o motivo dela. O operador pode
 // escalar à mão um piloto fora da regra: a tela pede a confirmação e o motivo (tripulantes.fora_da_regra).
 import { LEI, avaliarPiloto, contextoDaLei, duracao, horasDoPiloto, jornadaDaViagem } from './lei-do-aeronauta.js';
+import { bloqueiosNoDia, contextoDaFrota } from './aeronaves.js';
 
 const ATIVAS = new Set(['planejado', 'confirmado']);
 const ROTULO_DA_REGRA = {
@@ -70,8 +72,14 @@ function viagensSemTripulacao(ctx) {
  */
 export function escalarTripulacao(tabelas, referencias, hoje) {
   const ctx = contextoDaLei(tabelas, referencias, hoje);
+  const frota = contextoDaFrota(tabelas);
   const escalas = [], abertas = [];
   for (const v of viagensSemTripulacao(ctx)) {
+    const bloqueios = bloqueiosNoDia(frota, v.aeronave_id, ctx.jornadas.get(v.id).dia);
+    if (bloqueios.length) {
+      abertas.push({ viagem: v.id, motivo: `A aeronave não pode voar nesse dia. ${bloqueios.map(b => b.motivo).join(' ')}` });
+      continue;
+    }
     const lista = candidatos(ctx, v.id);
     const faltam = faltamNa(ctx, v.id);
     const aptos = lista.filter(c => c.apto).slice(0, faltam);

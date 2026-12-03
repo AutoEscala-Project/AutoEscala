@@ -6,9 +6,10 @@
 //   4. um piloto cujo CMA vence hoje, antes das viagens sem tripulação
 //   5. um piloto que voou jato e turbo-hélice no mês: vale o limite menor, 80 h (art. 33, § 1º)
 //   6. um piloto que perderia o último sábado e domingo de folga possível do mês numa viagem de sábado (art. 52)
+//   7. uma aeronave com o CVA vencendo em 12 dias e uma viagem marcada depois disso (a viagem fica bloqueada)
+//   8. uma aeronave numa ordem de serviço aberta na Oficina Alfa por 3 dias (de ontem a amanhã), que bloqueia esses dias
 //   10. a aeronave dos cotistas C1 e C2, dividida em 60/40 (as cotas: js/gestao/gerador/parametros.js)
-// Os cenários 7 a 9 (o CVA que vence, a ordem de serviço aberta, o orçamento estourado e a conta vencida) entram com as
-// telas deles.
+// O cenário 9 (o orçamento estourado e a conta vencida) entra com o Financeiro.
 import { diaDaSemana, primeiroDoMes, somarDias } from '../datas.js';
 
 export const PILOTOS_DOS_CENARIOS = Object.freeze({
@@ -16,6 +17,11 @@ export const PILOTOS_DOS_CENARIOS = Object.freeze({
   cma: 'Patrícia Lemos',
   jatoETurbo: 'Juliana Prado',
   fimDeSemana: 'Marcos Teixeira'
+});
+
+export const AERONAVES_DOS_CENARIOS = Object.freeze({
+  cva: 'PS-YAG',
+  manutencao: 'PS-YAC'
 });
 
 // O primeiro sábado a partir de uma data com o domingo no mesmo mês
@@ -54,7 +60,10 @@ export function cenariosDaDemonstracao(hoje) {
     { chave: 'jato-no-mes', data: jato, matricula: 'PS-YAA', rota: ['SBVT', 'SBRJ', 'SBVT'], partida: 8 * 60, esperas: [180],
       obrigatorios: [PILOTOS_DOS_CENARIOS.jatoETurbo] },
     { chave: 'turbo-no-mes', data: turbo, matricula: 'PS-YAF', rota: ['SBVT', 'SBCF', 'SBVT'], partida: 8 * 60, esperas: [150],
-      obrigatorios: [PILOTOS_DOS_CENARIOS.jatoETurbo] }
+      obrigatorios: [PILOTOS_DOS_CENARIOS.jatoETurbo] },
+    // 7: a viagem do dia seguinte ao fim do CVA, já com a tripulação (marcada antes de alguém ver a validade)
+    { chave: 'depois-do-cva', data: somarDias(hoje, 13), matricula: AERONAVES_DOS_CENARIOS.cva, rota: ['SBVT', 'SBCF', 'SBVT'], partida: 8 * 60 + 30, esperas: [150],
+      obrigatorios: ['Felipe Arantes'] }
   ];
   // 6: os outros sábados do mês do sábado da viagem, com o piloto voando o Baron, de um piloto só (o domingo fica sem par)
   const mes = sabado.slice(0, 7);
@@ -85,6 +94,9 @@ export function cenariosDaDemonstracao(hoje) {
     guardados,
     trabalha,
     cma: new Map([[PILOTOS_DOS_CENARIOS.cma, hoje]]),
-    datas: { amanha, segunda, sabado, longa, jato, turbo }
+    cva: { matricula: AERONAVES_DOS_CENARIOS.cva, validade: somarDias(hoje, 12) },
+    manutencao: { matricula: AERONAVES_DOS_CENARIOS.manutencao, fornecedor: 'alfa', de: somarDias(hoje, -1), ate: somarDias(hoje, 1),
+      descricao: 'Troca do para-brisa e inspeção dos freios', valor: 48500 },
+    datas: { amanha, segunda, sabado, longa, jato, turbo, depoisDoCva: somarDias(hoje, 13) }
   };
 }
