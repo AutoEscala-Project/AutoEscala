@@ -32,6 +32,8 @@ const esperaPadrao = tentativa => new Promise(resolve => {
 const TEMPO_DA_METEOROLOGIA = 25000;
 // A função anac espera a civ-api até 30 s (que espera a ANAC até 15 s por consulta): a chamada desiste depois de 45 s
 const TEMPO_DA_ANAC = 45000;
+// A função rab espera a rab-api até 30 s (que espera a ANAC até 12 s, só para os aviões de táxi-aéreo): desiste em 40 s
+const TEMPO_DO_RAB = 40000;
 
 const erroComCodigo = error => Object.assign(new Error(error.message), { code: error.code || String(error.status || '') });
 // O erro do Storage (StorageApiError: o statusCode do corpo, ou o status HTTP), com o código
@@ -444,6 +446,23 @@ export function criarBackendSupabase(cliente, { aoConflito = () => {}, aoErro = 
       const corpo = await resposta.json().catch(() => null);
       if (corpo && Array.isArray(corpo.prontidao)) return corpo;
       throw Object.assign(new Error(`anac indisponível (${resposta.status})`), {
+        code: String(resposta.status), status: resposta.status, texto: corpo && typeof corpo.erro === 'string' ? corpo.erro : ''
+      });
+    },
+
+    // O RAB dos aviões da frota (a função rab, com a sessão de quem chama; o servidor chama o POST /frota da rab-api, que lê
+    // os dados abertos do RAB da ANAC). Devolve a resposta dela (uma seção por matrícula). O erro: o status e, quando a
+    // função diz, o texto dela (texto); sem resposta no prazo, o código 'tempo'
+    async consultarRab(matriculas) {
+      const { data, error } = await cliente.functions.invoke('rab', { body: { matriculas }, timeout: TEMPO_DO_RAB });
+      if (!error) return data;
+      const resposta = error.context && typeof error.context.status === 'number' ? error.context : null;
+      if (!resposta) {
+        const tempo = error.context && (error.context.name === 'AbortError' || error.context.name === 'TimeoutError');
+        throw Object.assign(new Error('rab sem resposta'), { code: tempo ? 'tempo' : 'conexao', status: 0 });
+      }
+      const corpo = await resposta.json().catch(() => null);
+      throw Object.assign(new Error(`rab indisponível (${resposta.status})`), {
         code: String(resposta.status), status: resposta.status, texto: corpo && typeof corpo.erro === 'string' ? corpo.erro : ''
       });
     },

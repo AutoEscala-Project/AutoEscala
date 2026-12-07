@@ -14,12 +14,16 @@
 //   valores:   o dinheiro da Análise (o issue #116): o painel "Valores por hora" e o custo por recurso, categoria e INVA
 //              (js/views/valores.js). Desligada, a Análise é a de antes e o app nunca chama le_valores nem salvar_valores;
 //              os valores gravados continuam na tabela do servidor. Ligada só na prévia, para os testes
+//   gestao:    a gestão de aeronaves (gestao.html, js/gestao/): só no endereço da prévia (e no localhost, onde a própria
+//              página decide: js/gestao/modo.js). Na produção, nunca: a página nem vai para a pasta publicada dela
+//              (scripts/marcas.mjs), e a página recusa o endereço da produção antes de criar qualquer cliente
 import { LOCAIS, projetoSupabase } from './config-supabase.js';
 
 // true liga a funcionalidade em todos os endereços; false desliga em todos; um mapa { projeto: true } liga só nos endereços
 // daqueles projetos do Supabase (os nomes de js/config-supabase.js: 'producao', 'previa'), e o que falta no mapa fica
 // desligado (também um endereço que não é de nenhum projeto)
-const LIGADAS = Object.freeze({ hangar: false, progresso: false, prioridade: false, valores: Object.freeze({ previa: true }) });
+const LIGADAS = Object.freeze({ hangar: false, progresso: false, prioridade: false, valores: Object.freeze({ previa: true }),
+  gestao: Object.freeze({ previa: true }) });
 
 // Só no localhost (o desenvolvimento e os testes): a lista das ligadas, separadas por vírgula, no lugar das de cima, em
 // ?funcionalidades=hangar,progresso,prioridade ou em FUNCIONALIDADES_LIGADAS, na janela (os testes,

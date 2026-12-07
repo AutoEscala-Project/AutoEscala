@@ -5,9 +5,11 @@ import { focarNoTitulo } from '../dom.js';
 import { empilharTela, substituirTela, escreverDataNoEndereco } from '../endereco.js';
 import { ApiClient } from '../storage.js';
 import { TELAS, podeVer, telaDeAbertura, destinoDoEndereco, enderecoDoDestino, ehDaEscala } from '../telas.js';
+import { MARCA } from '../marca.js';
+import { ligarCasca } from './navegacao.js';
 
 const aoMostrarDe = new Map();
-const TITULO_DO_APP = 'AutoEscala - ACPM';
+const TITULO_DO_APP = MARCA.nome;
 let aberta = 'esc';
 let escolhida = false;
 let navegacao = 0;
@@ -32,7 +34,7 @@ const ehListaDetalhe = id => {
 // O registro escolhido numa tela de lista e detalhe, no endereço (js/views/mestre-detalhe.js): na entrada atual, ou numa
 // entrada nova (o detalhe aberto numa vista só, que Voltar fecha; detalhe: a marca dela). Só com a tela aberta, e só um
 // item que o endereço aceita (senão, a tela sem item)
-export function itemNoEndereco(id, item, { empilhar = false, detalhe = null } = {}) {
+function itemNoEndereco(id, item, { empilhar = false, detalhe = null } = {}) {
   if (aberta !== id) return;
   const valido = item !== null && item !== undefined && destinoDoEndereco(enderecoDoDestino({ tela: id, item: String(item) }));
   const destino = { tela: id, item: valido ? String(item) : null };
@@ -218,3 +220,6 @@ export function escolherTela(id, opcoes = {}) {
   escolhida = true;
   return mostrarTela(id, { historico: id === aberta && !opcoes.item ? 'nenhum' : 'empilhar', ...opcoes });
 }
+
+// O componente de lista e detalhe (js/views/mestre-detalhe.js) usa o endereço desta casca (js/views/navegacao.js)
+ligarCasca({ telaAberta, itemNoEndereco });
