@@ -10,14 +10,10 @@ export const PROJETOS = {
 
 // O Cloudflare (wrangler.jsonc) é o endereço oficial; os do GitHub Pages ficam enquanto houver quem os abra
 const POR_ENDERECO = {
-  // O subdomínio do Cloudflare passou a ser altiv (01/12): o endereço de agora; os de antes continuam valendo
+  // O subdomínio do Cloudflare passou a ser altiv (01/12). Os subdomínios que a conta deixou (autoescala-acpm, até 01/12, e autoescala, que ela não chegou a ter) não entram: qualquer um pode
+  // registrá-los, e o Worker de outra pessoa ali não é o app
   'autoescala.altiv.workers.dev': 'producao',
   'autoescala-previa.altiv.workers.dev': 'previa',
-  'autoescala.autoescala-acpm.workers.dev': 'producao',
-  'autoescala-previa.autoescala-acpm.workers.dev': 'previa',
-  // O subdomínio do Cloudflare vai de autoescala-acpm para autoescala: os dois valem durante a troca
-  'autoescala.autoescala.workers.dev': 'producao',
-  'autoescala-previa.autoescala.workers.dev': 'previa',
   'gdruumond.github.io': 'producao',
   'thephfernandes.github.io': 'previa'
 };

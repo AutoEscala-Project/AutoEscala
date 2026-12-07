@@ -9,7 +9,7 @@ const PROJETO = 'https://projeto.supabase.co';
 const CIV_API = 'https://civ-api.exemplo.workers.dev';
 const TOKEN = 'civ_tokenFicticioDoAutoEscala0123456789abcdefgh';
 const JWT = 'aaa.bbb.ccc';
-const ORIGEM = 'https://autoescala.autoescala-acpm.workers.dev';
+const ORIGEM = 'https://autoescala.altiv.workers.dev';
 const DADOS = { cpf: '52998224725', canac: '123456', nascimento: '1990-07-15' };
 const RESUMO = { resumo: ['CMA de 2ª classe válido até 10/03/2099 (faltam 1000 dias).'], pessoa: { idade: 36 } };
 
@@ -163,10 +163,13 @@ describe('anac: o atendimento', () => {
 
     const local = await atendimento(rede())(pedido({ origem: 'http://localhost:8080' }));
     assert.equal(local.headers.get('access-control-allow-origin'), 'http://localhost:8080');
-    // O subdomínio novo do Cloudflare (autoescala) vale junto com o antigo; outro Worker do mesmo subdomínio, não
-    const nova = await atendimento(rede())(pedido({ origem: 'https://autoescala.autoescala.workers.dev' }));
-    assert.equal(nova.headers.get('access-control-allow-origin'), 'https://autoescala.autoescala.workers.dev');
-    const vizinha = await atendimento(rede())(pedido({ origem: 'https://evil.autoescala.workers.dev' }));
+    // Os subdomínios que a conta deixou (qualquer um pode registrá-los) não são origens do app; outro Worker do subdomínio
+    // de agora, também não
+    for (const origem of ["https://autoescala.autoescala-acpm.workers.dev","https://autoescala-previa.autoescala-acpm.workers.dev","https://autoescala.autoescala.workers.dev","https://autoescala-previa.autoescala.workers.dev"]) {
+      const velha = await atendimento(rede())(pedido({ origem }));
+      assert.equal(velha.headers.get('access-control-allow-origin'), null, origem);
+    }
+    const vizinha = await atendimento(rede())(pedido({ origem: 'https://evil.altiv.workers.dev' }));
     assert.equal(vizinha.headers.get('access-control-allow-origin'), null);
     const estranha = await atendimento(rede())(pedido({ origem: 'https://outro-site.com' }));
     assert.equal(estranha.headers.get('access-control-allow-origin'), null);
