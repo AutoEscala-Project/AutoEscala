@@ -5,7 +5,7 @@
 // caminho de sempre (registro.js, gravarAlteracao); o valor recusado fica no campo, com a mensagem
 import { gravarAlteracao, aindaNaoAbriu, ultimaGravacao } from '../actions.js';
 import { categoriaDoTipo, nomeDoRecurso, doNomeDaCategoria } from '../categorias.js';
-import { REVISAO_H, GROUND_REG } from '../config.js';
+import { REVISAO_H, GROUND_REG, AIRCRAFT_EQ_TYPES } from '../config.js';
 import { $, showToast, fecharNoEsc } from '../dom.js';
 import { fmtH, lerHoras, chaveDeBusca } from '../format.js';
 import { ligada } from '../funcionalidades.js';
@@ -20,6 +20,7 @@ import { registrarDesenho, redesenharPorNome } from '../redesenho.js';
 import { criarMestreDetalhe } from '../views/mestre-detalhe.js';
 import { abrirEditorDosHorarios, fecharEditorDosHorarios, tirarDoRascunho, porNoRascunho, escolherModelo, rascunhoDosHorarios, editorDosHorariosAberto, rHorarios, digitouNoRascunho } from '../views/horarios.js';
 import { modeloDosRecursos, detalheDosRecursos, lembrarExigencias } from '../views/recursos.js';
+import { aoMudarRab, consultarRabDaFrota } from '../views/rab.js';
 import { registrarTela } from '../views/telas.js';
 
 const tela = criarMestreDetalhe({
@@ -39,7 +40,11 @@ const tela = criarMestreDetalhe({
   },
   edita: () => !isGestor()
 });
-const desenhar = momento => { tela.desenhar(momento); rHorarios(); };
+// O RAB da ANAC dos aviões da frota (js/views/rab.js): consultado no primeiro desenho e de novo quando a frota muda
+const matriculasDosAvioes = () => (S.frota || []).filter(f => AIRCRAFT_EQ_TYPES.includes(f.tipo)).map(f => f.reg);
+const desenhar = momento => { tela.desenhar(momento); rHorarios(); consultarRabDaFrota(matriculasDosAvioes()); };
+aoMudarRab(() => tela.desenhar());
+aoAcionar('rab-consultar', () => consultarRabDaFrota(matriculasDosAvioes(), { deNovo: true }));
 
 // O desenho de Recursos (js/redesenho.js): os dados de uma data, quem só consulta, a releitura, o perfil e a escala (as
 // horas e o que cada recurso voa nela)

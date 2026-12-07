@@ -76,10 +76,12 @@ test.describe('Escala', () => {
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     // O jsPDF grava o conteúdo sem compressão: os textos ASCII aparecem literalmente no arquivo
     const conteudo = pdf.toString('latin1');
-    for (const trecho of ['Escala de Voo - ACPM', 'Data da escala: 11/11/2026', 'Quadro por instrutor',
-      'Quadro por equipamento / sala', 'Aluno 01', 'Instrutor 10', 'SALA-GROUND', 'PR-JPL', '/Creator (AutoEscala - ACPM)']) {
+    for (const trecho of ['Escala de Voo', 'Data da escala: 11/11/2026', 'Quadro por instrutor',
+      'Quadro por equipamento / sala', 'Aluno 01', 'Instrutor 10', 'SALA-GROUND', 'PR-JPL', '/Creator (AutoEscala)', 'AutoEscala - Escala de 11/11/2026']) {
       expect(conteudo, trecho).toContain(trecho);
     }
+    // A marca neutra (o localhost, como a prévia): nada do ACPM no PDF
+    expect(conteudo).not.toContain('ACPM');
     expect(conteudo.match(/\/Type \/Page\b(?!s)/g).length).toBeGreaterThanOrEqual(2);
     // J (S1): os grupos pelo horário de início de cada voo (o PA-34 das 08:30 tem o seu, fora do das 08:20)
     expect(conteudo).toMatch(/08:30 {2}- {2}\d+ lan/);

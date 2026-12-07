@@ -19,9 +19,10 @@ concurrency:
 jobs:
   publicar:
     # Só no repositório da organização: num fork (o thephfernandes/ACPM, a prévia do redesenho no GitHub Pages) não
-    # há o que publicar no Cloudflare
+    # há o que publicar no Cloudflare. O repositório passou a se chamar AutoEscala-Project/AutoEscala: com o nome antigo
+    # aqui, o job ficava sempre de fora e nada era publicado
     if: >-
-      github.repository == 'AutoEscala-Project/ACPM' &&
+      github.repository == 'AutoEscala-Project/AutoEscala' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository

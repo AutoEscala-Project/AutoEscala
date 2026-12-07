@@ -13,6 +13,7 @@ import { lerZip } from './zip.js';
 import { paraVer } from './leitor-da-planilha.js';
 import { PROJETOS } from './config-supabase.js';
 import { BUCKET, VALIDADE_DO_LINK_S, MIME } from './planilha-temporaria.js';
+import { MARCA } from './marca.js';
 
 const $ = id => document.getElementById(id);
 const NOME = /^escala-acpm-(\d{4})-(\d{2})-(\d{2})\.xlsx$/;
@@ -137,7 +138,7 @@ async function mostrar(bytes, nome) {
   }
   const [, ano, mes, dia] = NOME.exec(nome);
   const titulo = `Planilha da escala — ${dia}/${mes}/${ano}`;
-  document.title = `${titulo} - AutoEscala - ACPM`;
+  document.title = `${titulo} - ${MARCA.nome}`;
   $('titulo').textContent = titulo;
   $('aba').textContent = `Aba ${vista.aba}`;
   $('aba').hidden = false;

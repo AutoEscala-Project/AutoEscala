@@ -446,6 +446,16 @@ export const ApiClient = {
     return typeof this.backend.meteorologia === 'function' ? this.backend.meteorologia() : null;
   },
 
+  // O RAB (ANAC) dos aviões da frota (js/views/rab.js), pela função rab do servidor. Sem servidor (este navegador), a
+  // recusa com o código 'local'
+  temConsultaRab() {
+    return typeof this.backend.consultarRab === 'function';
+  },
+  consultarRab(matriculas) {
+    if (!this.temConsultaRab()) return Promise.reject(Object.assign(new Error('sem servidor'), { code: 'local' }));
+    return this.backend.consultarRab(matriculas);
+  },
+
   // A consulta à ANAC e a análise da CIV de um aluno (js/views/analise-anac.js), pela função anac do servidor. Sem servidor
   // (este navegador), a recusa com o código 'local'
   temConsultaAnac() {

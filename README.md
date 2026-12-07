@@ -2,7 +2,7 @@
 
 Planejamento da escala diária de voo, simulador e Ground School do ACPM.
 Publicada no Cloudflare em https://autoescala.altiv.workers.dev/ (branch `main`, sem etapa de build; veja
-"Publicação"). Código em https://github.com/AutoEscala-Project/ACPM.
+"Publicação"). Código em https://github.com/AutoEscala-Project/AutoEscala.
 
 A escala é automática: cada alteração refaz a escala da data na hora (o motor leva milissegundos) e grava os dados e
 a escala juntos. O manual de uso está no botão "Manual", no topo do app.
@@ -117,6 +117,10 @@ npm run test:e2e       # aplicação no navegador (Playwright)
   `supabase/templates/`): `SUPABASE_AUTH_SMTP_USER=<gmail> SUPABASE_AUTH_SMTP_PASS=<senha de app> supabase config push`
   (prévia) ou com `--remote=<ref de produção>`. Confira antes com `supabase config diff`.
 - Dados fictícios na prévia (só num banco sem dados): `node scripts/semear-previa.mjs`.
+- A gestão de aeronaves tem um esquema próprio, `gestao`, só na prévia: as migrações em `supabase/gestao/migracoes/`
+  (nunca pelo `supabase db push`), aplicadas por `node scripts/aplicar-gestao.mjs`, e os testes por
+  `npm run test:db:gestao`. Os dois vão pelo login do CLI, sem a senha do banco, e recusam o projeto de produção. O
+  `node scripts/testar-banco.mjs --via-cli` roda os testes da escola pelo mesmo caminho. Veja `docs/GESTAO-BANCO.md`.
 - Escalas fictícias nas próximas datas da prévia (só nas datas sem escala; usa o Supabase CLI autenticado, sem a
   senha do banco): `node scripts/semear-dias-previa.mjs [dias de operação] [data inicial]` (`SECO=1` só mostra). Com cada
   data, os pedidos da agenda (`scripts/pedidos-da-previa.mjs`): um aprovado para cada aluno com voo, ligado ao registro dele
@@ -383,6 +387,37 @@ Os segredos ficam só no Supabase (como o `REDEMET_API_KEY`); nunca os escreva n
 mensagens de commit. Sem eles, a função responde 503. `verify_jwt = true` está em `supabase/config.toml` (veja a nota
 da meteorologia sobre `--no-verify-jwt`: a função continua exigindo a sessão, que o banco confere).
 
+## Consulta ao RAB (função `rab`)
+
+A situação de cada avião da frota no RAB (Registro Aeronáutico Brasileiro, da ANAC) vem da
+[rab-api](https://github.com/AutoEscala-Project/rab-api) (um Worker do Cloudflare, que lê os dados abertos do RAB uma vez
+por dia), pela Edge Function `supabase/functions/rab` (Deno). O navegador manda as matrículas (`{ "matriculas": [...] }`,
+até 30); a função chama o `POST /frota` da rab-api com o token de API do AutoEscala só no cabeçalho
+`Authorization: Bearer` e devolve a resposta dela: por matrícula, se está aeronavegável, a situação de
+aeronavegabilidade, as validades do CVA e do CA, as autorizações (instrução pelo RBAC 141, táxi-aéreo) e os alertas. O
+RAB é público e a rab-api não devolve nomes de proprietários e operadores; o token fica no servidor porque o
+repositório e o app são públicos.
+
+Respostas: 401 sem sessão, 400 pedido inválido, 503 sem os segredos (ou token recusado pela rab-api), 502 rab-api fora
+do ar; os erros da rab-api (503 com a base ainda vazia, por exemplo) passam com o status dela. O atendimento
+(`atendimento.js`) é JavaScript puro, testado no Node (`test/unit/rab-funcao.test.js`).
+
+**No app: Recursos.** No modo compartilhado, o desenho de Recursos consulta a frota inteira uma vez (e de novo quando a
+frota muda ou em "Consultar de novo"); a resposta fica só na memória da página. A linha de cada avião ganha a etiqueta
+do que pede ação no RAB (CVA vencido ou vencendo em até 30 dias, situação irregular, matrícula fora do RAB), quando não
+há outra (manutenção, revisão de 50 horas); o detalhe ganha a seção "RAB · ANAC". O texto, sem DOM, está em `js/rab.js`
+(`test/unit/rab.test.js`); a consulta e a seção, em `js/views/rab.js`.
+
+### Publicar
+
+```sh
+# Os segredos da função (os mesmos na prévia e na produção): o endereço da rab-api e o token de API do AutoEscala nela
+# (criado na rab-api com `npm run token -- criar autoescala-frota`; um token por cliente, revogável sozinho)
+supabase secrets set RAB_API_URL=https://rab-api.altiv.workers.dev RAB_API_TOKEN=<o token> --project-ref <ref da prévia>
+supabase functions deploy rab --project-ref <ref da prévia>
+# conferida a prévia, o mesmo com o ref de produção
+```
+
 ## A sessão da TV da recepção
 
 A TV fica ligada dias seguidos, sem ninguém por perto, e nunca mostra um quadro velho como se fosse o de agora
@@ -408,6 +443,31 @@ A TV fica ligada dias seguidos, sem ninguém por perto, e nunca mostra um quadro
 - Cada busca traz a configuração do painel (`painel_do_dia`, com a migração `20261120150000`): a mudança do
   "Configurar painel" chega a todas as TVs em até um minuto. Nada disso depende da migração nem da função: sem elas, a
   TV mostra o padrão e "Meteorologia indisponível", como antes.
+
+## Gestão de aeronaves (só na prévia)
+
+Uma página à parte, `gestao.html` (`/gestao`), para a gestão de aeronaves executivas: voos com a tripulação, pilotos,
+aeronaves, documentos, o financeiro e os fornecedores (protótipos) e a análise. Ela só vai para a pasta da prévia
+(`SO_NA_PREVIA` em `scripts/marcas.mjs`), e no endereço da produção recusa abrir, antes de criar qualquer cliente
+(`js/gestao/modo.js`). Não carrega o app da escola: só os módulos comuns (`dom`, `format`, a navegação do mestre-detalhe).
+
+| Endereço | O que abre |
+| --- | --- |
+| `/gestao?local=1` (`&hoje=AAAA-MM-DD`) | a demonstração sem rede: os dados do gerador (`js/gestao/gerador/`), o Administrador, "Reiniciar demonstração" |
+| `/gestao` na prévia, `/gestao?supabase=previa` no localhost | o esquema `gestao` da prévia, com login (docs/GESTAO-BANCO.md) |
+
+Os dados são fictícios e gerados no código (matrículas conferidas fora do RAB, nomes inventados, sem CPF, CNPJ, telefone
+ou e-mail), e a faixa "Demonstração · dados fictícios" fica no topo. As fontes (Barlow, OFL) e o jsPDF vêm do próprio
+endereço (`fontes/`, `bibliotecas/`, os mesmos arquivos que index.html pede aos CDNs, com a mesma integridade). A
+organização da demonstração na prévia é refeita por:
+
+```sh
+SECO=1 node scripts/semear-gestao-previa.mjs --hoje 2026-12-16 --administrador <e-mail>   # ensaio
+node scripts/semear-gestao-previa.mjs --hoje 2026-12-16 --administrador <e-mail> --gestor <e-mail>
+```
+
+A conta `demonstracao.a2@autoescala.invalid` (gestor) ganha uma senha nova a cada vez, gravada só em
+`~/AutoEscala-demonstracao/conta-demonstracao.txt` (modo 600). Os testes: `test/unit/gestao/` e `test/e2e/gestao/`.
 
 ## Formato dos dados
 
@@ -599,13 +659,24 @@ versão vai para o ar (veja "Publicação"; no fork, o `main` é servido pelo Gi
 
 O site é estático e vai para o Cloudflare (Workers com arquivos estáticos, a versão atual do Cloudflare Pages), pela
 configuração `wrangler.jsonc`. Depois de um push em `main` ou `previa` com os testes verdes, o workflow
-`.github/workflows/publicar.yml` monta a pasta `publicar/` (`scripts/pasta-publicada.mjs`: só `index.html`,
-`painel.html`, `planilha.html`, `css/`, `js/`, `img/` e `modelos/`) e a publica: `main` na produção, `previa` na prévia. Ele usa os
-segredos `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID` do repositório e só roda em `AutoEscala-Project/ACPM`: no
+`.github/workflows/publicar.yml` monta as pastas (`scripts/pasta-publicada.mjs`: só `index.html`, `painel.html`,
+`planilha.html`, `css/`, `js/`, `img/` e `modelos/`) e publica a de cada ambiente: `main` na produção, `previa` na prévia.
+
+**Duas pastas, duas marcas.** O mesmo comando monta `publicar/` (a produção: a cópia dos arquivos do repositório, byte a
+byte, com a marca do ACPM) e `publicar-previa/` (a prévia: "AutoEscala", sem a águia, sem "ACPM" e sem "Pará de Minas"),
+e o `wrangler.jsonc` aponta cada ambiente para a sua (`deploy` publica `publicar/`; `deploy --env previa`,
+`publicar-previa/`). As trocas ficam numa tabela só, `scripts/marcas.mjs`: as páginas (título, descrição, ícones e o
+logo) e `js/marca.js` (o título da aba, o PDF da escala, a aba da planilha e o logo do painel), que no repositório é o do
+ACPM. O servidor local (`npm run serve`, também o dos testes E2E) serve a marca neutra, como a prévia; a da produção é
+conferida por `test/unit/pasta-publicada.test.js` (a cópia byte a byte) e `test/e2e/marca-da-producao.spec.js` (o
+endereço da produção com os arquivos do disco). Só as marcas mudam: o texto da escola fica como está. O ícone neutro sai
+de `scripts/icones-neutros.mjs` (o avião dos ícones do app, desenhado em SVG e passado a PNG). Ele usa os
+segredos `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID` do repositório e só roda em `AutoEscala-Project/AutoEscala` (o nome antigo, `AutoEscala-Project/ACPM`, deixava o job sempre de fora): no
 fork `thephfernandes/ACPM`, o `main` é a prévia do redesenho, servida pelo GitHub Pages (no banco da prévia).
 
 À mão (com `npx wrangler login` feito): `node scripts/pasta-publicada.mjs && npx --yes wrangler@4.165.0 deploy`
-(produção) ou `... deploy --env previa`. Nunca publique a raiz do repositório.
+(produção) ou `... deploy --env previa`. Nunca publique a raiz do repositório. Um arquivo da marca de um ambiente só
+(os ícones e a águia) entra em `SO_NA_PRODUCAO` ou `SO_NA_PREVIA`, em `scripts/marcas.mjs`.
 
 `test/unit/pasta-publicada.test.js` monta a pasta e confere que tudo o que as páginas carregam (as tags, os módulos, o
 CSS, os caminhos que o JS pede) está nela, e nada além do app: os testes E2E servem o repositório inteiro e não pegariam

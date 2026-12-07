@@ -123,7 +123,7 @@ test.describe('A linha e as telas', () => {
       await irPara(page, tela);
       await expect(page.locator('#linha')).toBeHidden();
       await expect(botaoDaEscala(page)).not.toHaveAttribute('aria-current');
-      await expect(page).toHaveTitle(`${titulo} · AutoEscala - ACPM`);
+      await expect(page).toHaveTitle(`${titulo} · AutoEscala`);
     }
     await irPara(page, 'proc');
     await irPara(page, 'cur');
@@ -167,7 +167,7 @@ test.describe('A linha e as telas', () => {
     await expect(page.locator('#s-analise h2')).toHaveText('Análise');
     await expect(botaoDaTela(page, 'analise')).toHaveAttribute('aria-current', 'page');
     await expect(page).toHaveURL(/#\/analise$/);
-    await expect(page).toHaveTitle('Análise · AutoEscala - ACPM');
+    await expect(page).toHaveTitle('Análise · AutoEscala');
     // Digitado (ou um link antigo aberto com o app já aberto): o endereço também vira o da Análise
     await irPara(page, 'alu');
     await page.evaluate(() => { location.hash = '#/bi'; });

@@ -5,4 +5,6 @@ playwright-report/
 .env*
 supabase/.temp/
 publicar/
+publicar-previa/
 .wrangler/
+capturas/

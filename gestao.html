@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- A gestão de aeronaves: uma página à parte do app da escola, só na prévia (scripts/marcas.mjs a deixa fora da pasta da
+     produção). A política só deixa conversar com o banco da prévia (e o servidor falso dos testes): o navegador recusa o da
+     produção. As fontes e o jsPDF vêm do próprio endereço (a demonstração sem rede); o supabase-js, só no modo com banco
+     (js/gestao/cliente.js). test/unit/gestao/pagina.test.js confere. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/; style-src 'self'; style-src-elem 'self'; style-src-attr 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self' https://llylkdgfuagzdaualvqa.supabase.co https://acpm-teste.supabase.invalid; object-src 'none'; base-uri 'self'; form-action 'self'">
+<title>AutoEscala · Gestão de aeronaves</title>
+<meta name="application-name" content="AutoEscala">
+<meta name="robots" content="noindex">
+<meta name="description" content="AutoEscala para a gestão de aeronaves: voos, pilotos, aeronaves, documentos e o relatório do proprietário.">
+<link rel="icon" type="image/png" sizes="32x32" href="img/autoescala-32.png">
+<link rel="apple-touch-icon" href="img/autoescala-180.png">
+<link rel="stylesheet" href="css/gestao/fontes.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/componentes.css">
+<link rel="stylesheet" href="css/casca.css">
+<link rel="stylesheet" href="css/lista.css">
+<link rel="stylesheet" href="css/toque.css">
+<link rel="stylesheet" href="css/dialogos.css">
+<link rel="stylesheet" href="css/gestao/gestao.css">
+<link rel="stylesheet" href="css/gestao/telas.css">
+<!-- O jsPDF e o AutoTable do PDF do relatório (Análise): os mesmos arquivos e a mesma integridade de index.html, do mesmo
+     endereço (a demonstração sem rede exporta o PDF) -->
+<script defer src="bibliotecas/jspdf-4.2.1.umd.min.js" integrity="sha512-plOdviVmws4Y3JAvbnpfKb2hVxKM1lCwsi3vmElYRj+tiDLffZ4FVUj5a8vyKJ9pIgl8JCAHEJ4D1iUKBecswg=="></script>
+<script defer src="bibliotecas/jspdf.plugin.autotable-5.0.9.min.js" integrity="sha512-p73fJ+Q5sCDFsEa54+EWEEWYipUV2Dc7L+E+yp6jSud5Ht1zbEqiI3OuatH5EDdDLxnOW/UN+FwBu8l+4klwLQ=="></script>
+<script type="module" src="js/gestao/inicio.js"></script>
+</head>
+<body data-operacao="gestao">
+<a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+<!-- Ícones de traço: <svg class="ico"><use href="#i-nome"/></svg> -->
+<svg xmlns="http://www.w3.org/2000/svg" hidden>
+  <symbol id="i-aviao" viewBox="0 0 24 24"><path d="M12 2.5c.8 0 1.5.7 1.5 1.5v5.5l7 4v2l-7-2v4.2l2 1.6V21L12 20l-3.5 1v-1.7l2-1.6v-4.2l-7 2v-2l7-4V4c0-.8.7-1.5 1.5-1.5z"/></symbol>
+  <symbol id="i-sair" viewBox="0 0 24 24"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/></symbol>
+  <symbol id="i-aviso" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></symbol>
+  <symbol id="i-busca" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></symbol>
+  <symbol id="i-baixo" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-cima" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+</svg>
+
+<header class="topo" data-regiao="topo">
+  <h1 class="topo-marca"><img class="topo-logo" src="img/autoescala.svg" alt="" width="24" height="24"><span class="topo-titulo">AutoEscala</span></h1>
+  <!-- As telas da gestão (js/gestao/telas.js): cada papel vê as dele (js/gestao/casca.js monta a lista) -->
+  <nav class="topo-nav" id="navegacao" aria-label="Telas" hidden>
+    <ul class="topo-nav-lista" id="navegacao-lista"></ul>
+  </nav>
+  <div class="hd-tools">
+    <span class="gestao-conta" id="gestao-conta" hidden><span id="gestao-organizacao"></span><span class="gestao-conta-sep"> · </span><span id="gestao-papel"></span></span>
+    <button class="hd-btn" type="button" id="btn-sair" hidden><svg class="ico" aria-hidden="true"><use href="#i-sair"/></svg><span class="hd-txt">Sair</span></button>
+  </div>
+</header>
+
+<!-- A faixa da demonstração: os dados são fictícios; sem rede, "Reiniciar demonstração" volta ao que o gerador fez -->
+<div class="faixa-demonstracao" id="faixa-demonstracao" role="note" hidden>
+  <strong>Demonstração · dados fictícios</strong>
+  <span id="faixa-demonstracao-texto"></span>
+  <button class="btn sec" type="button" id="btn-reiniciar" hidden>Reiniciar demonstração</button>
+</div>
+
+<main id="conteudo" data-regiao="tela">
+  <section id="s-abrindo" class="on">
+    <p class="h" role="status">Abrindo…</p>
+  </section>
+
+  <!-- O endereço que não abre a gestão (o da produção, ou sem ?local=1 nem ?supabase= no localhost) -->
+  <section id="s-recusado">
+    <h2>Gestão de aeronaves</h2>
+    <p class="pn" id="recusado-texto" role="alert"></p>
+  </section>
+
+  <!-- LOGIN (o banco da prévia: uma conta que é membro de uma organização) -->
+  <section id="s-login">
+    <h2>Entrar</h2>
+    <form class="pn login" id="form-login">
+      <label>E-mail <input type="email" id="login-email" autocomplete="username" required aria-describedby="login-erro"></label>
+      <label>Senha <input type="password" id="login-senha" autocomplete="current-password" required aria-describedby="login-erro"></label>
+      <button class="btn" type="submit" id="btn-entrar">Entrar</button>
+      <p id="login-erro" role="alert"></p>
+    </form>
+  </section>
+
+  <!-- A conta em mais de uma organização: escolher uma -->
+  <section id="s-organizacoes">
+    <h2>Escolha a organização</h2>
+    <ul class="pn gestao-organizacoes" id="lista-organizacoes"></ul>
+    <p class="pn" id="sem-organizacao" hidden>Sua conta ainda não está em nenhuma organização. Peça ao administrador para incluí-la.</p>
+  </section>
+
+  <!-- VOOS (js/gestao/views/voos.js): o resumo de hoje e os alertas, a semana por aeronave e a viagem escolhida
+       (#/voo/<id>), com os candidatos. "Escalar tripulação" só para quem grava a operação -->
+  <section class="tela" id="s-voo">
+    <h2>Voos</h2>
+    <div class="voos-topo" id="voos-resumo"></div>
+    <div class="bar voos-barra">
+      <h3 class="voos-semana-titulo">Próximos 7 dias</h3>
+      <button type="button" class="btn" id="btn-escalar" hidden>Escalar tripulação</button>
+    </div>
+    <div class="pn voos-status" id="voos-status" role="status" hidden></div>
+    <div class="voos-semana" id="voos-semana"></div>
+    <div class="pn voos-detalhe" id="voos-detalhe" role="region" aria-label="Viagem escolhida"></div>
+  </section>
+
+  <!-- PILOTOS (js/gestao/views/pilotos.js): a lista e o detalhe (js/views/mestre-detalhe.js), só de leitura -->
+  <section class="tela" id="s-pil" data-forma="lista-detalhe" data-vendo="lista">
+    <div class="md-lista" data-regiao="lista">
+      <h2>Pilotos</h2>
+      <div class="bar lista-barra">
+        <span class="lista-busca"><svg class="ico" aria-hidden="true"><use href="#i-busca"/></svg><input type="search" class="flt-ctrl" data-flt="pil" placeholder="Buscar piloto…" aria-label="Buscar piloto"></span>
+        <div class="lista-filtros">
+          <button type="button" class="btn quiet lista-inativos" id="pil-inativos" aria-pressed="false" hidden>Mostrar inativos</button>
+        </div>
+        <span class="contagem" id="pil-contagem" role="status"></span>
+      </div>
+      <p class="lista-aviso" id="pil-aviso" role="status" hidden></p>
+      <ul class="lista" id="pil" role="list" aria-label="Pilotos" data-lista="pil"></ul>
+    </div>
+    <div class="md-detalhe" id="det-pil" data-regiao="detalhe" role="region" aria-label="Piloto escolhido" tabindex="-1"></div>
+  </section>
+  <!-- AERONAVES (js/gestao/views/aeronaves.js): a lista e o detalhe (js/views/mestre-detalhe.js), só de leitura -->
+  <section class="tela" id="s-aer" data-forma="lista-detalhe" data-vendo="lista">
+    <div class="md-lista" data-regiao="lista">
+      <h2>Aeronaves</h2>
+      <div class="bar lista-barra">
+        <span class="lista-busca"><svg class="ico" aria-hidden="true"><use href="#i-busca"/></svg><input type="search" class="flt-ctrl" data-flt="aer" placeholder="Buscar matrícula ou modelo…" aria-label="Buscar aeronave pela matrícula ou pelo modelo"></span>
+        <div class="lista-filtros">
+          <button type="button" class="btn quiet lista-inativos" id="aer-inativos" aria-pressed="false" hidden>Mostrar inativas</button>
+        </div>
+        <span class="contagem" id="aer-contagem" role="status"></span>
+      </div>
+      <p class="lista-aviso" id="aer-aviso" role="status" hidden></p>
+      <ul class="lista" id="aer" role="list" aria-label="Aeronaves" data-lista="aer"></ul>
+    </div>
+    <div class="md-detalhe" id="det-aer" data-regiao="detalhe" role="region" aria-label="Aeronave escolhida" tabindex="-1"></div>
+  </section>
+
+  <!-- DOCUMENTOS (js/gestao/views/documentos.js): a matriz das aeronaves e dos pilotos, os filtros e o CSV -->
+  <section class="tela" id="s-doc">
+    <h2>Documentos</h2>
+    <div class="bar doc-barra">
+      <label class="doc-filtro">Situação <select id="doc-situacao"></select></label>
+      <label class="doc-filtro">Documento <select id="doc-tipo"></select></label>
+      <span class="contagem" id="doc-contagem" role="status"></span>
+      <button type="button" class="btn sec" id="btn-exportar-csv">Exportar CSV</button>
+    </div>
+    <div id="doc-matrizes"></div>
+  </section>
+  <!-- FINANCEIRO (Protótipo; js/gestao/views/financeiro.js): o mês, as contas vencidas, a frota e a aeronave escolhida
+       (#/fin/<id>); os valores ilustrativos de onde saem os números -->
+  <section class="tela" id="s-fin">
+    <h2>Financeiro <span class="gestao-prototipo">Protótipo</span></h2>
+    <p class="h fin-aviso">Protótipo: os lançamentos e os orçamentos são da demonstração, calculados de valores ilustrativos.</p>
+    <div class="bar fin-barra-mes"><label class="doc-filtro">Mês <select id="fin-mes"></select></label></div>
+    <div id="fin-vencidas"></div>
+    <div id="fin-frota"></div>
+    <div class="pn fin-detalhe" id="fin-aeronave" role="region" aria-label="Aeronave escolhida"></div>
+    <div id="fin-parametros"></div>
+  </section>
+
+  <!-- FORNECEDORES (Protótipo; js/gestao/views/fornecedores.js): a lista e o detalhe (js/views/mestre-detalhe.js) -->
+  <section class="tela" id="s-for" data-forma="lista-detalhe" data-vendo="lista">
+    <div class="md-lista" data-regiao="lista">
+      <h2>Fornecedores <span class="gestao-prototipo">Protótipo</span></h2>
+      <div class="bar lista-barra">
+        <span class="lista-busca"><svg class="ico" aria-hidden="true"><use href="#i-busca"/></svg><input type="search" class="flt-ctrl" data-flt="for" placeholder="Buscar fornecedor ou serviço…" aria-label="Buscar fornecedor pelo nome ou pelo serviço"></span>
+        <div class="lista-filtros">
+          <button type="button" class="btn quiet lista-inativos" id="for-inativos" aria-pressed="false" hidden>Mostrar inativos</button>
+        </div>
+        <span class="contagem" id="for-contagem" role="status"></span>
+      </div>
+      <p class="lista-aviso" id="for-aviso" role="status" hidden></p>
+      <ul class="lista" id="for" role="list" aria-label="Fornecedores" data-lista="for"></ul>
+    </div>
+    <div class="md-detalhe" id="det-for" data-regiao="detalhe" role="region" aria-label="Fornecedor escolhido" tabindex="-1"></div>
+  </section>
+  <!-- ANÁLISE (js/gestao/views/analise.js): o relatório do proprietário de um mês, com o PDF, e os indicadores da frota -->
+  <section class="tela" id="s-ana">
+    <h2>Análise</h2>
+    <div class="pn ana-relatorio">
+      <div class="bar ana-barra">
+        <label class="doc-filtro">Proprietário <select id="ana-proprietario"></select></label>
+        <label class="doc-filtro">Mês <select id="ana-mes"></select></label>
+        <button type="button" class="btn" id="btn-exportar-pdf">Exportar PDF</button>
+      </div>
+      <article id="ana-relatorio" aria-label="Relatório do proprietário"></article>
+    </div>
+    <div class="pn ana-relatorio">
+      <h3 id="ana-frota-titulo">Indicadores da frota</h3>
+      <div id="ana-indicadores"></div>
+    </div>
+  </section>
+</main>
+
+<div id="toast-box" aria-live="polite"></div>
+<div id="anuncio" class="sr" role="status"></div>
+<!-- Escalar fora da regra (Voos): o operador confirma e escreve o motivo, que fica gravado na escala -->
+<dialog class="dlg" id="dlg-fora-da-regra" aria-labelledby="dlg-fora-titulo" aria-describedby="dlg-fora-texto">
+  <form method="dialog">
+    <h2 id="dlg-fora-titulo">Escalar fora da regra?</h2>
+    <p id="dlg-fora-texto"></p>
+    <label class="campo">Motivo <input type="text" id="dlg-fora-motivo" maxlength="300" required></label>
+    <div class="dlg-acoes">
+      <button type="submit" class="btn sec" value="voltar" formnovalidate>Voltar</button>
+      <button type="submit" class="btn" value="confirmar">Escalar fora da regra</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

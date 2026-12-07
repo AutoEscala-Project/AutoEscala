@@ -19,6 +19,7 @@ import { umPorUnidade } from '../voo.js';
 import { hm, fmtH, esc, rotuloDaData, hojeISO } from '../format.js';
 import { dataCurta } from './dialogo-refazer.js';
 import { rascunhoDosHorarios } from './horarios.js';
+import { alertaDoRabNaLinha, secaoDoRab } from './rab.js';
 
 // A Sala Ground: fora da frota, mas um recurso da tela (a linha dela, no grupo dela, com o "Disponível" desta data)
 const SALA_GROUND = Object.freeze({ reg: GROUND_REG, tipo: GROUND_EQ_TYPE });
@@ -81,7 +82,8 @@ function pontoDoRecurso(f) {
 }
 
 // O alerta da linha (a etiqueta amarela ao lado da matrícula, linha-fix-polimento-da-tela): o recurso ativo fora desta data
-// (em manutenção, a sala ou o simulador indisponível), o avião parado para a revisão de 50 horas e o que está perto dela
+// (em manutenção, a sala ou o simulador indisponível), o avião parado para a revisão de 50 horas e o que está perto dela;
+// sem nenhum desses, o que pede ação no RAB da ANAC (CVA vencido ou vencendo, situação irregular; js/views/rab.js)
 function alertaDoRecurso(f) {
   if (inativoNaDataAberta(f)) return null;
   if (!disponivel(f.reg)) {
@@ -93,7 +95,7 @@ function alertaDoRecurso(f) {
   if (revisao && REVISAO_H - revisao.fim < PERTO_DA_REVISAO_H) {
     return { texto: 'Perto da revisão', rotulo: `perto da revisão de 50 horas: termina a data com ${fmtH(horasDisponiveis(revisao.fim))} disponíveis` };
   }
-  return null;
+  return alertaDoRabNaLinha(f.reg);
 }
 
 // O tipo e os atributos marcados ("C152 · Só Parafuso", "PA-34 · Exige Avião PR-VOM"): os atributos pelo nome e o que o
@@ -253,6 +255,8 @@ function detalheDoRecursoDaFrota(f, edita) {
     ? [leitura('tipo', 'Tipo', 'Sala Ground: a sala das aulas de Ground. Ela não é da frota: não sai dela nem fica inativa; os horários dela ficam na categoria Sala Ground.')]
     : [leitura('reg', 'Matrícula', r), leitura('tipo', 'Tipo', f.tipo), ...campoDosAtributos(f, edita), ...campoDasExigencias(f, edita)];
   const nome = nomeDoRecurso(r);
+  // O RAB da ANAC, só dos aviões (os simuladores e a sala não são registrados)
+  const rab = ehAviao(f) ? secaoDoRab(r) : null;
   return {
     atributos: `data-r="${esc(r)}" data-id="${esc(r)}"`,
     id: r,
@@ -263,6 +267,7 @@ function detalheDoRecursoDaFrota(f, edita) {
     acoes: desligado ? [] : [{ id: 'agendar', rotulo: `Agendar voo ${sala ? 'na' : 'no'} ${nome}`, icone: 'i-calendario', atributos: `data-act="agendar" data-agendar="r:${esc(r)}" aria-haspopup="dialog"` }],
     secoes: [
       { id: 'data', titulo: 'Nesta data', icone: 'i-calendario', escopo: escopoDaData(), campos: nestaData },
+      ...(rab ? [rab] : []),
       { id: 'cadastro', titulo: 'Cadastro', icone: ICONE_DO_TIPO(f.tipo), escopo: 'todas as datas', campos: cadastro }
     ],
     rodape: sala ? [] : [{ id: 'retirar', texto: 'Retirar da frota…', rotulo: `Retirar ${r} da frota`, atributos: `data-act="retirar-recurso" data-id="${esc(r)}"`, soEdicao: true }]
