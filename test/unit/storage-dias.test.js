@@ -108,6 +108,29 @@ describe('Carregar e salvar uma data', () => {
     assert.deepEqual(backend.gravacoes, ['cadastro', 'dia:2026-11-11', 'dia:2026-11-11', 'cadastro', 'dia:2026-11-11']);
   });
 
+  // O banco guarda o cadastro em jsonb, que devolve as chaves noutra ordem: o mesmo conteúdo não é outro cadastro. Regravado,
+  // ele ganharia uma versão nova a cada abertura, e a gravação seguinte de outro computador seria recusada (conflito)
+  it('o cadastro que o servidor devolve com as chaves noutra ordem não é regravado; o que mudou é', async () => {
+    const invertido = v => (Array.isArray(v) ? v.map(invertido) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).reverse().map(k => [k, invertido(v[k])])) : v);
+    const estado = ApiClient.normalizeAndMigrateState({ ...estadoSintetico(), stu: [aluno(1000)] });
+    await ApiClient.salvarDia('2026-11-11', estado, null);
+    const guardado = backend.docs.get('cadastro');
+    backend.docs.set('cadastro', invertido(guardado));
+    assert.notEqual(JSON.stringify(backend.docs.get('cadastro')), JSON.stringify(guardado), 'o controle: a ordem é outra');
+    backend.gravacoes.length = 0;
+    const { estado: lido } = await ApiClient.carregarDia('2026-11-11');
+    lido.av['PR-BTB'] = false;
+    await ApiClient.salvarDia('2026-11-11', lido, null);
+    assert.deepEqual(backend.gravacoes, ['dia:2026-11-11']);
+    lido.stu[0].kg += 1;
+    await ApiClient.salvarDia('2026-11-11', lido, null);
+    lido.stu[0].bl = [2, 1];
+    await ApiClient.salvarDia('2026-11-11', lido, null);
+    lido.stu[0].bl = [1, 2];
+    await ApiClient.salvarDia('2026-11-11', lido, null);
+    assert.equal(backend.gravacoes.filter(d => d === 'cadastro').length, 3, 'o peso, a lista e a ordem da lista mudam o cadastro');
+  });
+
   it('data nova começa com uma cópia do dia anterior (sem status, sem escala e com a demanda vazia) e não grava nada', async () => {
     const estado = ApiClient.normalizeAndMigrateState({ ...estadoSintetico(), stu: [aluno(1000)] });
     estado.av['PR-BTB'] = false;

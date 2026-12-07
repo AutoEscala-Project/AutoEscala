@@ -148,6 +148,11 @@ function painelDoCadastro(cadastro) {
 // painelDoDiaAntigo: o painel_do_dia de antes da migração 20261120150000 (sem a configuração do painel)
 // validadeDaSessao: quantos segundos a sessão vale, no relógio da página (o Auth manda só o expires_in, e o supabase-js
 // conta do relógio dele); sem ela, a sessão vale até bem depois do relógio fixo das páginas
+// Como o jsonb do Postgres devolve um documento: as chaves de cada objeto pelo tamanho (em bytes) e, no mesmo tamanho, pela
+// ordem dos bytes, e não na ordem em que o app as gravou
+const comoJsonb = v => (Array.isArray(v) ? v.map(comoJsonb) : v && typeof v === 'object'
+  ? Object.fromEntries(Object.keys(v).sort((p, q) => Buffer.byteLength(p) - Buffer.byteLength(q) || Buffer.compare(Buffer.from(p), Buffer.from(q))).map(k => [k, comoJsonb(v[k])])) : v);
+
 export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: historicoInicial = [], cursos: cursosGuardados = cursosIniciais(), agora = new Date(RELOGIO_DAS_PAGINAS), nomes = {}, meteorologia: meteorologiaInicial = METEOROLOGIA_DE_TESTE, painelDoDiaAntigo = false, validadeDaSessao = null, valores: valoresIniciais = [] } = {}) {
   const banco = new Map(Object.entries(documentos).map(([chave, conteudo]) => [chave, { conteudo, versao: 1 }]));
   const tabelaDias = new Map(Object.entries(dias).map(([data, conteudo]) => [data, { conteudo, versao: 1 }]));
@@ -351,7 +356,7 @@ export function criarSupabaseFalso({ documentos = {}, dias = {}, historico: hist
       if (!comPerfil) return responder(200, []);
       if (!leEscala && ['/rest/v1/documentos', '/rest/v1/dias', '/rest/v1/historico', '/rest/v1/solicitacoes'].includes(url.pathname)) return responder(200, []);
       if (url.pathname === '/rest/v1/documentos') {
-        return responder(200, consultar([...banco].map(([chave, d]) => ({ chave, ...d })), url).map(({ conteudo, versao }) => ({ conteudo, versao })));
+        return responder(200, consultar([...banco].map(([chave, d]) => ({ chave, ...d })), url).map(({ conteudo, versao }) => ({ conteudo: comoJsonb(conteudo), versao })));
       }
       if (url.pathname === '/rest/v1/dias') {
         await leiturasDeDiasSeguras;
